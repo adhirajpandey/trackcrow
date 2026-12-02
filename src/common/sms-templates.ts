@@ -1,6 +1,6 @@
 export const SMS_SCHEMA_VERSION = 1;
 // Bump whenever templates or sender headers change, including parser-only changes.
-export const SMS_CONFIG_VERSION = "1";
+export const SMS_CONFIG_VERSION = "2";
 
 export type SmsTemplate = {
   name: string;
@@ -69,6 +69,21 @@ export const smsBanks: {
           /Sent\s+Rs\.(?<amount>[\d,.]+)\s+From\s+HDFC\s+Bank\s+A\/C\s+\w+\s+To\s+(?<recipient>[^O]+?)\s+On\s+\d{2}\/\d{2}\/\d{2}\s+Ref\s+(?<reference>\d+)/i,
         type: "UPI",
         recipientNameFrom: "none",
+      },
+    ],
+  },
+  {
+    id: "PNB",
+    name: "PNB",
+    senderHeaders: ["PNBSMS"],
+    templates: [
+      {
+        name: "PNB_UPI_DEBIT",
+        keywords: [/-\s*PNB\s*$/i],
+        regex:
+          /^\s*A\/c\s+X+\d+\s+debited\s+INR\s+(?<amount>\d+(?:,\d+)*(?:\.\d{2})?)\s+Dt\s+\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+to\s+(?<recipient>[^\r\n]+?)\s+thru\s+UPI:\s*(?<reference>\d{12})\s*\.\s*Bal\s+INR\b/i,
+        type: "UPI",
+        recipientNameFrom: "recipientWithoutUpiId",
       },
     ],
   },
