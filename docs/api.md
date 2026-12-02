@@ -620,10 +620,11 @@ Public. Returns the current SMS sender allowlist, without templates, keywords, o
 ```json
 {
   "schemaVersion": 1,
-  "configVersion": "1",
+  "configVersion": "2",
   "banks": [
     { "id": "KOTAK", "name": "Kotak", "senderHeaders": ["KOTAKB"] },
-    { "id": "HDFC", "name": "HDFC", "senderHeaders": ["HDFCBK"] }
+    { "id": "HDFC", "name": "HDFC", "senderHeaders": ["HDFCBK"] },
+    { "id": "PNB", "name": "PNB", "senderHeaders": ["PNBSMS"] }
   ]
 }
 ```

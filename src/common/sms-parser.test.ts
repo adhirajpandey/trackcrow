@@ -106,6 +106,26 @@ describe("parseTransactionMessage", () => {
     });
   });
 
+  it.each([
+    ["180.00", 180, "Example Cafe", "100000000001"],
+    ["70.00", 70, "Corner Bakery", "100000000002"],
+    ["1,250.50", 1250.5, "Stationery Shop", "100000000003"],
+  ] as const)("parses a PNB debit of %s", (text, amount, recipient, reference) => {
+    const message = `A/c X0001 debited INR ${text} Dt 01-10-26 12:34:56 to ${recipient} thru UPI:${reference}.Bal INR 9999.00 Not u?Fwd this SMS to 0000000000 to block UPI.-PNB`;
+    expect(matchTransactionMessage(message)).toMatchObject({
+      parserName: "PNB_UPI_DEBIT",
+      details: { amount, recipient, recipient_name: recipient, reference, type: "UPI", account: "PNB" },
+    });
+  });
+
+  it.each([
+    "A/c X0001 credited for INR 226.00 on 01-10-26 12:34:56 by Example Sender thru UPI.AvlBal INR 9999.00(UPI:100000000004).-PNB",
+    "A/c X0001 UPI debit reversed for INR 70.00. Bal INR 9999.00.-PNB",
+    "A/c X0001 Bal INR 9999.00.-PNB",
+  ])("skips PNB credits, reversals, and balance messages", (message) => {
+    expect(parseTransactionMessage(message)).toBeNull();
+  });
+
   it("returns null for unsupported messages", () => {
     expect(parseTransactionMessage("hello from a bank with no known format")).toBeNull();
   });

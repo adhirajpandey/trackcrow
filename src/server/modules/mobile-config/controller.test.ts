@@ -9,10 +9,11 @@ describe("mobile sender config", () => {
     const body = await response.json();
     expect(body).toEqual({
       schemaVersion: 1,
-      configVersion: "1",
+      configVersion: "2",
       banks: [
         { id: "KOTAK", name: "Kotak", senderHeaders: ["KOTAKB"] },
         { id: "HDFC", name: "HDFC", senderHeaders: ["HDFCBK"] },
+        { id: "PNB", name: "PNB", senderHeaders: ["PNBSMS"] },
       ],
     });
     expect(response.headers.get("cache-control")).toContain("public");
