@@ -1,23 +1,26 @@
 {
   "expo": {
-    "name": "TrackCrow",
-    "slug": "trackcrow-mobile",
+    "name": "TrackCrow SMS spike",
+    "slug": "trackcrow-sms-spike",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/brand.png",
     "userInterfaceStyle": "light",
     "android": {
       "predictiveBackGestureEnabled": false,
-      "package": "app.trackcrow.mobile",
-      "versionCode": 1,
+      "package": "app.trackcrow.mobile.smsspike",
+      "versionCode": 3,
       "blockedPermissions": [
         "android.permission.READ_SMS",
-        "android.permission.RECEIVE_SMS",
         "android.permission.RECORD_AUDIO"
       ],
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.RECEIVE_SMS",
+        "android.permission.WAKE_LOCK"
+      ]
     },
-    "scheme": "trackcrow",
+    "scheme": "trackcrow-sms-spike",
     "platforms": [
       "android"
     ],
@@ -25,7 +28,8 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "./plugins/with-sms-ingestion"
     ],
     "experiments": {
       "typedRoutes": true

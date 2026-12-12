@@ -140,4 +140,6 @@ Run `corepack pnpm dlx expo-doctor` when diagnosing dependency compatibility. Do
 
 ## Preserve the verified SMS installation path
 
+Before implementing automatic SMS import, run [the release sideload and background capture spike](android-sms-spike.md). The earlier adb proof does not establish the permission behavior of a manual sideload or cold-start Headless JS.
+
 SMS reading was verified during the completed POC on a Pixel 10a. The current app removes SMS access. When that feature is implemented again, install through the SDK's adb and request runtime consent in the app. The verified installation had `RESTRICTION_INSTALLER_EXEMPT` for `READ_SMS`; granting with `adb install -g` alone was not evidence that an inbox query worked. Check permission flags without printing message contents.

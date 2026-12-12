@@ -1,7 +1,7 @@
 {
   "name": "trackcrow-mobile",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "./sms-spike-entry.js",
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "^0.4.1",
     "@expo-google-fonts/kalam": "^0.4.1",
