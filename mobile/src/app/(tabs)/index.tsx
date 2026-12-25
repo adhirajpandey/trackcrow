@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
 import { AddExpenseFab } from '../../components/fab';
+import { ImportNotice } from '../../components/overview/import-notice';
 import { PaceChart } from '../../components/overview/pace-chart';
 import { ReviewCard } from '../../components/overview/review-card';
 import { TopCategories } from '../../components/overview/top-categories';
@@ -137,6 +138,7 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
         <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors.foreground]} />
       }
     >
+      <ImportNotice apiUrl={c.apiUrl} />
       {summary.isPending ? (
         <Skeleton height={200} />
       ) : summary.isError ? (

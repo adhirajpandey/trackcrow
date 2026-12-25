@@ -397,13 +397,21 @@ export function Skeleton({ height, style }: { height: number; style?: StyleProp<
   return <View accessibilityElementsHidden style={[styles.skeleton, { height }, style]} />;
 }
 
-export function InlineError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function InlineError({
+  message,
+  onRetry,
+  actionLabel = 'Try again',
+}: {
+  message: string;
+  onRetry: () => void;
+  actionLabel?: string;
+}) {
   return (
     <Panel tone="blush" style={styles.inlineError}>
       <Text accessibilityRole="alert" style={[type.error, styles.infoText]}>
         {message}
       </Text>
-      <TextLink label="Try again" color={colors.destructiveInk} onPress={onRetry} />
+      <TextLink label={actionLabel} color={colors.destructiveInk} onPress={onRetry} />
     </Panel>
   );
 }

@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { PermissionsAndroid, Platform, View } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
+import { LiveLedger } from '../components/live-ledger';
 import { ToastHost } from '../components/toast-host';
 import { SessionBoundary } from '../components/session-boundary';
 import { ApiError } from '../lib/api/client';
@@ -55,6 +56,7 @@ export default function Layout() {
           <QueryClientProvider client={queryClient}>
             <CredentialsProvider>
               <SmsIngestionProvider>
+                <LiveLedger />
                 <BottomSheetModalProvider>
                   <ToastHost>
                     <SessionBoundary>
