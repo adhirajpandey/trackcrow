@@ -42,6 +42,7 @@ export function PaymentSource({
   onManual,
   onRequest,
 }: Action & {
+  server: string;
   banks?: string;
   onManual: () => void;
   onRequest: () => void;
@@ -69,8 +70,9 @@ export function PaymentSource({
         You can add an expense by hand either way, and change this later in More.
       </Text>
       <InfoNote>
-        Automatic import never reads old messages. It skips one-time passwords on this phone, saves only the
-        payment details and discards the message text.
+        TrackCrow looks only at new messages from these banks, even while it’s closed. It skips one-time
+        passwords on this phone, sends payment messages to your TrackCrow account to be read, and doesn’t
+        keep the text.
       </InfoNote>
       <Button label="My bank isn’t here" variant="quiet" disabled={busy} onPress={onRequest} />
     </>

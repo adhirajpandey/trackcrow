@@ -53,7 +53,7 @@ function readQueue(raw: string | null, owner: string, now: number): QueueState {
       // Items queued before location support load without one.
       location: typeof item?.location === 'string' && LOCATION.test(item.location) ? item.location : null,
     })).filter((item) => {
-      if (!isIncomingSms(item) || !Number.isSafeInteger(item.enqueuedAt)
+      if (!isIncomingSms(item) || shouldDiscardSms(item.body) || !Number.isSafeInteger(item.enqueuedAt)
         || item.enqueuedAt > now || now - item.enqueuedAt >= SMS_QUEUE_TTL_MS
         || keys.has(item.idempotencyKey)) return false;
       keys.add(item.idempotencyKey);

@@ -5,7 +5,7 @@ import { createSmsImporter, SMS_QUEUE_LIMIT, SMS_QUEUE_TTL_MS, type IncomingSms,
 
 const NOW = Date.UTC(2026, 8, 30, 12);
 function message(n = 1): IncomingSms {
-  return { sender: 'AD-HDFCBK', body: 'Synthetic debit message', receivedAt: NOW - 1000,
+  return { sender: 'AD-HDFCBK', body: 'Sent Rs.100.00 From HDFC Bank A/C XXXX To Cafe On 12/06/26 Ref 123456789012', receivedAt: NOW - 1000,
     idempotencyKey: `00000000-0000-4000-8000-${n.toString().padStart(12, '0')}` };
 }
 
@@ -318,25 +318,22 @@ test('a discarded arrival still drains valid pending messages', async () => {
   assert.equal(f.importer.getSnapshot().pending, 0);
 });
 
-test('nonmatching notices are queued and uploaded without transaction keywords', async () => {
+test('unknown notices never reach location, storage or the network', async () => {
   const f = fixture();
+  f.setLocationEnabled(true);
   const sms = { ...message(), body: 'Your monthly statement is ready.' };
-  f.setPost(async () => 503);
   await f.importer.handleIncoming(sms);
-  assert.equal(f.requests[0].data.message, sms.body);
-  assert.equal(f.importer.getSnapshot().pending, 1);
-  f.setPost(async () => 201);
-  await f.importer.drain();
-  assert.deepEqual(f.requests[1], f.requests[0]);
-  assert.equal(f.importer.getSnapshot().pending, 0);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.locates, 0);
+  assert.ok(f.writes.every((value) => !value.includes(sms.body)));
 });
 
-test('existing queued messages are not filtered by the new-arrival policy', async () => {
+test('legacy queued messages must pass the same filter', async () => {
   const f = fixture();
   const sms = { ...message(), body: 'Existing OTP message: 123456' };
   f.setStored(JSON.stringify({ owner: 'session-a', items: [{ ...sms, enqueuedAt: NOW }], lastImportAt: null, authError: null }));
   await f.importer.drain();
-  assert.equal(f.requests[0].data.message, sms.body);
+  assert.equal(f.requests.length, 0);
   assert.equal(f.importer.getSnapshot().pending, 0);
 });
 
