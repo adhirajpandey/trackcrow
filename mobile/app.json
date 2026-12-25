@@ -7,6 +7,10 @@
     "icon": "./assets/brand.png",
     "userInterfaceStyle": "light",
     "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-foreground.png",
+        "backgroundColor": "#FDF8EC"
+      },
       "predictiveBackGestureEnabled": false,
       "package": "app.trackcrow.mobile",
       "versionCode": 7,

@@ -46,6 +46,9 @@ export const fonts = {
 export const shadows = {
   panel: '3px 4px 0 #171714',
   control: '2px 3px 0 #171714',
+  // A pressed control sinks onto its shadow. It keeps a shadow because Android clips one that is
+  // added back to a mounted view.
+  pressed: '0px 0px 0 #171714',
 };
 
 export const radii = { sm: 8, md: 12, lg: 16, pill: 999 };

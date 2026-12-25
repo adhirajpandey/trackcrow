@@ -84,6 +84,7 @@ function Review({
       outcome={deck.lastOutcome}
       onUndo={deck.canUndo ? deck.undo : undefined}
       onSkip={current && !progress.complete ? deck.skip : undefined}
+      skipLabel={deck.skipLabel}
     />
   );
   if (!current || progress.complete)

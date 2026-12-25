@@ -1,3 +1,4 @@
+import { formatTransactionTime } from './format';
 import type { SmsImportStatus } from './sms-import';
 
 export function importStatus(
@@ -16,7 +17,7 @@ export function importStatus(
   const message = sms.pending
     ? `${sms.pending} waiting to upload.`
     : sms.lastImportAt
-      ? `Last import on ${new Date(sms.lastImportAt).toLocaleString()}.`
+      ? `Last import: ${formatTransactionTime(new Date(sms.lastImportAt).toISOString())}.`
       : 'Waiting for your first bank SMS.';
   return { label: 'On', message, action: 'details' };
 }

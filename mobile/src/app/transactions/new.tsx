@@ -246,6 +246,14 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
           <Text style={type.label}>Paid to</Text>
           {recent.isPending ? <Skeleton height={40} /> : null}
           <View style={styles.chips}>
+            <ChoiceChip
+              role="button"
+              icon={Search}
+              label="Someone else"
+              selected={false}
+              disabled={locked}
+              onPress={() => openPicker('payee')}
+            />
             {payees.map((item) => (
               <View key={item.uuid} style={styles.chip}>
                 <ChoiceChip
@@ -256,14 +264,6 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
                 />
               </View>
             ))}
-            <ChoiceChip
-              role="button"
-              icon={Search}
-              label="Someone else"
-              selected={false}
-              disabled={locked}
-              onPress={() => openPicker('payee')}
-            />
           </View>
         </View>
 
@@ -358,6 +358,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         title="Discard this expense?"
         message="It hasn’t been saved."
         confirmLabel="Discard"
+        cancelLabel="Keep editing"
         destructive
         onClose={() => setDiscarding(false)}
         onConfirm={() => {

@@ -7,6 +7,7 @@ export function ConfirmDialog({
   message,
   confirmLabel = 'Confirm',
   destructive = false,
+  cancelLabel = 'Cancel',
   busy = false,
   onConfirm,
   onClose,
@@ -15,6 +16,8 @@ export function ConfirmDialog({
   title: string;
   message: string;
   confirmLabel?: string;
+  /** Name the safe choice when "Cancel" could mean either one, as in a discard prompt. */
+  cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
   onConfirm: () => void;
@@ -52,7 +55,7 @@ export function ConfirmDialog({
               onPress={onConfirm}
               disabled={busy}
             />
-            <Button label="Cancel" variant="quiet" onPress={onClose} disabled={busy} />
+            <Button label={cancelLabel} variant="quiet" onPress={onClose} disabled={busy} />
           </View>
         </View>
       </View>

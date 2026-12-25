@@ -9,11 +9,13 @@ export function DeckBar({
   outcome,
   onUndo,
   onSkip,
+  skipLabel = 'Skip',
 }: {
   name?: string;
   outcome?: string;
   onUndo?: () => void;
   onSkip?: () => void;
+  skipLabel?: string;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -34,7 +36,7 @@ export function DeckBar({
       </View>
       {onUndo ? <Button label="Undo" variant="quiet" compact onPress={onUndo} /> : null}
       {onSkip ? (
-        <Button label="Skip" variant="quiet" compact textStyle={{ color: colors.foreground }} onPress={onSkip} />
+        <Button label={skipLabel} variant="quiet" compact textStyle={{ color: colors.foreground }} onPress={onSkip} />
       ) : null}
     </View>
   );

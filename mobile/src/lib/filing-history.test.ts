@@ -30,7 +30,7 @@ test('a recipient is settled only when two or more payments went to one place', 
 });
 
 test('describes the history in one line', () => {
-  assert.equal(historyLine(filingHistory([paid(null)])), 'First payment to file for them');
+  assert.equal(historyLine(filingHistory([paid(null)])), 'Nothing filed for them yet');
   assert.equal(historyLine(filingHistory([paid('Food')])), 'Filed under Food once before');
   assert.equal(historyLine(filingHistory([paid('Food'), paid('Food')])), 'Filed under Food all 2 times before');
   assert.equal(

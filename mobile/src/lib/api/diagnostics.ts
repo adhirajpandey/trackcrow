@@ -1,3 +1,4 @@
+import { formatTransactionTime } from '../format';
 import { normalizeApiUrl, responseError, send, type Credentials } from './client';
 import type { DebugEntry } from '../debug-log';
 export type DiagnosticReport = {
@@ -24,7 +25,7 @@ export async function sendDiagnosticReport(credentials: Credentials, report: Dia
     const seconds = Number(response.headers.get('Retry-After'));
     const retry =
       Number.isFinite(seconds) && seconds > 0
-        ? new Date(Date.now() + seconds * 1000).toLocaleString()
+        ? formatTransactionTime(new Date(Date.now() + seconds * 1000).toISOString())
         : 'the next 24-hour window';
     throw new Error(`Report limit reached (10 per 24 hours). Try again after ${retry}.`);
   }

@@ -212,19 +212,23 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     void saveAll(cards, pair, !all && samePair(pair, served));
   }
 
+  const last = deck.steps.at(-1);
+  // Whoever skips one payment to someone usually wants to pass the rest of them too.
+  const skipsRest =
+    waitingSame.length > 1 && last?.kind === 'skipped' && last.recipientUuid === current?.recipientUuid;
+
   function skip() {
     if (!current || settling.current) return;
+    const cards = skipsRest ? waitingSame : [current];
     const step: Step = {
       kind: 'skipped',
-      uuids: [current.uuid],
+      uuids: cards.map((card) => card.uuid),
       name: current.recipientDisplayName,
       recipientUuid: current.recipientUuid,
-      outcome: 'skipped for now',
+      outcome: cards.length > 1 ? `${cards.length} skipped for now` : 'skipped for now',
     };
     setState((old) => takeStep(old, order, step));
   }
-
-  const last = deck.steps.at(-1);
 
   function undo() {
     if (!last) return;
@@ -311,6 +315,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     position: sameRecipient.length > 1 && current ? sameRecipient.indexOf(current) + 1 : 0,
     groupSize: sameRecipient.length,
     waitingSame: waitingSame.length,
+    skipLabel: skipsRest ? `Skip all ${waitingSame.length}` : 'Skip',
     canFileAll: waitingSame.length > 1 && Boolean(suggested) && (agreed || Boolean(choice)),
     canAutomate:
       Boolean(suggested && recipient.data && !recipient.data.existingRuleUuid) && (agreed || (choice?.count ?? 0) >= 2),

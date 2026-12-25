@@ -250,7 +250,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           <ListRow
             title={draft.recipient?.displayName ?? 'Choose a recipient'}
             titleColor={draft.recipient ? undefined : colors.primaryInk}
-            subtitle={draft.recipient ? 'Tap to change' : 'Required'}
+            subtitle={draft.recipient ? undefined : 'Required'}
             trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
             accessibilityLabel={`When a payment is to ${draft.recipient?.displayName ?? 'not chosen'}. Choose recipient`}
             disabled={busy}
@@ -284,7 +284,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
                   categoryLabel ?? (categories.isPending ? 'Loading categories…' : 'Choose a category')
                 }
                 titleColor={categoryLabel ? undefined : colors.primaryInk}
-                subtitle={categoryLabel ? 'Tap to change' : 'Pick a category and subcategory'}
+                subtitle={categoryLabel ? undefined : 'Pick a category and subcategory'}
                 trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
                 accessibilityLabel={`File it under ${categoryLabel ?? 'not chosen'}. Choose category`}
                 disabled={busy || categories.isPending}
@@ -429,6 +429,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
         title="Discard changes?"
         message="Your changes to this rule won’t be saved."
         confirmLabel="Discard"
+        cancelLabel="Keep editing"
         destructive
         onClose={() => setDiscarding(false)}
         onConfirm={() => {

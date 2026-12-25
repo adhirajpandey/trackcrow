@@ -32,7 +32,7 @@ test('builds neutral comparison sentences for less, more, same, and zero', () =>
   const previousDays = { startDate: '2026-11-01', endDate: '2026-11-25' };
   assert.deepEqual(
     buildComparisonCopy({ total: 21432, previousTotal: 23552, period: 'this-month', currentDays, previousDays }),
-    { lead: '9% less', rest: 'than 1 to 25 November', tone: 'less' },
+    { lead: '₹2,120 less', rest: 'than 1 to 25 November', tone: 'less' },
   );
   assert.deepEqual(
     buildComparisonCopy({
@@ -42,7 +42,7 @@ test('builds neutral comparison sentences for less, more, same, and zero', () =>
       currentDays: { startDate: '2026-10-01', endDate: '2026-12-25' },
       previousDays: { startDate: '2026-07-07', endDate: '2026-09-30' },
     }),
-    { lead: '5% more', rest: 'than the 3 months before', tone: 'more' },
+    { lead: '₹2,180 more', rest: 'than the 3 months before', tone: 'more' },
   );
   assert.deepEqual(
     buildComparisonCopy({ total: 2180, previousTotal: 0, period: 'last-3-months', currentDays, previousDays }),

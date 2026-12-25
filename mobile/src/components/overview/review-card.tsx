@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paperYellow,
   },
   shadow: { boxShadow: shadows.panel },
-  pressed: { transform: [{ translateX: 2 }, { translateY: 3 }] },
+  pressed: { boxShadow: shadows.pressed, transform: [{ translateX: 2 }, { translateY: 3 }] },
   text: { flex: 1 },
   detail: { ...type.muted, color: colors.foreground },
 });

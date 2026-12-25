@@ -50,7 +50,7 @@ export function settledPair({ pairs, filed }: FilingHistory): FiledPair | null {
 
 /** One line of context, such as "Usually Food, Lunch (5 of 6 times)". */
 export function historyLine({ pairs, filed }: FilingHistory): string {
-  if (!filed) return 'First payment to file for them';
+  if (!filed) return 'Nothing filed for them yet';
   const [top] = pairs;
   if (filed === 1) return `Filed under ${top.path} once before`;
   if (pairs.length === 1) return `Filed under ${top.path} all ${filed} times before`;

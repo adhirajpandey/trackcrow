@@ -6,6 +6,7 @@ import { Linking, Platform, Text } from 'react-native';
 import { FormField, FormInput } from '../components/form-controls';
 import { StackScreen } from '../components/screen';
 import { locationLabels } from '../components/payment-location';
+import { formatTransactionTime } from '../lib/format';
 import { importStatus } from '../lib/import-status';
 import { useSetupMode } from '../lib/onboarding';
 import { Button, DetailRow, Group, InfoNote, Panel, type } from '../components/ui';
@@ -110,10 +111,10 @@ export default function DiagnosticsScreen() {
     ],
     ['Bank SMS', status.label],
     ['SMS config', String(config.version)],
-    ['Last config fetch', config.lastFetch ? new Date(config.lastFetch).toLocaleString() : 'Not recorded'],
+    ['Last config fetch', config.lastFetch ? formatTransactionTime(new Date(config.lastFetch).toISOString()) : 'Not recorded'],
     ['Payment location', locationLabels[location.state]],
     ['Waiting to upload', String(sms.pending)],
-    ['Last import', sms.lastImportAt ? new Date(sms.lastImportAt).toLocaleString() : 'No imports yet'],
+    ['Last import', sms.lastImportAt ? formatTransactionTime(new Date(sms.lastImportAt).toISOString()) : 'No imports yet'],
     ['Account', credentials ? 'Signed in' : 'Signed out'],
   ];
   return (

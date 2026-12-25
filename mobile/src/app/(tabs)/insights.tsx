@@ -271,6 +271,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
                 <TransactionRow
                   key={txn.uuid}
                   transaction={txn}
+                  meta="date"
                   onPress={(item) => router.push({ pathname: '/transactions/[id]', params: { id: item.uuid } })}
                 />
               ))}

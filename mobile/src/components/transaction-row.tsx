@@ -29,8 +29,8 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
   onPress?: (transaction: T) => void;
   onFile?: (transaction: T) => void;
   disabled?: boolean;
-  /** `category` leaves out the time, for lists already grouped by day. */
-  meta?: 'time' | 'category';
+  /** `category` leaves out the time, for lists already grouped by day. `date` shows the day alone. */
+  meta?: 'time' | 'date' | 'category';
   /** On a recipient's own page the date is the title. */
   hideRecipient?: boolean;
   testID?: string;
@@ -38,7 +38,8 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
   const path = categoryPath(txn.category, txn.subcategory);
   const time = formatTransactionTime(txn.timestamp);
   const title = hideRecipient ? time : txn.recipientDisplayName;
-  const detail = [path, meta === 'time' && !hideRecipient ? time : null, txn.remarks].filter(Boolean).join(', ');
+  const when = hideRecipient || meta === 'category' ? null : meta === 'date' ? time.split(',')[0] : time;
+  const detail = [path, when, txn.remarks].filter(Boolean).join(', ');
   const announcement = [
     txn.recipientDisplayName,
     `${txn.amount} rupees`,
@@ -101,7 +102,7 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
   onPress?: (transaction: T) => void;
   onFile?: (transaction: T) => void;
   disabled?: boolean;
-  meta?: 'time' | 'category';
+  meta?: 'time' | 'date' | 'category';
   hideRecipient?: boolean;
   testID?: string;
 }) => React.JSX.Element;

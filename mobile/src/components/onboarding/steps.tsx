@@ -9,7 +9,7 @@ type Action = { busy: boolean; onContinue: () => void };
 export function Welcome({ busy, onContinue }: Action) {
   return (
     <>
-      <Image source={require('../../../assets/brand.png')} style={{ width: 104, height: 104 }} />
+      <Image source={require('../../../assets/crow.png')} style={{ width: 112, height: 66 }} />
       <Text style={type.title}>Welcome to TrackCrow</Text>
       <Text style={type.body}>
         TrackCrow shows where your money goes by tracking expenses you add yourself or import from bank SMS.

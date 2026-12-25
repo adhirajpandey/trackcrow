@@ -106,11 +106,9 @@ export function buildComparisonCopy({
   }
   const less = diff < 0;
   const word = less ? 'less' : 'more';
-  const pct = Math.round((Math.abs(diff) / previousTotal) * 100);
-  // Show rupee difference when percentage would round to 0% or blow past 999%.
-  const magnitude = pct >= 1 && pct <= 999 ? `${pct}%` : formatCurrency(Math.abs(diff));
+  // Rupees, as on Overview: "157% more" is harder to picture than the amount.
   return {
-    lead: `${magnitude} ${word}`,
+    lead: `${formatCurrency(Math.abs(diff))} ${word}`,
     rest: `than ${target}`,
     tone: less ? 'less' : 'more',
   };
