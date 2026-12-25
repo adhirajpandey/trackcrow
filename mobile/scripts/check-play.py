@@ -13,6 +13,8 @@ ALLOWED = {
     "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.VIBRATE", PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
+# Google Play asks for 16 KB pages on 64-bit devices only; the NDK keeps 32-bit libraries at 4 KB.
+PAGE_16K_ABIS = {"arm64-v8a", "x86_64"}
 
 
 def output(*args):
@@ -41,7 +43,10 @@ def check_libraries(artifact, temp):
         for name in archive.namelist():
             if not name.endswith(".so"):
                 continue
-            abis.add(Path(name).parent.name)
+            abi = Path(name).parent.name
+            abis.add(abi)
+            if abi not in PAGE_16K_ABIS:
+                continue
             library = temp / "library.so"
             library.write_bytes(archive.read(name))
             loads = [line.split() for line in output("readelf", "-lW", library).splitlines()
