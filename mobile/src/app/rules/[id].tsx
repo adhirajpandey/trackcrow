@@ -156,8 +156,8 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
       }
       return rule ? updateRule(c, rule.uuid, input) : createRule(c, input);
     },
-    onSuccess: () => {
-      toast({ message: 'Rule saved. New payments follow it.' });
+    onSuccess: (saved) => {
+      toast({ message: saved.isEnabled ? 'Rule saved. New payments follow it.' : 'Rule saved. It’s paused for now.' });
       leaveEditor();
     },
     onError: (error, variables) => {
@@ -209,8 +209,11 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
     setDraft((previous) => ({ ...previous, ...patch }));
     save.reset();
   }
+  // The server paused a broken rule, so giving it an action again also turns it back on.
+  const repaired = rule?.actionStatus === 'NEEDS_REPAIR' ? { isEnabled: true } : {};
 
   const categoryLabel = category ? categoryPath(category.name, subcategory?.name) : null;
+  const broken = rule?.actionStatus === 'NEEDS_REPAIR' && draft.actionType === 'CATEGORIZE' && !category;
 
   return (
     <StackScreen
@@ -239,7 +242,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
         />
       }
     >
-      {rule?.actionStatus === 'NEEDS_REPAIR' ? (
+      {rule && broken ? (
         <Panel tone="review" style={styles.notice}>
           <Text style={type.body}>
             {ruleSentence(rule)}. Choose a category or ignore new payments before saving.
@@ -274,7 +277,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
             label="Ignore it"
             selected={draft.actionType === 'IGNORE'}
             disabled={busy}
-            onPress={() => change({ actionType: 'IGNORE' })}
+            onPress={() => change({ actionType: 'IGNORE', ...repaired })}
           />
         </View>
 
@@ -362,7 +365,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
         selected={draft.categoryUuid}
         selectedSubcategory={draft.subcategoryUuid}
         onClose={() => setPicker(null)}
-        onSelect={(categoryUuid, subcategoryUuid) => change({ categoryUuid, subcategoryUuid })}
+        onSelect={(categoryUuid, subcategoryUuid) => change({ categoryUuid, subcategoryUuid, ...repaired })}
       />
 
       <TextEditSheet
