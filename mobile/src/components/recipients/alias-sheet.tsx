@@ -71,8 +71,8 @@ export function AliasSheet({
     aliasType === 'UPI_ID'
       ? 'name@bank'
       : aliasType === 'CARD_MERCHANT'
-        ? 'Merchant name on card SMS'
-        : 'Text in the SMS';
+        ? 'Merchant name on card messages'
+        : 'Text in the message';
 
   return (
     <>

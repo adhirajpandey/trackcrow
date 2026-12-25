@@ -284,7 +284,7 @@ function Payment({
           {
             value: 'always',
             label: 'Always file here',
-            description: `New bank SMS from ${name} go under ${path}`,
+            description: `New bank messages for ${name} go under ${path}`,
             icon: ListChecks,
           },
         ]
@@ -292,8 +292,8 @@ function Payment({
     ...(path ? [{ value: 'suggest', label: 'Suggest another category', icon: Sparkles }] : []),
     {
       value: 'ignore',
-      label: `Ignore future SMS from ${name}`,
-      description: 'Payments you already have stay',
+      label: 'Ignore future bank messages',
+      description: `Payments to ${name} you already have stay`,
       icon: EyeOff,
     },
     { value: 'delete', label: 'Delete payment', icon: Trash2, destructive: true },

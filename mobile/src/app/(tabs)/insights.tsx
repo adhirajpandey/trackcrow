@@ -1,3 +1,4 @@
+import { bankSms } from '../../lib/capabilities';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ChartNoAxesColumn } from 'lucide-react-native';
@@ -96,6 +97,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
     queryFn: ({ signal }) => fetchTransactions(c, filters, signal),
   });
   const banks = useQuery({
+    enabled: bankSms,
     queryKey: ['sms-coverage', c.apiUrl],
     queryFn: () => readCachedSmsConfig(c.apiUrl),
   });
@@ -122,7 +124,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
         previousCategories.refetch(),
         trend.refetch(),
         largest.refetch(),
-        banks.refetch(),
+        bankSms && banks.refetch(),
       ]);
     } finally {
       setRefreshing(false);
@@ -337,7 +339,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
               )}
             </View>
 
-            <InfoNote>Based on {banks.data ?? 'Kotak, HDFC'} and manual payments.</InfoNote>
+            {bankSms ? <InfoNote>Based on {banks.data ?? 'Kotak, HDFC'} and manual payments.</InfoNote> : null}
           </>
         )}
       </View>

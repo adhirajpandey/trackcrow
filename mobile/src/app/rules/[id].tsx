@@ -313,7 +313,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           </>
         ) : (
           <InfoNote>
-            New bank SMS from this recipient won’t be added. Payments you already have stay where they are.
+            New bank messages for this recipient won’t be added. Payments you already have stay where they are.
           </InfoNote>
         )}
       </View>
@@ -321,7 +321,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
       <Group>
         <ListRow
           title={draft.isEnabled ? 'Rule is on' : 'Rule is paused'}
-          subtitle="Applies to future SMS imports"
+          subtitle="Applies to future bank messages"
           trailing={
             <Toggle
               accessibilityLabel="Rule is on"

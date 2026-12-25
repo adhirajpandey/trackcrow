@@ -237,7 +237,7 @@ function Review({
         title={current.recipientDisplayName}
         options={[
           { value: 'details', label: 'Open details', description: 'See and change every field', icon: FileText },
-          { value: 'ignore', label: 'Ignore future SMS', description: 'Stop adding payments to them', icon: EyeOff },
+          { value: 'ignore', label: 'Ignore future bank messages', description: 'Stop adding payments to them', icon: EyeOff },
         ]}
         onClose={() => setMenuOpen(false)}
         onSelect={(action) => {

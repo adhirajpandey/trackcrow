@@ -1,3 +1,4 @@
+import { bankSms } from '../lib/capabilities';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -49,7 +50,7 @@ export default function SettingsScreen() {
         </Text>
       ) : sms.authError || params.expired === '1' ? (
         <Text accessibilityRole="alert" style={type.body}>
-          Sign in again to reconnect your account and resume imports.
+          {bankSms ? 'Sign in again to reconnect your account and resume imports.' : 'Sign in again to reconnect your account.'}
         </Text>
       ) : (
         <Text style={type.body}>Use the same Google account you use for TrackCrow on the web.</Text>

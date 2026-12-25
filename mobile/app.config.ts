@@ -1,17 +1,32 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-// APP_VARIANT=development builds TrackCrow Dev, a development client that installs beside the
-// release app. Without it, the config is the production app defined in app.json.
-const variant = process.env.APP_VARIANT || 'production';
-if (variant !== 'production' && variant !== 'development') {
-  throw new Error(`Unknown APP_VARIANT "${variant}". Use "development" or leave it unset.`);
-}
-
 export default ({ config }: ConfigContext): ExpoConfig => {
+  const variant = process.env.APP_VARIANT || 'production';
+  if (!['production', 'development', 'play'].includes(variant)) {
+    throw new Error(`Unknown APP_VARIANT "${variant}".`);
+  }
   const base = config as ExpoConfig;
-  if (variant === 'production') return base;
+  const extra = { ...base.extra, bankSms: variant !== 'play' };
+  if (variant === 'play') return {
+    ...base,
+    extra,
+    plugins: base.plugins?.filter((plugin) => plugin !== './plugins/with-sms-ingestion'),
+    android: {
+      ...base.android,
+      permissions: [],
+      blockedPermissions: [
+        ...(base.android?.blockedPermissions ?? []),
+        ...(base.android?.permissions ?? []),
+        'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+      ],
+    },
+  };
+  if (variant === 'production') return { ...base, extra };
   return {
     ...base,
+    extra,
     name: 'TrackCrow Dev',
     scheme: 'trackcrow-dev',
     android: { ...base.android, package: 'app.trackcrow.mobile.dev' },

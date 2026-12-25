@@ -301,8 +301,8 @@ function RecipientView({
               },
           {
             value: 'ignore',
-            label: 'Ignore future SMS',
-            description: `Stop importing payments from ${recipient.displayName}`,
+            label: 'Ignore future bank messages',
+            description: `Stop importing payments to ${recipient.displayName}`,
             icon: EyeOff,
           },
         ]}

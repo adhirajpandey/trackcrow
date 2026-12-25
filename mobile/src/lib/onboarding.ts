@@ -20,10 +20,6 @@ export type SetupState = {
   history?: SetupStep[];
 };
 
-export function supportsBankSms(extra?: Record<string, unknown> | null): boolean {
-  return extra?.bankSms !== false;
-}
-
 export function privacyPolicyUrl(apiUrl: string): string {
   return `${normalizeApiUrl(apiUrl)}/privacy`;
 }

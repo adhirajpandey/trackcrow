@@ -11,7 +11,6 @@ import {
   setupStep,
   shouldSkipOnboarding,
   stepBack,
-  supportsBankSms,
 } from './onboarding';
 test('completion and manual mode are isolated per normalized server URL', async () => {
   const data = new Map<string, string>();
@@ -160,9 +159,6 @@ test('stepBack skips steps that auto-resolve to the current step', () => {
 });
 
 test('manual-only builds skip SMS steps and report two-step progress', () => {
-  assert.equal(supportsBankSms(undefined), true);
-  assert.equal(supportsBankSms({ bankSms: true }), true);
-  assert.equal(supportsBankSms({ bankSms: false }), false);
   assert.equal(privacyPolicyUrl('https://example.com/'), 'https://example.com/privacy');
   assert.equal(setupStep([], false, undefined, false), 'welcome');
   assert.equal(setupStep([], true, undefined, false), 'done');

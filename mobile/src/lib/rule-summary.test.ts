@@ -27,7 +27,7 @@ test('describes categorize, ignore, and repair rules as plain sentences', () => 
         subcategoryName: null,
       },
     }),
-    'Ignore new SMS',
+    'Ignore new payments',
   );
   assert.equal(
     ruleSentence({
@@ -66,5 +66,5 @@ test('rule names add context without repeating the recipient, action or automati
   assert.equal(show(' Office lunches '), 'Office lunches');
   assert.equal(distinctRuleName('Food', 'Shop', 'Needs repair', file, true), 'Food');
   const ignore = { type: 'IGNORE', categoryName: null, subcategoryName: null } as const;
-  assert.equal(distinctRuleName('Ignore Shop', 'Shop', 'Ignore new SMS', ignore, false), null);
+  assert.equal(distinctRuleName('Ignore Shop', 'Shop', 'Ignore new payments', ignore, false), null);
 });

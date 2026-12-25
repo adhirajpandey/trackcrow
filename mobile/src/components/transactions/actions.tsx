@@ -152,7 +152,7 @@ export function IgnoreRecipient({
       return existing ? updateRule(c, existing, input) : createRule(c, input);
     },
     onSuccess: () => {
-      toast({ message: `New bank SMS from ${txn.recipientDisplayName} will be ignored.` });
+      toast({ message: `New bank messages for ${txn.recipientDisplayName} will be ignored.` });
       onClose();
     },
     onError: (error) => {
@@ -163,7 +163,7 @@ export function IgnoreRecipient({
     onSettled: () => invalidate(),
   });
   const message = [
-    `New bank SMS from ${txn.recipientDisplayName} won’t be added. Payments you already have stay where they are.`,
+    `New bank messages for ${txn.recipientDisplayName} won’t be added. Payments you already have stay where they are.`,
     existing ? 'This replaces the rule you have for them.' : '',
     context.isError ? `${errorMessage(context.error)} Try again to check for an existing rule.` : '',
   ]

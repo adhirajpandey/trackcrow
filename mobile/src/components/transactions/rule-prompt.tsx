@@ -131,7 +131,7 @@ export function RulePrompt({
         }}
       >
         <Text style={type.body}>
-          New bank SMS from {txn.recipientDisplayName} will be filed under {destination} by themselves.
+          New bank messages for {txn.recipientDisplayName} will be filed under {destination} by themselves.
           {existing ? ' This replaces the rule you have for them.' : ''}
         </Text>
         {context.isError ? (

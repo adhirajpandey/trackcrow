@@ -1,5 +1,5 @@
+import { bankSms } from '../../lib/capabilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { EllipsisVertical, KeyRound } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,7 +28,6 @@ import {
   setupProgress,
   setupStep,
   stepBack,
-  supportsBankSms,
   type SetupState,
   type SetupStep,
 } from '../../lib/onboarding';
@@ -36,8 +35,6 @@ import { queryKeys } from '../../lib/query-keys';
 import { readCachedSmsConfig } from '../../lib/sms-config';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { colors, radii } from '../../theme';
-
-const smsSupported = supportsBankSms(Constants.expoConfig?.extra);
 
 export default function OnboardingScreen() {
   const { state, signInWithGoogle } = useCredentials();
@@ -67,8 +64,8 @@ export default function OnboardingScreen() {
       .then((saved) => {
         if (!active) return;
         if (saved && !saved.complete) {
-          setMode(smsSupported ? saved.mode : 'manual');
-          setHistory(sanitizeSetupHistory(saved.history, smsSupported));
+          setMode(bankSms ? saved.mode : 'manual');
+          setHistory(sanitizeSetupHistory(saved.history, bankSms));
         } else {
           setMode('manual');
           setHistory([]);
@@ -89,10 +86,10 @@ export default function OnboardingScreen() {
   const accounts = useQuery({
     queryKey: queryKeys.accounts(apiUrl),
     queryFn: ({ signal }) => fetchAccounts(credentials!, signal),
-    enabled: ready && Boolean(credentials) && smsSupported && history.at(-1) === 'accounts',
+    enabled: ready && Boolean(credentials) && bankSms && history.at(-1) === 'accounts',
   });
-  const step = setupStep(history, Boolean(credentials), accounts.data, smsSupported);
-  const progress = setupProgress(step, smsSupported);
+  const step = setupStep(history, Boolean(credentials), accounts.data, bankSms);
+  const progress = setupProgress(step, bankSms);
   const barWidth = useSharedValue(progress.percent);
 
   useEffect(() => {
@@ -143,7 +140,7 @@ export default function OnboardingScreen() {
       return true;
     }
     setError(null);
-    const previous = stepBack(history, accounts.data, smsSupported);
+    const previous = stepBack(history, accounts.data, bankSms);
     setHistory(previous);
     persistProgress(previous, mode);
     return true;
@@ -199,7 +196,7 @@ export default function OnboardingScreen() {
     setError(null);
   }
   async function finish(destination: 'overview' | 'add' | 'paste' = 'overview') {
-    await onboarding.save(apiUrl, { complete: true, mode: smsSupported ? mode : 'manual' });
+    await onboarding.save(apiUrl, { complete: true, mode: bankSms ? mode : 'manual' });
     cache.clear();
     if (destination === 'overview') router.replace('/');
     else
@@ -247,7 +244,7 @@ export default function OnboardingScreen() {
       {ready && step === 'welcome' ? (
         <Welcome
           busy={busy}
-          smsSupported={smsSupported}
+          smsSupported={bankSms}
           onContinue={() => void work(signIn)}
           onPrivacy={openPrivacy}
         />
@@ -306,7 +303,7 @@ export default function OnboardingScreen() {
       {ready && step === 'done' ? (
         <Done
           busy={busy}
-          automatic={smsSupported && mode === 'sms'}
+          automatic={bankSms && mode === 'sms'}
           onAdd={() => void work(() => finish('add'))}
           onPaste={() => void work(() => finish('paste'))}
           onContinue={() => void work(() => finish('overview'))}

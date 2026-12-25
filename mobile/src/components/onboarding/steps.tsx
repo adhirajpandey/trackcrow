@@ -42,7 +42,6 @@ export function PaymentSource({
   onManual,
   onRequest,
 }: Action & {
-  server: string;
   banks?: string;
   onManual: () => void;
   onRequest: () => void;

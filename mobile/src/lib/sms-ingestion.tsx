@@ -1,3 +1,4 @@
+import { bankSms } from './capabilities';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createContext,
@@ -10,7 +11,7 @@ import {
 } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { useCredentials } from './credentials';
-import { paymentLocation, smsImporter } from './sms-import-native';
+import { clearLegacyCapture, paymentLocation, smsImporter } from './sms-import-native';
 import { createSmsPermission, type SmsPermission } from './sms-permission';
 import type { SmsImportStatus } from './sms-import';
 import { useSmsConfig } from './sms-config';
@@ -33,6 +34,17 @@ type SmsIngestionStatus = SmsImportStatus & {
 const SmsIngestionContext = createContext<SmsIngestionStatus | null>(null);
 
 export function SmsIngestionProvider({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    if (!bankSms) void clearLegacyCapture().catch(() => undefined);
+  }, []);
+  if (bankSms) return <CaptureProvider>{children}</CaptureProvider>;
+  return <SmsIngestionContext.Provider value={{
+    ready: true, enabled: false, pending: 0, lastImportAt: null, authError: null,
+    permission: 'denied', grant: async () => 'denied',
+  }}>{children}</SmsIngestionContext.Provider>;
+}
+
+function CaptureProvider({ children }: { children: ReactNode }) {
   const { state } = useCredentials();
   const signedIn = state.status === 'ready';
   const sessionToken = signedIn ? state.credentials.token : null;

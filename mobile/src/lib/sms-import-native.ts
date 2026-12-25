@@ -1,3 +1,4 @@
+import { bankSms } from './capabilities';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { onboarding, canImportStoredSms } from './onboarding';
@@ -8,10 +9,14 @@ import { createPaymentLocation } from './payment-location';
 
 const QUEUE_KEY = 'trackcrow.smsImports.v1';
 const LOCATION_KEY = 'trackcrow.paymentLocation.v1';
+
+export async function clearLegacyCapture() {
+  await AsyncStorage.multiRemove([QUEUE_KEY, LOCATION_KEY, 'trackcrow.smsPermissionDecision']);
+}
 // A last known fix up to ten minutes old, else one quick fix capped at three seconds.
 const LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
 const LOCATION_TIMEOUT_MS = 3000;
-const native = requireNativeModule<{
+const native = bankSms && requireNativeModule<{
   sessionFingerprint(apiUrl: string, token: string): string;
   lastLocation?(maxAgeMs: number, timeoutMs: number): Promise<string | null>;
 }>('TrackCrowSms');
@@ -22,7 +27,7 @@ async function readLocationEnabled() {
 }
 
 async function locate(): Promise<string | null> {
-  if (!native.lastLocation) return null;
+  if (!native || !native.lastLocation) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -38,6 +43,7 @@ async function locate(): Promise<string | null> {
 
 export const smsImporter = createSmsImporter({
   readCredentials: async () => {
+    if (!native) return null;
     const credentials = await readStoredCredentials();
     if (!credentials) return null;
     return { ...credentials, owner: native.sessionFingerprint(credentials.apiUrl, credentials.token) };
