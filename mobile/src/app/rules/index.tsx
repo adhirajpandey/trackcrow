@@ -272,14 +272,25 @@ function RuleRow({
             {subtitle}
           </Text>
         </Pressable>
-        <View style={styles.switchWrap}>
-          <Toggle
-            accessibilityLabel={`Turn ${enabled ? 'off' : 'on'} rule for ${rule.recipient.displayName}`}
-            value={enabled}
-            disabled={pending || (repair && !enabled)}
-            onValueChange={onToggle}
+        {/* A broken rule can't be switched on until it has a category again. */}
+        {repair ? (
+          <Button
+            label="Fix"
+            compact
+            variant="quiet"
+            accessibilityLabel={`Fix rule for ${rule.recipient.displayName}`}
+            onPress={() => openRule(rule.uuid)}
           />
-        </View>
+        ) : (
+          <View style={styles.switchWrap}>
+            <Toggle
+              accessibilityLabel={`Turn ${enabled ? 'off' : 'on'} rule for ${rule.recipient.displayName}`}
+              value={enabled}
+              disabled={pending}
+              onValueChange={onToggle}
+            />
+          </View>
+        )}
       </View>
     </View>
   );

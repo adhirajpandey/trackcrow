@@ -75,6 +75,8 @@ function Loader({
     queryKey: [...queryKeys.rules(c.apiUrl), 'detail', id],
     enabled: !isNew,
     queryFn: ({ signal }) => fetchRule(c, id, signal),
+    // The form copies this once, so it must never start from a rule kept from an earlier visit.
+    gcTime: 0,
   });
   const recipient = useQuery({
     queryKey: queryKeys.recipient(c.apiUrl, recipientUuid ?? ''),
@@ -155,7 +157,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
       return rule ? updateRule(c, rule.uuid, input) : createRule(c, input);
     },
     onSuccess: () => {
-      toast({ message: 'Rule saved for future imports.' });
+      toast({ message: 'Rule saved. New payments follow it.' });
       leaveEditor();
     },
     onError: (error, variables) => {
