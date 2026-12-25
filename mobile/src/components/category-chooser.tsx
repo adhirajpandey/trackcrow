@@ -11,6 +11,8 @@ export type CategoryPair = { categoryUuid: string; subcategoryUuid: string | nul
 /** Past this many choices, a search field helps more than scanning. */
 const SEARCH_FROM = 30;
 
+const catchAll = (name: string) => /^others?$/i.test(name.trim());
+
 /** Every category with its subcategories beside it, so any pair is one tap. */
 export function CategoryChooser({
   categories,
@@ -61,7 +63,10 @@ export function CategoryChooser({
               selected={selected?.categoryUuid === category.uuid && !selected.subcategoryUuid}
               onPress={() => onSelect({ categoryUuid: category.uuid, subcategoryUuid: null })}
             />
-            {category.subcategories.map((sub) => (
+            {[...category.subcategories]
+              // A catch-all reads best after the specific choices.
+              .sort((a, b) => Number(catchAll(a.name)) - Number(catchAll(b.name)))
+              .map((sub) => (
               <Choice
                 key={sub.uuid}
                 label={sub.name}

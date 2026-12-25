@@ -1,5 +1,8 @@
 const COORDINATES = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
 
+/** True for bare coordinates, which mean nothing to a reader. */
+export const isPin = (locationRaw: string) => COORDINATES.test(locationRaw);
+
 /** Links for a transaction location, in the order to try: the Maps app first, then the web. */
 export function mapsLinks(locationRaw: string | null | undefined): string[] {
   const location = locationRaw?.trim();

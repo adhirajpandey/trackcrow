@@ -1,26 +1,35 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { EmptyState } from '../../components/empty-state';
-import { useReviewQueue } from '../../components/transactions/review-queue';
-import { TransactionPage, TransactionSession, errorMessage } from '../../components/transactions/shared';
-import { Button, Chip, InlineError, Panel, Skeleton, type } from '../../components/ui';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { EllipsisVertical, EyeOff, FileText } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CategoryChooser } from '../../components/category-chooser';
+import { DeckBar } from '../../components/review/deck-bar';
+import { DeckCard } from '../../components/review/deck-card';
+import { DeckFinish } from '../../components/review/deck-finish';
+import { useReviewDeck } from '../../components/review/use-review-deck';
+import { StackScreen } from '../../components/screen';
+import { SelectSheet } from '../../components/select-sheet';
+import { TextEditSheet } from '../../components/text-edit-sheet';
+import { IgnoreRecipient } from '../../components/transactions/actions';
+import { TransactionSession, errorMessage, useTransactionOptions } from '../../components/transactions/shared';
+import { Button, HeaderIconButton, InlineError, Skeleton, type } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
 import type { Transaction } from '../../lib/api/transactions';
-import { formatCurrency, formatTransactionTime } from '../../lib/format';
 import { decodeFilters } from '../../lib/transaction-filters';
-import { colors, fonts } from '../../theme';
+import { colors, radii, space } from '../../theme';
+
+const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
 export default function ReviewScreen() {
   const { startDate, endDate } = decodeFilters(useLocalSearchParams());
   return (
     <TransactionSession>
-      {(credentials) => <ReviewList credentials={credentials} startDate={startDate} endDate={endDate} />}
+      {(credentials) => <Review credentials={credentials} startDate={startDate} endDate={endDate} />}
     </TransactionSession>
   );
 }
 
-function ReviewList({
+function Review({
   credentials: c,
   startDate,
   endDate,
@@ -29,86 +38,196 @@ function ReviewList({
   startDate?: string;
   endDate?: string;
 }) {
-  const { query, rows, total } = useReviewQueue(c, startDate, endDate);
-  const dates = startDate && endDate ? { startDate, endDate } : {};
-  return (
-    <TransactionPage title="Transactions" heading="Review">
-      <Text style={type.muted}>
-        {query.isPending
-          ? 'Loading…'
-          : `${total} ${total === 1 ? 'transaction needs' : 'transactions need'} your attention`}
-        {startDate ? ` · ${startDate} to ${endDate} IST` : ''}
-      </Text>
-      {query.isPending ? (
-        <Skeleton height={240} />
-      ) : query.isError ? (
-        <InlineError message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
-      ) : rows.length ? (
-        rows.map((txn, index) => (
-          <ReviewRow
-            key={txn.uuid}
-            index={index}
-            transaction={txn}
-            onPress={() => router.push({ pathname: '/review/[id]', params: { id: txn.uuid, ...dates } })}
-          />
-        ))
-      ) : (
-        <EmptyState title="You're all caught up." message="New uncategorized transactions will appear here." />
-      )}
-      {query.hasNextPage ? (
-        <Button
-          label={query.isFetchingNextPage ? 'Loading…' : 'Load more'}
-          variant="secondary"
-          disabled={query.isFetching}
-          onPress={() => void query.fetchNextPage()}
-        />
-      ) : null}
-    </TransactionPage>
-  );
-}
+  const deck = useReviewDeck(c, startDate, endDate);
+  const { categories } = useTransactionOptions(c);
+  const { current, progress, suggested, source } = deck;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [noteFor, setNoteFor] = useState<Transaction | null>(null);
+  const [ignoring, setIgnoring] = useState<Transaction | null>(null);
+  const scroll = useRef<ScrollView>(null);
+  const opened = useRef<string | null>(null);
 
-function ReviewRow({
-  transaction: txn,
-  index,
-  onPress,
-}: {
-  transaction: Transaction;
-  index: number;
-  onPress: () => void;
-}) {
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [current?.uuid]);
+  const { refreshCard } = deck;
+  const refresh = useRef(refreshCard);
+  useEffect(() => {
+    refresh.current = refreshCard;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      const uuid = opened.current;
+      opened.current = null;
+      if (uuid) void refresh.current(uuid);
+    }, []),
+  );
+
+  const loading = source.status === 'loading' && deck.exhausted;
+  if (loading || (source.status === 'error' && !source.rows.length))
+    return (
+      <StackScreen title="Review">
+        {loading ? (
+          <>
+            <Skeleton height={210} style={styles.cardSkeleton} />
+            <Skeleton height={54} />
+          </>
+        ) : (
+          <InlineError message={errorMessage(source.error)} onRetry={() => void source.load()} />
+        )}
+      </StackScreen>
+    );
+
+  const bar = (
+    <DeckBar
+      name={deck.lastName}
+      outcome={deck.lastOutcome}
+      onUndo={deck.canUndo ? deck.undo : undefined}
+      onSkip={current && !progress.complete ? deck.skip : undefined}
+    />
+  );
+  if (!current || progress.complete)
+    return (
+      <StackScreen scroll={false} footer={deck.canUndo ? bar : undefined}>
+        <DeckFinish
+          filed={deck.filed}
+          skipped={deck.skipped}
+          left={deck.left}
+          batch={Boolean(current)}
+          onContinue={deck.nextBatch}
+          onRevisit={deck.revisit}
+          onDone={close}
+        />
+      </StackScreen>
+    );
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${txn.recipientDisplayName}, ${formatCurrency(txn.amount)}, ${txn.type}, ${formatTransactionTime(txn.timestamp)}, uncategorized`}
-      testID={`review-row-${index}`}
-      onPress={onPress}
+    <StackScreen
+      title={`${deck.left} to file`}
+      scroll={false}
+      footer={bar}
+      actions={<HeaderIconButton icon={EllipsisVertical} label="More actions" onPress={() => setMenuOpen(true)} />}
     >
-      <Panel style={styles.row}>
-        <View style={styles.text}>
-          <View style={styles.top}>
-            <Text style={styles.recipient} numberOfLines={1}>
-              {txn.recipientDisplayName}
-            </Text>
-            <Text style={[type.number, styles.amount]}>{formatCurrency(txn.amount)}</Text>
+      <View
+        style={styles.track}
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${progress.done} of ${progress.size} done`}
+      >
+        <View style={[styles.fill, { width: `${(progress.done / Math.max(1, progress.size)) * 100}%` }]} />
+      </View>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content}>
+        <DeckCard
+          transaction={current}
+          context={deck.context}
+          position={deck.position}
+          groupSize={deck.groupSize}
+          onNote={() => setNoteFor(current)}
+        />
+        {deck.suggesting ? (
+          <Skeleton height={54} />
+        ) : suggested ? (
+          <View style={styles.suggestion}>
+            <Button
+              label={suggested.path}
+              accessibilityLabel={`File under ${suggested.path}, suggested`}
+              onPress={() => deck.file(suggested)}
+            />
+            {deck.canFileAll || deck.canAutomate ? (
+              <View style={styles.more}>
+                {deck.canFileAll ? (
+                  <Button
+                    compact
+                    variant="secondary"
+                    label={`File all ${deck.waitingSame} here`}
+                    accessibilityLabel={`File all ${deck.waitingSame} from ${current.recipientDisplayName} under ${suggested.path}`}
+                    onPress={() => deck.file(suggested, { all: true })}
+                    style={styles.flex}
+                  />
+                ) : null}
+                {deck.canAutomate ? (
+                  <Button
+                    compact
+                    variant="secondary"
+                    label="Always file here"
+                    accessibilityLabel={`Always file ${current.recipientDisplayName} under ${suggested.path}`}
+                    onPress={() => deck.file(suggested, { always: true })}
+                    style={styles.flex}
+                  />
+                ) : null}
+              </View>
+            ) : null}
           </View>
-          <Text style={type.muted}>
-            {txn.type} · {formatTransactionTime(txn.timestamp)}
-          </Text>
-          <View style={styles.tag}>
-            <Chip label="Uncategorized" tone="uncategorized" />
-          </View>
-        </View>
-        <ChevronRight size={18} color={colors.foreground} />
-      </Panel>
-    </Pressable>
+        ) : null}
+        <Text style={[type.label, styles.choose]}>{suggested ? 'Or somewhere else' : 'File it under'}</Text>
+        {categories.isPending ? (
+          <Skeleton height={240} />
+        ) : categories.isError ? (
+          <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
+        ) : (
+          <CategoryChooser
+            categories={categories.data}
+            onSelect={({ categoryUuid, subcategoryUuid }) => {
+              const category = categories.data.find((item) => item.uuid === categoryUuid);
+              const sub = category?.subcategories.find((item) => item.uuid === subcategoryUuid);
+              if (!category) return;
+              deck.file({
+                categoryUuid,
+                subcategoryUuid,
+                category: category.name,
+                path: sub ? `${category.name}, ${sub.name}` : category.name,
+              });
+            }}
+          />
+        )}
+        {!categories.isPending && !categories.isError && !categories.data.length ? (
+          <Button label="Create a category" variant="secondary" onPress={() => router.push('/categories')} />
+        ) : null}
+      </ScrollView>
+      <SelectSheet
+        open={menuOpen}
+        title={current.recipientDisplayName}
+        options={[
+          { value: 'details', label: 'Open details', description: 'See and change every field', icon: FileText },
+          { value: 'ignore', label: 'Ignore future SMS', description: 'Stop adding payments to them', icon: EyeOff },
+        ]}
+        onClose={() => setMenuOpen(false)}
+        onSelect={(action) => {
+          if (action === 'ignore') setIgnoring(current);
+          else {
+            opened.current = current.uuid;
+            router.push({ pathname: '/transactions/[id]', params: { id: current.uuid } });
+          }
+        }}
+      />
+      <TextEditSheet
+        open={Boolean(noteFor)}
+        title="Note"
+        value={noteFor?.remarks ?? ''}
+        placeholder="What was it for?"
+        multiline
+        onClose={() => setNoteFor(null)}
+        onDone={(remarks) => {
+          if (noteFor) void deck.saveNote(noteFor, remarks);
+        }}
+      />
+      {ignoring ? <IgnoreRecipient credentials={c} transaction={ignoring} onClose={() => setIgnoring(null)} /> : null}
+    </StackScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  text: { flex: 1, gap: 4 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  recipient: { flex: 1, fontFamily: fonts.bold, fontSize: 16, color: colors.foreground },
-  amount: { fontSize: 16 },
-  tag: { flexDirection: 'row' },
+  cardSkeleton: { borderRadius: 20 },
+  track: {
+    height: 6,
+    marginHorizontal: space.screen,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    backgroundColor: colors.well,
+  },
+  fill: { height: '100%', borderRadius: radii.pill, backgroundColor: colors.foreground },
+  content: { padding: space.screen, paddingTop: 16, paddingBottom: 32, gap: 16 },
+  suggestion: { gap: 12 },
+  more: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  choose: { marginTop: 4, marginBottom: -4 },
 });
