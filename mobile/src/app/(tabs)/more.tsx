@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardPaste,
   Landmark,
+  ShieldCheck,
   LogOut,
   MessageSquareText,
   RotateCcw,
@@ -18,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { PaymentLocationRow } from '../../components/payment-location';
 import { TabScreen } from '../../components/screen';
@@ -180,6 +181,8 @@ export default function MoreScreen() {
             icon={SlidersHorizontal}
             onPress={() => router.push({ pathname: '/settings', params: { advanced: '1' } })}
           />
+          <Row title="Privacy policy" icon={ShieldCheck}
+            onPress={() => void Linking.openURL(`${apiUrl}/privacy`).catch(() => toast({ message: 'Could not open the privacy policy.' }))} />
           <DetailRow
             label="Version"
             value={`${Constants.expoConfig?.version ?? 'Unknown'} (${Constants.platform?.android?.versionCode ?? Constants.expoConfig?.android?.versionCode ?? '?'})`}
