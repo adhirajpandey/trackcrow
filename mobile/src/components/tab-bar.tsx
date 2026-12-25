@@ -47,7 +47,8 @@ export const tabBarStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   button: { flex: 1, minHeight: 54, alignItems: 'center', gap: 3 },
-  pill: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill },
+  // The resting color keeps the corners round: a background added later is drawn square.
+  pill: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.card },
   focused: { backgroundColor: colors.primary },
   badge: {
     position: 'absolute',
