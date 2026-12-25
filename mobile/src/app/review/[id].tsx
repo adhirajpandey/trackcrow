@@ -200,7 +200,6 @@ function ReviewForm({
           label="Category"
           value={category?.name}
           placeholder="Select category"
-          chosen={Boolean(category)}
           disabled={busy}
           onPress={() => setPicker('category')}
           onClear={() => setDraft({ ...draft, categoryUuid: null, subcategoryUuid: null })}
@@ -211,7 +210,6 @@ function ReviewForm({
           label="Subcategory"
           value={subcategory?.name}
           placeholder="Select subcategory"
-          chosen={Boolean(subcategory)}
           disabled={busy || !category}
           onPress={() => setPicker('subcategory')}
         />
@@ -269,8 +267,6 @@ function ReviewForm({
       <SelectSheet
         open={actionsOpen}
         title="Review actions"
-        searchable={false}
-        chevrons
         options={[
           {
             value: 'details',

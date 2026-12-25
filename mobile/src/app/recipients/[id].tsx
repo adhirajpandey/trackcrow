@@ -147,7 +147,6 @@ function RecipientEditor({ credentials: c, recipient }: { credentials: Credentia
           value={name}
           placeholder="Name"
           disabled={busy}
-          readOnly={!editing}
           onPress={() => setTextField('name')}
         />
       </FormField>
@@ -157,7 +156,6 @@ function RecipientEditor({ credentials: c, recipient }: { credentials: Credentia
           value={note || undefined}
           placeholder={editing ? 'Add a note…' : '—'}
           disabled={busy}
-          readOnly={!editing}
           onPress={() => setTextField('note')}
         />
       </FormField>
@@ -221,8 +219,6 @@ function RecipientEditor({ credentials: c, recipient }: { credentials: Credentia
       <SelectSheet
         open={actionsOpen}
         title="Recipient actions"
-        searchable={false}
-        chevrons
         options={[
           {
             value: 'transactions',

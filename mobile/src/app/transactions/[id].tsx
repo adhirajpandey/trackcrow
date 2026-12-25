@@ -18,7 +18,7 @@ import { SelectSheet } from '../../components/select-sheet';
 import { StickySaveBar } from '../../components/sticky-save-bar';
 import { useToast } from '../../components/toast-host';
 import { Button, HeaderIconButton, InlineError, Panel, Skeleton, type } from '../../components/ui';
-import { useClassification } from '../../components/transactions/actions';
+import { useFiling } from '../../components/transactions/actions';
 import { mapsLinks } from '../../lib/maps-links';
 import { TransactionFormFields } from '../../components/transactions/form-fields';
 import { openRule } from '../../components/rules/open-rule';
@@ -89,7 +89,7 @@ function TransactionEditor({
   const options = useTransactionOptions(c),
     invalidate = useInvalidateLedger(c),
     toast = useToast();
-  const classification = useClassification(c, options.categories.data ?? []);
+  const classification = useFiling(c, options.categories.data ?? []);
   const category = options.categories.data?.find((item) => item.uuid === txn.categoryUuid);
   const context = useQuery({
     queryKey: ['recipient', c.apiUrl, txn.recipientUuid, 'automation'],
@@ -175,7 +175,7 @@ function TransactionEditor({
     setConfirmSuggestion(false);
     if (!suggested) return;
     try {
-      await classification.classify(txn, {
+      await classification.file(txn, {
         categoryUuid: suggested.suggestedCategoryUuid,
         subcategoryUuid: suggested.suggestedSubcategoryUuid,
         classificationIntent: 'SUGGESTION',
@@ -187,7 +187,7 @@ function TransactionEditor({
   function runAction(action: string) {
     if (action === 'suggest') void suggest();
     if (action === 'clear')
-      void classification.classify(txn, { categoryUuid: null, subcategoryUuid: null }).catch(() => undefined);
+      void classification.file(txn, { categoryUuid: null, subcategoryUuid: null }).catch(() => undefined);
     if (action === 'view-rule' && ruleUuid) openRule(ruleUuid);
     if (action === 'rule') {
       if (txn.categoryUuid && txn.category)
@@ -197,7 +197,7 @@ function TransactionEditor({
           category: txn.category,
           subcategoryUuid: txn.subcategoryUuid,
         });
-      else classification.openCategory(txn);
+      else classification.choose(txn);
     }
     if (action === 'maps') openMaps();
   }
@@ -264,10 +264,8 @@ function TransactionEditor({
                 label="Category"
                 value={txn.category ?? undefined}
                 placeholder="Select category"
-                chosen={Boolean(txn.categoryUuid)}
                 disabled={busy}
-                readOnly={!editing}
-                onPress={() => classification.openCategory(txn)}
+                onPress={() => classification.choose(txn)}
               />
             </FormField>
             <FormField label="Subcategory" optional>
@@ -275,9 +273,7 @@ function TransactionEditor({
                 label="Subcategory"
                 value={txn.subcategory ?? undefined}
                 placeholder="Select subcategory"
-                chosen={Boolean(txn.subcategoryUuid)}
                 disabled={busy || !txn.categoryUuid}
-                readOnly={!editing}
                 onPress={() => setSubcategoryOpen(true)}
               />
             </FormField>
@@ -338,8 +334,6 @@ function TransactionEditor({
       <SelectSheet
         open={actionsOpen}
         title="Transaction actions"
-        searchable={false}
-        chevrons
         options={actions}
         onClose={() => setActionsOpen(false)}
         onSelect={runAction}
@@ -355,7 +349,7 @@ function TransactionEditor({
         onClose={() => setSubcategoryOpen(false)}
         onSelect={(value) => {
           void classification
-            .classify(txn, { categoryUuid: txn.categoryUuid, subcategoryUuid: value || null })
+            .file(txn, { categoryUuid: txn.categoryUuid, subcategoryUuid: value || null })
             .catch(() => undefined);
         }}
       />

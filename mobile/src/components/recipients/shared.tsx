@@ -1,26 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { queryKeys } from '../../lib/query-keys';
-import { colors } from '../../theme';
-import { AppHeader } from '../app-header';
-import { PageHeading } from '../transactions/shared';
-import { TextLink } from '../ui';
+import { StackScreen } from '../screen';
 
+// Interim wrapper while screens move to StackScreen.
 export function LedgerPage({ title, heading, headingAction, children, footer }: {
   title: string; heading?: string; headingAction?: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
-  const back = () => router.canGoBack() ? router.back() : router.replace('/(tabs)/more');
-  return <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
-    <AppHeader section={title} />
-    {heading ? <PageHeading heading={heading} action={headingAction} onBack={back} /> : <View style={{ paddingHorizontal: 16 }}>
-      <TextLink label="Back" onPress={back} />
-    </View>}
-    <View style={{ flex: 1 }}>{children}</View>
-    {footer}
-  </SafeAreaView>;
+  return <StackScreen title={heading ?? title} actions={headingAction} footer={footer} scroll={false} fallback="/(tabs)/more">{children}</StackScreen>;
 }
 export function useInvalidateRecipientsAndRules(url: string) {
   const client = useQueryClient();

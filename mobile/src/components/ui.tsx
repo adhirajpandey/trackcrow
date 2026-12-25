@@ -1,24 +1,42 @@
-import { Check, ChevronLeft, Info, type LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Check, Info, type LucideIcon } from 'lucide-react-native';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import { colors, fonts, minTarget, radii, shadows } from '../theme';
 
+/** The whole type scale. Sentence case throughout; money always uses tabular figures. */
 export const type = StyleSheet.create({
-  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.foreground },
-  muted: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.mutedForeground },
-  label: {
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: colors.secondaryForeground,
+  hero: {
+    fontFamily: fonts.extrabold,
+    fontSize: 52,
+    lineHeight: 60,
+    letterSpacing: -1.4,
+    color: colors.foreground,
+    fontVariant: ['tabular-nums'],
   },
-  heading: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 28, color: colors.foreground },
-  number: { fontFamily: fonts.bold, color: colors.foreground, fontVariant: ['tabular-nums'] },
-  note: { fontFamily: fonts.hand, fontSize: 17, lineHeight: 22, color: colors.destructiveInk },
+  amount: {
+    fontFamily: fonts.extrabold,
+    fontSize: 44,
+    lineHeight: 52,
+    letterSpacing: -1.1,
+    color: colors.foreground,
+    fontVariant: ['tabular-nums'],
+  },
+  title: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.4, color: colors.foreground },
+  name: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 28, color: colors.foreground },
+  heading: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.foreground },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.foreground },
+  strong: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.foreground },
+  muted: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.mutedForeground },
+  label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.mutedForeground },
+  caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: colors.mutedForeground },
+  link: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.primaryInk },
+  number: { fontFamily: fonts.semibold, fontSize: 16, color: colors.foreground, fontVariant: ['tabular-nums'] },
   error: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.destructiveInk },
 });
+
+/** Touch feedback for rows and flat controls. */
+export const ripple = { color: colors.well };
 
 export type Tone = 'paper' | 'mint' | 'lilac' | 'blush' | 'review' | 'muted';
 
@@ -27,10 +45,11 @@ const toneBackground: Record<Tone, string> = {
   mint: colors.paperMint,
   lilac: colors.paperLilac,
   blush: colors.paperBlush,
-  review: colors.paperYellow,
+  review: colors.uncategorized,
   muted: colors.muted,
 };
 
+/** A flat surface. `raised` adds the ink outline and shadow; use it once per screen at most. */
 export function Panel({
   tone = 'paper',
   raised = false,
@@ -38,7 +57,6 @@ export function Panel({
   children,
 }: {
   tone?: Tone;
-  /** Emphasised panels get the solid offset shadow; ordinary rows stay flat. */
   raised?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
@@ -50,26 +68,174 @@ export function Panel({
   );
 }
 
+function flatten(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? flatten(child.props.children)
+      : [child],
+  );
+}
+
+/** Related rows on one surface with hairlines between them. `inset` aligns the hairline with the text. */
+export function Group({
+  children,
+  inset = 16,
+  style,
+}: {
+  children: ReactNode;
+  inset?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.panel, styles.group, style]}>
+      {flatten(children).map((child, index) => (
+        <View key={isValidElement(child) && child.key != null ? child.key : index}>
+          {index > 0 ? <View style={[styles.hairline, { marginLeft: inset }]} /> : null}
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Left inset that lines a Group's hairlines up with ListRow text beside a leading mark. */
+export const MARK_INSET = 68;
+
+export function ListRow({
+  leading,
+  title,
+  subtitle,
+  value,
+  valueNote,
+  trailing,
+  titleColor,
+  onPress,
+  accessibilityLabel,
+  accessibilityHint,
+  disabled = false,
+  testID,
+}: {
+  leading?: ReactNode;
+  title: string;
+  subtitle?: ReactNode;
+  value?: string;
+  valueNote?: string;
+  trailing?: ReactNode;
+  titleColor?: string;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      accessible={Boolean(onPress) || !trailing}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={onPress ? { disabled } : undefined}
+      android_ripple={onPress ? ripple : undefined}
+      disabled={disabled || !onPress}
+      onPress={onPress}
+      testID={testID}
+      style={[styles.listRow, disabled && styles.disabled]}
+    >
+      {leading}
+      <View style={styles.listText}>
+        <Text style={[type.strong, titleColor ? { color: titleColor } : null]} numberOfLines={1}>
+          {title}
+        </Text>
+        {typeof subtitle === 'string' ? (
+          <Text style={type.muted} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : (
+          subtitle
+        )}
+      </View>
+      {value !== undefined ? (
+        <View style={styles.listValue}>
+          <Text style={type.number}>{value}</Text>
+          {valueNote ? <Text style={type.muted}>{valueNote}</Text> : null}
+        </View>
+      ) : null}
+      {trailing}
+    </Pressable>
+  );
+}
+
+/** A label with its value on the right. An editable empty value reads "Add". */
+export function DetailRow({
+  label,
+  value,
+  onPress,
+  accessibilityLabel,
+  placeholder = 'Add',
+  icon: Icon,
+  disabled = false,
+  numeric = false,
+}: {
+  label: string;
+  value?: string | null;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  placeholder?: string;
+  icon?: LucideIcon;
+  disabled?: boolean;
+  numeric?: boolean;
+}) {
+  return (
+    <Pressable
+      accessible
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={accessibilityLabel ?? `${label}, ${value || (onPress ? 'not set' : 'none')}`}
+      accessibilityState={onPress ? { disabled } : undefined}
+      android_ripple={onPress ? ripple : undefined}
+      disabled={disabled || !onPress}
+      onPress={onPress}
+      style={[styles.detailRow, disabled && styles.disabled]}
+    >
+      <Text style={[type.body, styles.detailLabel]}>{label}</Text>
+      <Text
+        style={[value ? styles.detailValue : [type.link, styles.detailAdd], numeric && styles.tabular]}
+        numberOfLines={3}
+      >
+        {value || (onPress ? placeholder : 'None')}
+      </Text>
+      {Icon && value ? <Icon size={18} color={colors.primaryInk} /> : null}
+    </Pressable>
+  );
+}
+
 export function Chip({ label, tone = 'paper' }: { label: string; tone?: 'paper' | 'mint' | 'uncategorized' | 'lilac' }) {
   const backgroundColor =
-    tone === 'mint' ? colors.paperMint : tone === 'uncategorized' ? colors.uncategorized : tone === 'lilac' ? colors.paperLilac : colors.card;
+    tone === 'mint'
+      ? colors.paperMint
+      : tone === 'uncategorized'
+        ? colors.uncategorized
+        : tone === 'lilac'
+          ? colors.paperLilac
+          : colors.muted;
   return (
     <View style={[styles.chip, { backgroundColor }]}>
-      <Text style={styles.chipText} numberOfLines={1}>
+      <Text style={[styles.chipText, tone === 'uncategorized' && { color: colors.reviewInk }]} numberOfLines={1}>
         {label}
       </Text>
     </View>
   );
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'destructive';
+type ButtonVariant = 'primary' | 'secondary' | 'destructive' | 'quiet';
 
-const buttonColors: Record<ButtonVariant, { background: string; text: string; border: string }> = {
-  primary: { background: colors.primary, text: colors.primaryForeground, border: colors.border },
-  secondary: { background: colors.card, text: colors.foreground, border: colors.border },
-  destructive: { background: colors.destructive, text: colors.card, border: colors.border },
+const buttonColors: Record<ButtonVariant, { background: string; text: string }> = {
+  primary: { background: colors.primary, text: colors.primaryForeground },
+  secondary: { background: colors.well, text: colors.foreground },
+  destructive: { background: colors.destructiveInk, text: colors.card },
+  quiet: { background: 'transparent', text: colors.primaryInk },
 };
 
+/** `primary` carries the ink outline and shadow, so a screen should show one at a time. */
 export function Button({
   label,
   onPress,
@@ -79,100 +245,106 @@ export function Button({
   disabled = false,
   selected,
   compact = false,
+  accessibilityLabel,
   style,
+  textStyle,
 }: {
   label: string;
   onPress: () => void;
   variant?: ButtonVariant;
-  /** For toggles such as period chips, so the selection is announced as well as shown. */
   selected?: boolean;
   icon?: LucideIcon;
   trailingIcon?: LucideIcon;
   disabled?: boolean;
   compact?: boolean;
+  accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 }) {
   const palette = buttonColors[variant];
+  const inked = variant === 'primary';
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         compact && styles.compactButton,
-        { backgroundColor: palette.background, borderColor: palette.border },
-        !pressed && !disabled && styles.buttonShadow,
-        pressed && styles.buttonPressed,
+        { backgroundColor: palette.background },
+        inked && styles.buttonInk,
+        inked && !pressed && !disabled && styles.buttonShadow,
+        pressed && (inked ? styles.buttonPressed : styles.dimmed),
         disabled && styles.disabled,
         style,
       ]}
     >
-      {Icon ? <Icon size={18} color={palette.text} strokeWidth={2.25} /> : null}
-      <Text style={[styles.buttonText, { color: palette.text }]}>{label}</Text>
-      {TrailingIcon ? <TrailingIcon size={18} color={palette.text} strokeWidth={2.25} /> : null}
+      {Icon ? <Icon size={compact ? 18 : 20} color={palette.text} strokeWidth={2.25} /> : null}
+      <Text
+        style={[styles.buttonText, compact && styles.compactText, { color: palette.text }, textStyle]}
+        numberOfLines={2}
+      >
+        {label}
+      </Text>
+      {TrailingIcon ? <TrailingIcon size={compact ? 18 : 20} color={palette.text} strokeWidth={2.25} /> : null}
     </Pressable>
   );
 }
 
-/** A dashed outline for empty states that invite the first action. */
-export function DashedPanel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.dashed, style]}>{children}</View>;
-}
-
-export function BackLink({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="link" accessibilityLabel="Back" hitSlop={12} onPress={onPress} style={styles.back}>
-      <ChevronLeft size={16} color={colors.primaryInk} strokeWidth={2.5} />
-      <Text style={styles.backText}>Back</Text>
-    </Pressable>
-  );
-}
-
+/** A borderless icon with a full-size touch target, for screen headers. */
 export function HeaderIconButton({
   icon: Icon,
   label,
   onPress,
   disabled = false,
+  active = false,
 }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Adds a dot, so the state does not depend on color. */
+  active?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
-      hitSlop={8}
+      android_ripple={{ color: colors.well, borderless: true, radius: 22 }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.headerIcon, pressed && styles.buttonPressed, disabled && styles.disabled]}
+      style={[styles.headerIcon, disabled && styles.disabled]}
     >
-      <Icon size={20} color={colors.foreground} />
+      <Icon size={24} color={colors.foreground} />
+      {active ? <View style={styles.headerDot} /> : null}
     </Pressable>
   );
 }
 
 export function Checkbox({ checked }: { checked: boolean }) {
   return (
-    <View style={[styles.mark, styles.checkbox, checked && styles.checkboxChecked]}>
-      {checked ? <Check size={13} color={colors.foreground} strokeWidth={3} /> : null}
+    <View style={[styles.mark, styles.checkbox, checked && styles.markChecked]}>
+      {checked ? <Check size={15} color={colors.primaryForeground} strokeWidth={3} /> : null}
     </View>
   );
 }
 
 export function Radio({ checked }: { checked: boolean }) {
-  return <View style={[styles.mark, styles.radio]}>{checked ? <View style={styles.radioDot} /> : null}</View>;
+  return (
+    <View style={[styles.mark, styles.radio, checked && styles.markChecked]}>
+      {checked ? <View style={styles.radioDot} /> : null}
+    </View>
+  );
 }
 
-/** A quiet lilac note with an info icon, for reassurance and fine print. */
+/** Reassurance and fine print. */
 export function InfoNote({ children }: { children: ReactNode }) {
   return (
     <View style={styles.info}>
-      <Info size={18} color={colors.secondaryForeground} />
+      <Info size={18} color={colors.mutedForeground} style={styles.infoIcon} />
       <Text style={[type.muted, styles.infoText]}>{children}</Text>
     </View>
   );
@@ -181,16 +353,38 @@ export function InfoNote({ children }: { children: ReactNode }) {
 export function SectionHeader({ title, right }: { title: string; right?: ReactNode }) {
   return (
     <View style={styles.sectionHeader}>
-      <Text style={type.heading}>{title}</Text>
+      <Text accessibilityRole="header" style={[type.heading, styles.shrink]}>
+        {title}
+      </Text>
       {right}
     </View>
   );
 }
 
-export function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
+export function TextLink({
+  label,
+  onPress,
+  color = colors.primaryInk,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  color?: string;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+}) {
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} hitSlop={10} style={styles.textLink}>
-      <Text style={styles.textLinkText}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={12}
+      style={({ pressed }) => [styles.textLink, pressed && styles.dimmed, disabled && styles.disabled]}
+    >
+      <Text style={[type.link, { color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -202,117 +396,105 @@ export function Skeleton({ height, style }: { height: number; style?: StyleProp<
 export function InlineError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <Panel tone="blush" style={styles.inlineError}>
-      <Text accessibilityRole="alert" style={type.error}>
+      <Text accessibilityRole="alert" style={[type.error, styles.infoText]}>
         {message}
       </Text>
-      <Button label="Retry" variant="secondary" onPress={onRetry} style={styles.retry} />
+      <TextLink label="Try again" color={colors.destructiveInk} onPress={onRetry} />
     </Panel>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    overflow: 'hidden',
+  shrink: { flexShrink: 1 },
+  tabular: { fontVariant: ['tabular-nums'] },
+  panel: { borderRadius: radii.lg, overflow: 'hidden' },
+  raised: { borderWidth: 2, borderColor: colors.border, boxShadow: shadows.panel },
+  group: { backgroundColor: colors.card },
+  hairline: { height: 1, backgroundColor: colors.line },
+  listRow: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  raised: { boxShadow: shadows.panel },
-  chip: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    flexShrink: 1,
+  listText: { flex: 1, minWidth: 0 },
+  listValue: { alignItems: 'flex-end' },
+  detailRow: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  chipText: {
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+  detailLabel: { color: colors.mutedForeground },
+  detailValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.foreground,
   },
+  detailAdd: { flex: 1, textAlign: 'right' },
+  chip: { borderRadius: radii.sm, paddingHorizontal: 8, paddingVertical: 3, flexShrink: 1, alignSelf: 'flex-start' },
+  chipText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.foreground },
   button: {
-    minHeight: minTarget + 4,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    borderWidth: 2,
-    borderRadius: radii.md,
+    borderRadius: 14,
     paddingHorizontal: 18,
+    paddingVertical: 8,
   },
-  compactButton: { minHeight: 40, paddingHorizontal: 12, gap: 6 },
+  buttonInk: { borderWidth: 2, borderColor: colors.border },
   buttonShadow: { boxShadow: shadows.control },
-  buttonPressed: { transform: [{ translateX: 1 }, { translateY: 1 }] },
-  buttonText: { fontFamily: fonts.bold, fontSize: 14, letterSpacing: 1, textTransform: 'uppercase' },
-  disabled: { opacity: 0.5 },
-  info: {
-    flexDirection: 'row',
-    gap: 10,
-    padding: 12,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.paperLilac,
-  },
+  buttonPressed: { transform: [{ translateX: 2 }, { translateY: 3 }] },
+  buttonText: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, textAlign: 'center' },
+  compactButton: { minHeight: minTarget, paddingHorizontal: 14, borderRadius: radii.md },
+  compactText: { fontSize: 15, lineHeight: 20 },
+  dimmed: { opacity: 0.6 },
+  disabled: { opacity: 0.45 },
+  info: { flexDirection: 'row', gap: 10 },
+  infoIcon: { marginTop: 1 },
   infoText: { flex: 1 },
-  dashed: {
-    alignItems: 'center',
-    gap: 10,
-    padding: 20,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.input,
-    borderRadius: radii.lg,
-  },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
-  backText: { fontFamily: fonts.bold, fontSize: 14, color: colors.primaryInk, textDecorationLine: 'underline' },
-  headerIcon: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerIcon: { width: minTarget, height: minTarget, alignItems: 'center', justifyContent: 'center' },
+  headerDot: {
+    position: 'absolute',
+    top: 9,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: radii.pill,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
+    borderColor: colors.background,
+    backgroundColor: colors.destructive,
   },
   mark: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: colors.border,
+    borderColor: colors.field,
     backgroundColor: colors.card,
   },
-  checkbox: { borderRadius: 4 },
-  checkboxChecked: { backgroundColor: colors.primary },
+  markChecked: { borderColor: colors.primaryInk, backgroundColor: colors.primary },
+  checkbox: { borderRadius: 6 },
   radio: { borderRadius: radii.pill },
-  radioDot: { width: 10, height: 10, borderRadius: radii.pill, backgroundColor: colors.foreground },
+  radioDot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: colors.primaryForeground },
   sectionHeader: {
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
-  textLink: { minHeight: minTarget, justifyContent: 'center' },
-  textLinkText: {
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.primaryInk,
-    textDecorationLine: 'underline',
-  },
-  skeleton: {
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    borderColor: colors.secondary,
-    backgroundColor: colors.muted,
-  },
-  inlineError: { padding: 14, gap: 10 },
-  retry: { alignSelf: 'flex-start' },
+  textLink: { minHeight: 32, justifyContent: 'center' },
+  skeleton: { borderRadius: radii.lg, backgroundColor: colors.well, opacity: 0.7 },
+  inlineError: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
 });

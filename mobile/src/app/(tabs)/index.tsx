@@ -11,7 +11,6 @@ import { onboarding } from '../../lib/onboarding';
 import { ScreenHeader } from '../../components/screen-header';
 import {
   Button,
-  DashedPanel,
   InlineError,
   Panel,
   SectionHeader,
@@ -141,7 +140,7 @@ function Overview({ credentials }: { credentials: Credentials }) {
           />
         }
       >
-        <Text style={type.note}>
+        <Text style={type.muted}>
           {summary.data?.transactionCount === 0 ? 'no expenses yet this month' : 'spent so far this month'}
         </Text>
         <Button label="Add expense" onPress={() => router.push('/transactions/new')} />
@@ -337,7 +336,7 @@ function CategoryGrid({ categories }: { categories: CategorySpend[] }) {
 function FreshMonth({ apiUrl, importing }: { apiUrl: string; importing: boolean }) {
   const toast = useToast();
   return (
-    <DashedPanel>
+    <Panel>
       <FileText size={48} color={colors.foreground} strokeWidth={1.75} />
       <Text style={[type.heading, styles.centerText]}>It’s a fresh month!</Text>
       <Text style={[type.muted, styles.centerText]}>
@@ -361,7 +360,7 @@ function FreshMonth({ apiUrl, importing }: { apiUrl: string; importing: boolean 
           />
         )}
       </View>
-    </DashedPanel>
+    </Panel>
   );
 }
 
@@ -376,11 +375,10 @@ function RecentList({ transactions }: { transactions: Transaction[] }) {
   }
   return (
     <Panel raised>
-      {transactions.map((transaction, index) => (
+      {transactions.map((transaction) => (
         <TransactionRow
           key={transaction.uuid}
           transaction={transaction}
-          divider={index > 0}
           onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: transaction.uuid } })}
         />
       ))}

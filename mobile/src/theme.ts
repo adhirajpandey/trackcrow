@@ -1,4 +1,5 @@
-// Keep these tokens aligned with src/app/globals.css and DESIGN.md in the web app.
+// Brand colors match src/app/globals.css and DESIGN.md in the web app. The quieter Android
+// surfaces (line, well, field) are described in DESIGN.md under "Android app".
 export const colors = {
   background: '#f8f2e7',
   foreground: '#171714',
@@ -6,7 +7,7 @@ export const colors = {
   shell: '#fffaf0',
   primary: '#69d89d',
   primaryForeground: '#102319',
-  primaryInk: '#238658',
+  primaryInk: '#1f7a4f',
   secondary: '#eee7d9',
   secondaryForeground: '#49463f',
   muted: '#f2ebdf',
@@ -23,6 +24,14 @@ export const colors = {
   paperLilac: '#f4f0fb',
   paperYellow: '#ffd34f',
   uncategorized: '#fff1bd',
+  /** Text on the pale review yellow. */
+  reviewInk: '#6b4c00',
+  /** Hairline between rows of a group. */
+  line: '#e6dccb',
+  /** Pressed rows, bar tracks, and quiet buttons on the canvas. */
+  well: '#ede4d3',
+  /** Input outline, dark enough to find the field without shouting. */
+  field: '#8f8674',
 };
 
 export const fonts = {
@@ -31,14 +40,17 @@ export const fonts = {
   semibold: 'BricolageGrotesque_600SemiBold',
   bold: 'BricolageGrotesque_700Bold',
   extrabold: 'BricolageGrotesque_800ExtraBold',
-  hand: 'Kalam_400Regular',
 };
 
+/** Ink outlines and solid shadows mark the one thing to press next. Everything else stays flat. */
 export const shadows = {
   panel: '3px 4px 0 #171714',
   control: '2px 3px 0 #171714',
 };
 
-export const radii = { sm: 6, md: 8, lg: 10, pill: 999 };
+export const radii = { sm: 8, md: 12, lg: 16, pill: 999 };
+
+/** Screen side margin and the gap between a screen's sections. */
+export const space = { screen: 20, section: 28 };
 
 export const minTarget = 44;

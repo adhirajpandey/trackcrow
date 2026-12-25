@@ -162,8 +162,6 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
       <SelectSheet
         open={Boolean(menu)}
         title={menu?.name ?? ''}
-        searchable={false}
-        chevrons
         options={[
           { value: 'rename', label: `Rename ${menu?.kind ?? ''}`, description: 'Change its name everywhere', icon: Pencil },
           {

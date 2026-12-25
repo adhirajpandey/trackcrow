@@ -297,7 +297,6 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
       <SelectSheet
         open={picker === 'action'}
         title="Then do this"
-        searchable={false}
         options={actions}
         selected={draft.actionType}
         onClose={() => setPicker(null)}

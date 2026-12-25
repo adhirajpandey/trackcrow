@@ -10,8 +10,8 @@ import { FilterButton } from '../../components/filter-button';
 import { SelectRow } from '../../components/form-controls';
 import { SelectSheet } from '../../components/select-sheet';
 import { SearchField } from '../../components/search-field';
-import { Button, DashedPanel, InlineError, Panel, Skeleton, type } from '../../components/ui';
-import { useClassification } from '../../components/transactions/actions';
+import { Button, InlineError, Panel, Skeleton, type } from '../../components/ui';
+import { useFiling } from '../../components/transactions/actions';
 import { FilterSheet } from '../../components/transactions/filter-sheet';
 import { LedgerRow } from '../../components/transactions/ledger-row';
 import { PeriodRangeSheet } from '../../components/transactions/period-range-sheet';
@@ -57,7 +57,7 @@ function Transactions({ credentials: c }: { credentials: Credentials }) {
   const [now, setNow] = useState(() => new Date());
   const list = useRef<FlashListRef<ReturnType<typeof groupTransactionDays>[number]>>(null);
   const options = useTransactionOptions(c);
-  const classification = useClassification(c, options.categories.data ?? []);
+  const classification = useFiling(c, options.categories.data ?? []);
   useEffect(() => {
     if (search.trim() === routeQuery) return;
     const timer = setTimeout(() => router.setParams(encodeFilters({ ...filters, q: search.trim() })), 300);
@@ -125,7 +125,6 @@ function Transactions({ credentials: c }: { credentials: Credentials }) {
           chevron="down"
           value={periodLabel}
           placeholder="All time"
-          chosen={Boolean(filters.startDate)}
           onPress={() => setPeriodOpen(true)}
         />
         <Panel tone="muted" style={{ padding: 10 }}>
@@ -170,7 +169,7 @@ function Transactions({ credentials: c }: { credentials: Credentials }) {
               transaction={item.transaction}
               showActions={false}
               disabled={classification.busy || classification.promptOpen}
-              onClassify={classification.openCategory}
+              onClassify={classification.choose}
               onIgnore={() => undefined}
             />
           )
@@ -192,7 +191,7 @@ function Transactions({ credentials: c }: { credentials: Credentials }) {
             ) : summary.isError ? (
               <InlineError message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} />
             ) : (
-              <DashedPanel style={{ marginHorizontal: 16 }}>
+              <Panel style={{ marginHorizontal: 16 }}>
                 <FileText size={56} color={colors.foreground} strokeWidth={1.5} />
                 <Text style={[type.heading, styles.center]}>
                   {summary.data?.transactionCount
@@ -214,7 +213,7 @@ function Transactions({ credentials: c }: { credentials: Credentials }) {
                   style={styles.stretch}
                   onPress={() => router.push('/transactions/new')}
                 />
-              </DashedPanel>
+              </Panel>
             )
           ) : null
         }
@@ -260,7 +259,6 @@ function Transactions({ credentials: c }: { credentials: Credentials }) {
       <SelectSheet
         open={periodOpen}
         title="Period"
-        searchable={false}
         options={[
           { value: 'all', label: 'All time' },
           ...periods.map((period) => ({ value: period.startDate, label: period.label })),

@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme';
-import { Button, Panel, type } from './ui';
+import { Button, type } from './ui';
 export function ConfirmDialog({
   open,
   title,
@@ -24,7 +24,9 @@ export function ConfirmDialog({
     <Modal
       visible={open}
       transparent
-      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
       onRequestClose={() => {
         if (!busy) onClose();
       }}
@@ -38,21 +40,21 @@ export function ConfirmDialog({
           accessibilityLabel="Dismiss confirmation"
           accessibilityRole="button"
         />
-        <Panel raised style={{ padding: 20, gap: 12, width: '100%', maxWidth: 420 }}>
-          <View accessibilityViewIsModal style={{ gap: 12 }}>
-            <Text accessibilityRole="header" style={type.heading}>
-              {title}
-            </Text>
-            <Text style={type.body}>{message}</Text>
+        <View accessibilityViewIsModal style={styles.dialog}>
+          <Text accessibilityRole="header" style={type.name}>
+            {title}
+          </Text>
+          <Text style={[type.body, styles.message]}>{message}</Text>
+          <View style={styles.actions}>
             <Button
               label={busy ? 'Please wait' : confirmLabel}
               variant={destructive ? 'destructive' : 'primary'}
               onPress={onConfirm}
               disabled={busy}
             />
-            <Button label="Cancel" variant="secondary" onPress={onClose} disabled={busy} />
+            <Button label="Cancel" variant="quiet" onPress={onClose} disabled={busy} />
           </View>
-        </Panel>
+        </View>
       </View>
     </Modal>
   );
@@ -62,7 +64,18 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: `${colors.foreground}80`,
+    backgroundColor: `${colors.foreground}73`,
     padding: 24,
   },
+  dialog: {
+    width: '100%',
+    maxWidth: 420,
+    padding: 24,
+    paddingBottom: 14,
+    gap: 8,
+    borderRadius: 24,
+    backgroundColor: colors.background,
+  },
+  message: { color: colors.secondaryForeground },
+  actions: { marginTop: 14, gap: 4 },
 });

@@ -20,7 +20,7 @@ export function SearchField({
   const Input = inSheet ? BottomSheetTextInput : TextInput;
   return (
     <View style={styles.field}>
-      <Search size={18} color={colors.secondaryForeground} strokeWidth={2.25} />
+      <Search size={20} color={colors.mutedForeground} />
       <Input
         accessibilityLabel={label}
         placeholderTextColor={colors.mutedForeground}
@@ -36,7 +36,7 @@ export function SearchField({
           hitSlop={12}
           onPress={() => onChangeText('')}
         >
-          <CircleX size={20} color={colors.foreground} fill={colors.foreground} stroke={colors.card} />
+          <CircleX size={20} color={colors.mutedForeground} fill={colors.mutedForeground} stroke={colors.card} />
         </Pressable>
       ) : null}
     </View>
@@ -48,12 +48,10 @@ const styles = StyleSheet.create({
     minHeight: minTarget + 4,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    borderWidth: 2,
-    borderColor: colors.border,
+    gap: 10,
+    paddingHorizontal: 14,
     borderRadius: radii.md,
     backgroundColor: colors.card,
   },
-  input: { flex: 1, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 15, color: colors.foreground },
+  input: { flex: 1, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 16, color: colors.foreground },
 });

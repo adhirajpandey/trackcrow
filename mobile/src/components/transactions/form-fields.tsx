@@ -147,7 +147,6 @@ export function TransactionFormFields({
       <FormField label="Amount" required={required} error={amountError(draft.amount)}>
         <FormInput
           prefix="₹"
-          segmented={detail}
           accessibilityLabel="Amount in rupees"
           placeholder="0"
           keyboardType="decimal-pad"
@@ -161,12 +160,10 @@ export function TransactionFormFields({
         <SelectRow
           label="Date and time"
           icon={Calendar}
-          segmented={detail}
           chevron={detail ? 'right' : 'down'}
           value={dateText}
           placeholder="Choose a date"
           disabled={disabled}
-          readOnly={readOnly}
           onPress={() =>
             openIstPicker('date', draft.time, (time) => {
               onChange({ ...draft, time });
@@ -186,9 +183,7 @@ export function TransactionFormFields({
                 label="Category"
                 value={category?.name}
                 placeholder="Select category"
-                chosen={Boolean(category)}
                 disabled={disabled}
-                readOnly={readOnly}
                 onPress={() => setPicker('category')}
                 onClear={() => onChange({ ...draft, categoryUuid: null, subcategoryUuid: null })}
               />
@@ -198,9 +193,7 @@ export function TransactionFormFields({
                 label="Subcategory"
                 value={subcategory?.name}
                 placeholder="Select subcategory"
-                chosen={Boolean(subcategory)}
                 disabled={disabled || !category}
-                readOnly={readOnly}
                 onPress={() => setPicker('subcategory')}
               />
             </FormField>
@@ -212,7 +205,6 @@ export function TransactionFormFields({
           value={draft.type}
           placeholder="Select payment method"
           disabled={disabled}
-          readOnly={readOnly}
           onPress={() => setPicker('type')}
         />
       </FormField>
@@ -222,7 +214,6 @@ export function TransactionFormFields({
           value={account?.name}
           placeholder="Select account"
           disabled={disabled}
-          readOnly={readOnly}
           onPress={() => setPicker('account')}
         />
       </FormField>
@@ -234,7 +225,6 @@ export function TransactionFormFields({
               value={draft.locationRaw}
               placeholder="—"
               disabled={disabled}
-              trailing={MapPin}
               onPress={onOpenLocation}
             />
           ) : detail ? (
@@ -243,7 +233,6 @@ export function TransactionFormFields({
               value={draft[field.key] || undefined}
               placeholder="—"
               disabled={disabled}
-              readOnly={readOnly}
               onPress={() => setEditing(field)}
             />
           ) : (

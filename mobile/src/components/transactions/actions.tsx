@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { CategorySheet } from '../category-sheet';
@@ -10,62 +10,65 @@ import { fetchRecipientDetail } from '../../lib/api/recipients';
 import { createRule, updateRule } from '../../lib/api/rules';
 import {
   categorizeTransaction,
-  fetchRecentTransactions,
   type CategoryInput,
+  type CategoryResult,
   type Transaction,
   type TransactionList,
   type TransactionDetail,
 } from '../../lib/api/transactions';
+import { categoryPath } from '../../lib/category-visuals';
 import { queryKeys } from '../../lib/query-keys';
 import { RulePrompt, type RulePromptSelection } from './rule-prompt';
 import { undoClassification } from './undo-classification';
 import { errorMessage, useInvalidateLedger } from './shared';
-export function useClassification(
-  c: Credentials,
-  categories: Category[],
-  onFiled?: (txn: Transaction, category: string | null) => string | void,
-) {
+
+/** Shows a new category everywhere the payment is cached, before the lists refetch. */
+export function applyCategoryResult(client: QueryClient, apiUrl: string, result: CategoryResult) {
+  client.setQueryData(queryKeys.transaction(apiUrl, result.uuid), (old: TransactionDetail | undefined) =>
+    old
+      ? {
+          ...old,
+          ...result,
+          classificationRule: result.classificationSource === 'RULE' ? old.classificationRule : null,
+        }
+      : old,
+  );
+  client.setQueriesData<Transaction[] | InfiniteData<TransactionList>>(
+    { queryKey: queryKeys.transactions(apiUrl) },
+    (old) => {
+      const patch = (row: Transaction) => (row.uuid === result.uuid ? { ...row, ...result } : row);
+      if (Array.isArray(old)) return old.map(patch);
+      if (old && 'pages' in old)
+        return { ...old, pages: old.pages.map((page) => ({ ...page, transactions: page.transactions.map(patch) })) };
+      return old;
+    },
+  );
+}
+
+/**
+ * Filing outside Review: the category sheet, then a toast with Undo and an optional "Always" that
+ * opens the rule sheet. Nothing interrupts by itself.
+ */
+export function useFiling(c: Credentials, categories: Category[]) {
   const client = useQueryClient();
   const toast = useToast();
   const invalidate = useInvalidateLedger(c);
   const [target, setTarget] = useState<Transaction | null>(null);
   const [prompt, setPrompt] = useState<RulePromptSelection | null>(null);
-  const recent = useQuery({
-    queryKey: [...queryKeys.transactions(c.apiUrl), 'recent-categories'],
-    queryFn: ({ signal }) => fetchRecentTransactions(c, 60, signal),
-  });
-  const recentCategoryUuids = [
-    ...new Set((recent.data ?? []).map((txn) => txn.categoryUuid).filter((id): id is string => Boolean(id))),
-  ];
   const mutation = useMutation({
     mutationFn: ({ txn, input }: { txn: Transaction; input: CategoryInput }) =>
       categorizeTransaction(c, txn.uuid, input),
     onSuccess: (result, { txn }) => {
-      client.setQueryData(queryKeys.transaction(c.apiUrl, txn.uuid), (old: TransactionDetail | undefined) =>
-        old
-          ? {
-              ...old,
-              ...result,
-              classificationRule: result.classificationSource === 'RULE' ? old.classificationRule : null,
-            }
-          : old,
-      );
-      client.setQueriesData<Transaction[] | InfiniteData<TransactionList>>(
-        { queryKey: queryKeys.transactions(c.apiUrl) },
-        (old) => {
-          const patch = (row: Transaction) => (row.uuid === txn.uuid ? { ...row, ...result } : row);
-          if (Array.isArray(old)) return old.map(patch);
-          if (old && 'pages' in old)
-            return {
-              ...old,
-              pages: old.pages.map((page) => ({ ...page, transactions: page.transactions.map(patch) })),
-            };
-          return old;
-        },
-      );
+      applyCategoryResult(client, c.apiUrl, result);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      const path = categoryPath(result.category, result.subcategory);
+      const { categoryUuid, category, subcategoryUuid } = result;
       toast({
-        message: onFiled?.(txn, result.category) || `Filed as ${result.category ?? 'Uncategorized'}.`,
+        message: path ? `Filed under ${path}.` : 'Category removed.',
+        action:
+          categoryUuid && category
+            ? { label: 'Always', onPress: () => setPrompt({ transaction: txn, categoryUuid, category, subcategoryUuid, path: path ?? category }) }
+            : undefined,
         undo: () =>
           undoClassification({
             credentials: c,
@@ -75,36 +78,34 @@ export function useClassification(
             invalidate,
           }),
       });
-      if (result.categoryUuid && result.category)
-        setPrompt({
-          transaction: txn,
-          categoryUuid: result.categoryUuid,
-          category: result.category,
-          subcategoryUuid: result.subcategoryUuid,
-        });
     },
     onError: (error) => toast({ message: errorMessage(error) }),
     onSettled: () => invalidate(),
   });
   return {
     busy: mutation.isPending,
-    openCategory: (txn: Transaction) => {
+    /** Opens the category sheet for a payment. */
+    choose: (txn: Transaction) => {
       if (!mutation.isPending) setTarget(txn);
     },
-    classify: (txn: Transaction, input: CategoryInput) => mutation.mutateAsync({ txn, input }),
+    file: (txn: Transaction, input: CategoryInput) => mutation.mutateAsync({ txn, input }),
     promptOpen: Boolean(prompt),
     sheets: (
       <>
         <CategorySheet
           open={Boolean(target)}
+          title={target ? `File ${target.recipientDisplayName}` : undefined}
           categories={categories}
-          recentCategoryUuids={recentCategoryUuids}
           selected={target?.categoryUuid}
           selectedSubcategory={target?.subcategoryUuid}
           onClose={() => setTarget(null)}
           onSelect={(categoryUuid, subcategoryUuid) => {
             if (target && !mutation.isPending)
               mutation.mutate({ txn: target, input: { categoryUuid, subcategoryUuid } });
+          }}
+          onClear={() => {
+            if (target && !mutation.isPending)
+              mutation.mutate({ txn: target, input: { categoryUuid: null, subcategoryUuid: null } });
           }}
         />
         {prompt ? (
@@ -119,6 +120,7 @@ export function useClassification(
     ),
   };
 }
+
 export function IgnoreRecipient({
   credentials: c,
   transaction: txn,
@@ -147,7 +149,7 @@ export function IgnoreRecipient({
       return existing ? updateRule(c, existing, input) : createRule(c, input);
     },
     onSuccess: () => {
-      toast({ message: 'Ignore rule saved for future SMS imports.' });
+      toast({ message: `New bank SMS from ${txn.recipientDisplayName} will be ignored.` });
       onClose();
     },
     onError: (error) => {
@@ -157,22 +159,20 @@ export function IgnoreRecipient({
     },
     onSettled: () => invalidate(),
   });
-  const message = `Ignore future SMS imports from ${txn.recipientDisplayName}? Existing transactions stay in your ledger and review queue.${existing ? ' This replaces the recipient’s existing rule.' : ''}${context.isError ? ` ${errorMessage(context.error)} Retry the rule lookup.` : ''}`;
+  const message = [
+    `New bank SMS from ${txn.recipientDisplayName} won’t be added. Payments you already have stay where they are.`,
+    existing ? 'This replaces the rule you have for them.' : '',
+    context.isError ? `${errorMessage(context.error)} Try again to check for an existing rule.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <ConfirmDialog
       open
-      title="Ignore recipient?"
+      title={`Ignore ${txn.recipientDisplayName}?`}
       message={message}
-      confirmLabel={
-        context.isPending
-          ? 'Loading…'
-          : context.isError
-            ? 'Retry rule lookup'
-            : existing
-              ? 'Replace with ignore rule'
-              : 'Create ignore rule'
-      }
-      busy={mutation.isPending}
+      confirmLabel={context.isPending ? 'Loading…' : context.isError ? 'Try again' : 'Ignore from now on'}
+      busy={mutation.isPending || context.isPending}
       onClose={onClose}
       onConfirm={() => {
         if (context.data && !context.isError && !context.isFetching) mutation.mutate();

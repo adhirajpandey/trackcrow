@@ -171,8 +171,6 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
       <SelectSheet
         open={Boolean(menu)}
         title={menu?.name ?? 'Rule'}
-        searchable={false}
-        chevrons
         options={[
           {
             value: 'edit',

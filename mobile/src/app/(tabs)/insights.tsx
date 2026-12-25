@@ -150,7 +150,6 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
               : insightPeriods.find(([value]) => value === period)?.[1]
           }
           placeholder="This month"
-          chosen={period !== 'this-month'}
           onPress={() => setPeriodOpen(true)}
         />
         <Text style={type.muted}>
@@ -259,7 +258,6 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
       <SelectSheet
         open={periodOpen}
         title="Period"
-        searchable={false}
         options={insightPeriods.map(([value, label]) => ({
           value,
           label: value === 'custom' ? 'Custom range…' : label,

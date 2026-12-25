@@ -1,88 +1,123 @@
-import { Banknote, CreditCard, Landmark, Receipt, Smartphone, type LucideIcon } from 'lucide-react-native';
+import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Transaction, TransactionType } from '../lib/api/transactions';
+import type { Transaction } from '../lib/api/transactions';
+import { categoryPath } from '../lib/category-visuals';
 import { formatCurrency, formatTransactionTime } from '../lib/format';
-import { colors, fonts, radii } from '../theme';
-import { Chip, type } from './ui';
-const typeIcons: Record<TransactionType, LucideIcon> = {
-  UPI: Smartphone,
-  CARD: CreditCard,
-  CASH: Banknote,
-  NETBANKING: Landmark,
-  OTHER: Receipt,
-};
+import { colors, fonts, minTarget } from '../theme';
+import { CategoryMark, paymentTypes } from './category-mark';
+import { ripple, type } from './ui';
 
-const typeLabels: Record<TransactionType, string> = {
-  UPI: 'UPI',
-  CARD: 'Card',
-  CASH: 'Cash',
-  NETBANKING: 'Net banking',
-  OTHER: 'Other',
-};
+export type TransactionRowData = Pick<
+  Transaction,
+  'uuid' | 'recipientDisplayName' | 'amount' | 'timestamp' | 'type' | 'category' | 'subcategory'
+> & { accountName?: string | null; remarks?: string | null };
 
-export function TransactionRow({
-  transaction,
-  divider = false,
+/**
+ * One payment: what it was for, who was paid, how much. Tapping opens it; tapping the category mark
+ * files it, so an unfiled payment is one tap from the category sheet.
+ */
+export const TransactionRow = memo(function TransactionRow<T extends TransactionRowData>({
+  transaction: txn,
   onPress,
+  onFile,
+  disabled = false,
+  meta = 'time',
+  hideRecipient = false,
+  testID,
 }: {
-  transaction: Transaction;
-  divider?: boolean;
-  onPress?: () => void;
+  transaction: T;
+  onPress?: (transaction: T) => void;
+  onFile?: (transaction: T) => void;
+  disabled?: boolean;
+  /** `category` leaves out the time, for lists already grouped by day. */
+  meta?: 'time' | 'category';
+  /** On a recipient's own page the date is the title. */
+  hideRecipient?: boolean;
+  testID?: string;
 }) {
-  const Icon = typeIcons[transaction.type] ?? Receipt;
-  const announcement = `${transaction.recipientDisplayName}, ${transaction.amount} rupees, ${transaction.category ?? 'Uncategorized'}, ${typeLabels[transaction.type]}, ${transaction.accountName ?? 'No account'}, ${formatTransactionTime(transaction.timestamp)}`;
+  const path = categoryPath(txn.category, txn.subcategory);
+  const time = formatTransactionTime(txn.timestamp);
+  const title = hideRecipient ? time : txn.recipientDisplayName;
+  const detail = [path, meta === 'time' && !hideRecipient ? time : null, txn.remarks].filter(Boolean).join(', ');
+  const announcement = [
+    txn.recipientDisplayName,
+    `${txn.amount} rupees`,
+    path ?? 'no category',
+    paymentTypes[txn.type]?.label ?? txn.type,
+    txn.accountName,
+    time,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
-    <Pressable
-      accessible
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={announcement}
-      onPress={onPress}
-      style={[styles.transaction, divider && styles.transactionDivider]}
-    >
-      <View style={styles.typeIcon}>
-        <Icon size={18} color={colors.foreground} />
-      </View>
-      <View style={styles.flex}>
-        <View style={styles.row}>
-          <Text style={[styles.recipient, styles.shrink]}>{transaction.recipientDisplayName}</Text>
-          <Chip label={typeLabels[transaction.type] ?? transaction.type} />
-        </View>
-        <View style={[styles.row, styles.meta]}>
-          <Text style={[type.muted, styles.tabular]}>{formatTransactionTime(transaction.timestamp)}</Text>
-          {transaction.category ? (
-            <Text style={[type.muted, styles.shrink]}>· {transaction.category}</Text>
+    <View style={styles.row}>
+      <Pressable
+        accessibilityRole={onFile ? 'button' : undefined}
+        accessibilityElementsHidden={!onFile}
+        importantForAccessibility={onFile ? 'yes' : 'no-hide-descendants'}
+        accessibilityLabel={
+          path
+            ? `Change category for ${txn.recipientDisplayName}: ${path}`
+            : `Add category for ${txn.recipientDisplayName}`
+        }
+        accessibilityState={{ disabled }}
+        disabled={disabled || (!onFile && !onPress)}
+        onPress={() => (onFile ?? onPress)?.(txn)}
+        style={styles.mark}
+      >
+        <CategoryMark category={txn.category} />
+      </Pressable>
+      <Pressable
+        accessible
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={announcement}
+        android_ripple={onPress ? ripple : undefined}
+        disabled={!onPress}
+        onPress={() => onPress?.(txn)}
+        testID={testID}
+        style={styles.body}
+      >
+        <View style={styles.text}>
+          <Text style={type.strong} numberOfLines={1}>
+            {title}
+          </Text>
+          {path ? (
+            <Text style={type.muted} numberOfLines={1}>
+              {detail}
+            </Text>
           ) : (
-            <Chip label="Uncategorized" tone="uncategorized" />
+            <Text style={type.muted} numberOfLines={1}>
+              <Text style={styles.toFile}>To file</Text>
+              {detail ? `, ${detail}` : ''}
+            </Text>
           )}
         </View>
-      </View>
-      <View style={styles.amountColumn}>
-        <Text style={[type.number, styles.amount]}>{formatCurrency(transaction.amount)}</Text>
-        {transaction.accountName ? <Text style={[type.muted, styles.account]}>{transaction.accountName}</Text> : null}
-      </View>
-    </Pressable>
+        <Text style={type.number}>{formatCurrency(txn.amount)}</Text>
+      </Pressable>
+    </View>
   );
-}
+}) as <T extends TransactionRowData>(props: {
+  transaction: T;
+  onPress?: (transaction: T) => void;
+  onFile?: (transaction: T) => void;
+  disabled?: boolean;
+  meta?: 'time' | 'category';
+  hideRecipient?: boolean;
+  testID?: string;
+}) => React.JSX.Element;
+
 const styles = StyleSheet.create({
-  transaction: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 72 },
-  transactionDivider: { borderTopWidth: 1, borderTopColor: colors.border },
-  typeIcon: {
-    width: 40,
-    height: 40,
+  row: { flexDirection: 'row', alignItems: 'stretch' },
+  mark: { minWidth: minTarget, justifyContent: 'center', paddingLeft: 16, paddingRight: 12 },
+  body: {
+    flex: 1,
+    minHeight: 62,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.muted,
+    gap: 12,
+    paddingRight: 16,
+    paddingVertical: 10,
   },
-  flex: { flex: 1, minWidth: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  shrink: { flexShrink: 1 },
-  recipient: { fontFamily: fonts.semibold, fontSize: 16, color: colors.foreground },
-  meta: { marginTop: 3 },
-  tabular: { fontVariant: ['tabular-nums'] },
-  amountColumn: { alignItems: 'flex-end', maxWidth: '34%' },
-  amount: { fontSize: 16 },
-  account: { fontSize: 12, marginTop: 3 },
+  text: { flex: 1, minWidth: 0 },
+  toFile: { fontFamily: fonts.semibold, color: colors.reviewInk },
 });

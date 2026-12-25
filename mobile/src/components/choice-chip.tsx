@@ -1,43 +1,66 @@
+import { ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, fonts, minTarget, radii } from '../theme';
 
+/** A compact choice or filter. Selected chips turn ink, so state never depends on a tint alone. */
 export function ChoiceChip({
   label,
   selected,
   onPress,
   role = 'radio',
+  icon: Icon,
+  menu = false,
+  disabled = false,
+  accessibilityLabel,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
-  role?: 'radio' | 'tab';
+  role?: 'radio' | 'tab' | 'checkbox' | 'button';
+  icon?: LucideIcon;
+  /** Shows a down arrow for chips that open a sheet. */
+  menu?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
+  const ink = selected ? colors.card : colors.foreground;
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityState={role === 'tab' ? { selected } : { checked: selected }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={role === 'tab' || role === 'button' ? { selected, disabled } : { checked: selected, disabled }}
+      disabled={disabled}
+      hitSlop={{ top: 2, bottom: 2 }}
       onPress={onPress}
-      style={[styles.choice, selected && styles.selected]}
+      style={({ pressed }) => [
+        styles.choice,
+        selected && styles.selected,
+        pressed && !selected && styles.pressed,
+        disabled && styles.disabled,
+      ]}
     >
-      <Text style={styles.text} numberOfLines={1} adjustsFontSizeToFit>
+      {Icon ? <Icon size={18} color={ink} /> : null}
+      <Text style={[styles.text, { color: ink }]} numberOfLines={1}>
         {label}
       </Text>
+      {menu ? <ChevronDown size={16} color={ink} strokeWidth={2.5} /> : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   choice: {
-    flex: 1,
-    minHeight: minTarget,
+    minHeight: minTarget - 4,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    gap: 6,
+    paddingHorizontal: 14,
     borderRadius: radii.md,
     backgroundColor: colors.card,
   },
-  selected: { borderWidth: 2, backgroundColor: colors.paperMint },
-  text: { fontFamily: fonts.semibold, fontSize: 14, color: colors.foreground },
+  selected: { backgroundColor: colors.foreground },
+  pressed: { backgroundColor: colors.well },
+  disabled: { opacity: 0.45 },
+  text: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
 });
