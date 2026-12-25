@@ -48,7 +48,7 @@ Prebuild is the expensive path. It deletes and recreates `android/`, so the next
 
 ## App shell
 
-Four tabs, Overview, Transactions, Insights, and More, sit in `(tabs)`. Everything else opens in the root Stack: a payment, Add expense, Review, Recipients, Rules, Categories, Accounts, Connection, Diagnostics, and setup. Android Back returns to the previous screen. [DESIGN.md](../DESIGN.md) holds the look and the interaction rules.
+Four tabs, Overview, Transactions, Insights, and More, sit in `(tabs)`. Everything else opens in the root Stack: a payment, Add expense, Review, Recipients, Rules, Categories, Accounts, Connection, Diagnostics, and setup. Android Back returns to the previous screen. `/payments` is the Transactions list as a pushed page, for links from Insights, a category, a recipient, or the search button on Overview; it keeps Back pointing there. The Add button sits in the middle of the tab bar. [DESIGN.md](../DESIGN.md) holds the look and the interaction rules.
 
 Overview answers where the month stands: the total, the difference from the same days last month, a cumulative line against last month, payments waiting for a category, top categories, and the latest payments. When bank SMS stops coming in, because the server rejected the session or Android removed access, a notice at the top says so and opens the fix. `LiveLedger` refetches stale data when the app returns to the foreground and everything on screen as soon as an SMS is imported.
 
@@ -74,13 +74,13 @@ If a sideloaded APK is denied immediately without a system dialog, Android may h
 
 ## Transactions and Review
 
-Transactions loads 30 entries at a time with a debounced server search. The period, category, source, and sort sit in one row of chips, and **To file** narrows the list to payments without a category. The total and count above the list come from the summary endpoint, so they cover every match, not only the loaded rows. When a filter makes that impossible the list shows the count alone. Day headers appear for date sorting. Tapping a row's category mark opens the category sheet; the choice saves at once and offers **Undo** and **Always**, which creates a rule.
+Transactions loads 30 entries at a time with a debounced server search. The period, category, source, and sort sit in one row of chips, and **To file** narrows the list to payments without a category. The total and count above the list come from the summary endpoint, so they cover every match, not only the loaded rows. When a filter makes that impossible the list shows the count alone. Day headers appear for date sorting. Tapping a row's category mark opens the category sheet; the choice saves at once and offers **Undo** and **Always do this**, which creates a rule.
 
 A payment opens with its amount, category, and fields. Each field saves on its own with Undo. Amount and date share one sheet with an explicit **Save changes**. The ⋮ menu holds the rule, **Ignore future SMS**, and delete.
 
-Add expense starts with the amount. Recent payees are chips, and choosing one fills in the category, account, and payment method from history. **Save** stays above the keyboard. Leaving with unsaved changes asks first.
+Add expense starts with the amount. Recent payees are chips, and choosing one fills in the category, account, and payment method from history. **Save** stays above the keyboard. Someone new is created together with the expense, so discarding the form leaves no empty recipient behind. After saving, **Undo** deletes the expense again. Leaving with unsaved changes asks first.
 
-Review shows one waiting payment at a time, grouped by payee, in batches of about 20. The main button is the suggestion, taken from the server, from past filings, or from what was just chosen for the same payee. **File all N here** files the rest of a payee's payments once history or the last choice supports it, and **Always file here** adds a rule. Skipping one payment offers to skip the rest from the same payee. Each choice saves in the background, and **Undo** stays on screen for the whole batch. A failed save puts the payment back in the pile. No bulk endpoint is used.
+Review shows one waiting payment at a time, grouped by payee, in batches of about 20. The main button is the suggestion, taken from the server, from past filings, or from what was just chosen for the same payee. **File all N here** files the rest of a payee's payments once history or the last choice supports it, and **Always file here** adds a rule. An amount far above the others is left out and comes up as its own card. Skipping one payment offers to skip the rest from the same payee. Each choice saves in the background, and **Undo** stays on screen for the whole batch. After leaving, a toast still offers to undo the last one. A failed save puts the payment back in the pile. No bulk endpoint is used.
 
 Ignoring a recipient affects future SMS imports only; existing payments stay.
 
@@ -89,7 +89,7 @@ Ignoring a recipient affects future SMS imports only; existing payments stay.
 Run `corepack pnpm check` in `mobile/`. Use the existing development client with the local backend and a sign-in that has `transactions:write`.
 
 1. Search, filter, sort, and change the period. The total must match the filter, and clearing must restore the list.
-2. File a payment from the list, use Undo, then file it again and choose **Always**. Check the rule.
+2. File a payment from the list, use Undo, then file it again and choose **Always do this**. Check the rule.
 3. In Review, file a suggestion, file all from one payee, skip, and undo each. Compare the server's uncategorized count.
 4. Add an expense for a recent payee and for a new one, edit every field, then delete it. Compare Overview's total after each change.
 5. Send a synthetic bank SMS with the app open. The total and the count to file must change without a refresh.

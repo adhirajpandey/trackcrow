@@ -17,5 +17,5 @@ Read [the development setup](../docs/android.md) before running or troubleshooti
 - Overview needs a backend. Settings signs in with Google (see Configure Google sign-in in the setup doc), or takes a token with `transactions:read` and `sms:import` as a fallback. Onboarding explains SMS import before explicitly requesting `RECEIVE_SMS`; manual mode never requests it. `READ_SMS` remains blocked.
 - SMS capture lives in `modules/trackcrow-sms/`, upload and queue logic in `src/lib/sms-import.ts`, and native adapters in `src/lib/sms-import-native.ts`. Never log SMS text or tokens. Sign-out must clear the queue.
 - `src/lib/google-sign-in.ts` is the only file that imports the native Google sign-in module.
-- Keep amounts, dates, and wording consistent with the web app: rupees with Indian grouping and no decimals (a payment's own page shows its paise), IST dates, and the section names from the web navigation.
+- Keep amounts, dates, and wording consistent with the web app: rupees with Indian grouping and no decimals (a payment shows its paise only where it is the subject of the screen), IST dates, and the section names from the web navigation.
 - Debug-log attributes come from a fixed list and never hold SMS text or tokens.
