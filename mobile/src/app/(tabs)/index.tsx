@@ -1,432 +1,275 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ArrowRight, ChartColumn, FileText, KeyRound, Receipt } from 'lucide-react-native';
+import { ReceiptText } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { useSmsIngestion } from '../../lib/sms-ingestion';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { EmptyState } from '../../components/empty-state';
+import { AddExpenseFab } from '../../components/fab';
+import { PaceChart } from '../../components/overview/pace-chart';
+import { ReviewCard } from '../../components/overview/review-card';
+import { TopCategories } from '../../components/overview/top-categories';
+import { TabScreen } from '../../components/screen';
 import { useToast } from '../../components/toast-host';
-import { onboarding } from '../../lib/onboarding';
-import { ScreenHeader } from '../../components/screen-header';
+import { TransactionRow } from '../../components/transaction-row';
+import { useFiling } from '../../components/transactions/actions';
+import { errorMessage, useTransactionOptions } from '../../components/transactions/shared';
+import { Button, Group, InlineError, MARK_INSET, SectionHeader, Skeleton, TextLink, type } from '../../components/ui';
 import {
-  Button,
-  InlineError,
-  Panel,
-  SectionHeader,
-  Skeleton,
-  TextLink,
-  type Tone,
-  type,
-} from '../../components/ui';
-import {
-  ApiError,
   fetchCategorySpending,
   fetchRecentTransactions,
   fetchSummary,
-  type CategorySpend,
+  fetchTransactions,
   type Credentials,
-  type DashboardSummary,
-  type Transaction,
 } from '../../lib/api';
+import { fetchPeriodSpending } from '../../lib/api/dashboard';
 import { useCredentials } from '../../lib/credentials';
-import { formatCurrency, formatPercent, getMonthToDate, type MonthToDate } from '../../lib/format';
-import { colors, fonts, radii } from '../../theme';
-
-import { TransactionRow } from '../../components/transaction-row';
+import { formatCurrency, getMonthToDate } from '../../lib/format';
+import { onboarding } from '../../lib/onboarding';
+import { monthPace } from '../../lib/pace';
 import { queryKeys } from '../../lib/query-keys';
+import { useSmsIngestion } from '../../lib/sms-ingestion';
+import { dateRange, istDateKey, monthPeriod } from '../../lib/transaction-dates';
+import { colors, fonts, space } from '../../theme';
 
-const RECENT_COUNT = 5;
-const CATEGORY_TILES = 4;
-const categoryTones: Tone[] = ['mint', 'blush', 'lilac', 'paper'];
-// Each tile's share bar takes the strong color of its pastel tone.
-const toneBars: Partial<Record<Tone, string>> = {
-  mint: colors.primary,
-  blush: colors.destructive,
-  lilac: colors.info,
-  paper: colors.secondaryForeground,
-};
-const FEW_DAYS_LEFT = 3;
-
-function errorMessage(error: unknown) {
-  return error instanceof ApiError ? error.message : 'Something went wrong while loading this section.';
-}
+const RECENT = 5;
+const WAITING = 10;
+const openPayment = ({ uuid }: { uuid: string }) =>
+  router.push({ pathname: '/transactions/[id]', params: { id: uuid } });
 
 export default function OverviewScreen() {
   const { state } = useCredentials();
-
-  if (state.status !== 'ready') {
-    return (
-      <SafeAreaView edges={['top']} style={styles.screen}>
-        <ScreenHeader section="Overview" />
-        {state.status === 'missing' ? (
-          <View style={styles.content}>
-            <ConnectCard />
-          </View>
-        ) : null}
-      </SafeAreaView>
-    );
-  }
-  return <Overview credentials={state.credentials} />;
+  if (state.status === 'ready') return <Overview credentials={state.credentials} />;
+  return (
+    <TabScreen title="Overview">
+      {state.status === 'missing' ? (
+        <View style={styles.signIn}>
+          <Text style={type.body}>Sign in to see where your month stands.</Text>
+          <Button label="Sign in" onPress={() => router.navigate('/settings')} />
+        </View>
+      ) : null}
+    </TabScreen>
+  );
 }
 
-function Overview({ credentials }: { credentials: Credentials }) {
-  const sms = useSmsIngestion();
-  const importing = sms.enabled && !sms.authError;
+function Overview({ credentials: c }: { credentials: Credentials }) {
   // Recomputed on each refresh so the month rolls over while the app stays open.
   const [now, setNow] = useState(() => new Date());
   const month = useMemo(() => getMonthToDate(now), [now]);
-  // Settings clears the query cache on every sign-in and sign-out, so the URL is enough to key data.
-  const monthRange = { startDate: month.startDate, endDate: month.endDate };
+  const period = useMemo(() => monthPeriod(0, now), [now]);
+  const before = useMemo(() => monthPeriod(-1, now), [now]);
+  const toDate = { startDate: month.startDate, endDate: month.endDate };
+  const beforeToDate = { startDate: month.previousStartDate, endDate: month.previousEndDate };
+  const beforeWhole = dateRange(before.startDate, before.endDate)!;
 
   const summary = useQuery({
-    queryKey: queryKeys.summary(credentials.apiUrl, monthRange),
-    queryFn: ({ signal }) => fetchSummary(credentials, monthRange, signal),
+    queryKey: queryKeys.summary(c.apiUrl, toDate),
+    queryFn: ({ signal }) => fetchSummary(c, toDate, signal),
   });
   const previous = useQuery({
-    queryKey: queryKeys.summary(credentials.apiUrl, {
-      startDate: month.previousStartDate,
-      endDate: month.previousEndDate,
-    }),
-    queryFn: ({ signal }) =>
-      fetchSummary(
-        credentials,
-        { startDate: month.previousStartDate, endDate: month.previousEndDate },
-        signal,
-      ),
+    queryKey: queryKeys.summary(c.apiUrl, beforeToDate),
+    queryFn: ({ signal }) => fetchSummary(c, beforeToDate, signal),
   });
   const allTime = useQuery({
-    queryKey: queryKeys.summary(credentials.apiUrl),
-    queryFn: ({ signal }) => fetchSummary(credentials, undefined, signal),
+    queryKey: queryKeys.summary(c.apiUrl),
+    queryFn: ({ signal }) => fetchSummary(c, undefined, signal),
+  });
+  const daily = useQuery({
+    queryKey: queryKeys.periodSpending(c.apiUrl, toDate, 'day'),
+    queryFn: ({ signal }) => fetchPeriodSpending(c, toDate, 'day', signal),
+  });
+  const dailyBefore = useQuery({
+    queryKey: queryKeys.periodSpending(c.apiUrl, beforeWhole, 'day'),
+    queryFn: ({ signal }) => fetchPeriodSpending(c, beforeWhole, 'day', signal),
   });
   const categories = useQuery({
-    queryKey: queryKeys.categorySpending(credentials.apiUrl, monthRange),
-    queryFn: ({ signal }) => fetchCategorySpending(credentials, monthRange, signal),
+    queryKey: queryKeys.categorySpending(c.apiUrl, toDate),
+    queryFn: ({ signal }) => fetchCategorySpending(c, toDate, signal),
   });
+  const recentFilters = { page: 1, size: RECENT, sortBy: 'timestamp', sortOrder: 'desc' } as const;
   const recent = useQuery({
-    queryKey: queryKeys.transactions(credentials.apiUrl, {
-      page: 1,
-      size: RECENT_COUNT,
-      sortBy: 'timestamp',
-      sortOrder: 'desc',
-    }),
-    queryFn: ({ signal }) => fetchRecentTransactions(credentials, RECENT_COUNT, signal),
+    queryKey: queryKeys.transactions(c.apiUrl, recentFilters),
+    queryFn: ({ signal }) => fetchRecentTransactions(c, RECENT, signal),
   });
+  const toFile = allTime.data?.uncategorizedCount ?? 0;
+  const waitingFilters = { ...recentFilters, category: ['Uncategorized'], size: WAITING };
+  const waiting = useQuery({
+    queryKey: queryKeys.transactions(c.apiUrl, waitingFilters),
+    queryFn: async ({ signal }) => (await fetchTransactions(c, waitingFilters, signal)).transactions,
+    enabled: toFile > 0,
+  });
+  const options = useTransactionOptions(c);
+  const filing = useFiling(c, options.categories.data ?? []);
 
+  const pace = useMemo(
+    () =>
+      daily.data
+        ? monthPace(
+            { ...period, today: istDateKey(now), spending: daily.data },
+            { ...before, spending: dailyBefore.data ?? [] },
+          )
+        : null,
+    [daily.data, dailyBefore.data, period, before, now],
+  );
   const [refreshing, setRefreshing] = useState(false);
   async function refresh() {
     setRefreshing(true);
     setNow(new Date());
-    await Promise.allSettled([
-      summary.refetch(),
-      previous.refetch(),
-      allTime.refetch(),
-      categories.refetch(),
-      recent.refetch(),
-    ]);
+    await Promise.allSettled(
+      [summary, previous, allTime, daily, dailyBefore, categories, recent].map((query) => query.refetch()),
+    );
     setRefreshing(false);
   }
 
+  const previousMonth = new Date(`${before.startDate}T00:00:00Z`).getUTCMonth();
+  const fresh = summary.data?.transactionCount === 0;
+  const brandNew = allTime.data?.transactionCount === 0;
+  const sorted = categories.data?.some((row) => row.category !== 'Uncategorized');
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
-      <ScreenHeader section="Overview" reviewCount={allTime.data?.uncategorizedCount} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-            colors={[colors.foreground]}
-          />
-        }
-      >
-        <Text style={type.muted}>
-          {summary.data?.transactionCount === 0 ? 'no expenses yet this month' : 'spent so far this month'}
+    <TabScreen
+      title={month.monthName}
+      actions={
+        <Text style={[type.muted, styles.daysLeft]}>
+          {month.daysLeft === 0 ? 'Last day' : `${month.daysLeft} ${month.daysLeft === 1 ? 'day' : 'days'} left`}
         </Text>
-        <Button label="Add expense" onPress={() => router.push('/transactions/new')} />
+      }
+      fab={<AddExpenseFab />}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors.foreground]} />
+      }
+    >
+      {summary.isPending ? (
+        <Skeleton height={200} />
+      ) : summary.isError ? (
+        <InlineError message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} />
+      ) : fresh ? (
+        <FreshMonth apiUrl={c.apiUrl} brandNew={brandNew} />
+      ) : (
+        <View>
+          <Text
+            style={type.hero}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            accessibilityLabel={`${formatCurrency(summary.data.totalSpend)} spent in ${month.monthName}`}
+          >
+            {formatCurrency(summary.data.totalSpend)}
+          </Text>
+          <Comparison current={summary.data.totalSpend} previous={previous.data?.totalSpend} />
+          {pace ? (
+            <PaceChart
+              pace={pace}
+              month={month.monthName}
+              previousMonth={MONTHS[previousMonth]}
+              onPress={() => router.navigate('/(tabs)/insights')}
+            />
+          ) : daily.isPending ? (
+            <Skeleton height={128} />
+          ) : null}
+        </View>
+      )}
 
-        {summary.isPending ? (
-          <Skeleton height={206} />
-        ) : summary.isError ? (
-          <InlineError message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} />
-        ) : (
-          <>
-            {summary.data.transactionCount === 0 ? (
-              <FreshMonth apiUrl={credentials.apiUrl} importing={importing} />
-            ) : (
-              <SpendCard month={month} summary={summary.data} previous={previous.data} />
-            )}
-            {summary.data.transactionCount === 0 ? <View style={styles.rule} /> : null}
-          </>
-        )}
+      {toFile > 0 ? (
+        <View style={styles.section}>
+          <ReviewCard count={toFile} waiting={waiting.data ?? []} />
+        </View>
+      ) : null}
 
-        <SectionHeader
-          title="Where it went"
-          right={
-            categories.data && categories.data.length > CATEGORY_TILES ? (
-              <TextLink label="See all" onPress={() => router.navigate('/(tabs)/insights')} />
-            ) : null
-          }
-        />
-        {categories.isPending ? (
-          <View style={styles.grid}>
-            {Array.from({ length: CATEGORY_TILES }, (_, index) => (
-              <Skeleton key={index} height={112} style={styles.tile} />
-            ))}
-          </View>
-        ) : categories.isError ? (
+      {categories.isError ? (
+        <View style={styles.section}>
           <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
-        ) : (
-          <CategoryGrid categories={categories.data} />
-        )}
+        </View>
+      ) : categories.data && sorted ? (
+        <View style={styles.section}>
+          <SectionHeader
+            title="Where it went"
+            right={<TextLink label="Insights" onPress={() => router.navigate('/(tabs)/insights')} />}
+          />
+          <TopCategories spending={categories.data} period={period} />
+        </View>
+      ) : null}
 
-        <SectionHeader
-          title="Recent transactions"
-          right={<TextLink label="See all" onPress={() => router.navigate('/(tabs)/transactions')} />}
-        />
-        {recent.isPending ? (
-          <Skeleton height={RECENT_COUNT * 76} />
-        ) : recent.isError ? (
+      {recent.isPending ? (
+        <Skeleton height={RECENT * 62} style={styles.section} />
+      ) : recent.isError ? (
+        <View style={styles.section}>
           <InlineError message={errorMessage(recent.error)} onRetry={() => void recent.refetch()} />
-        ) : (
-          <RecentList transactions={recent.data} />
-        )}
-      </ScrollView>
-    </SafeAreaView>
+        </View>
+      ) : recent.data.length ? (
+        <View style={styles.section}>
+          <SectionHeader
+            title="Latest payments"
+            right={<TextLink label="See all" onPress={() => router.navigate('/(tabs)/transactions')} />}
+          />
+          <Group inset={MARK_INSET}>
+            {recent.data.map((txn) => (
+              <TransactionRow
+                key={txn.uuid}
+                transaction={txn}
+                onPress={openPayment}
+                onFile={filing.choose}
+                disabled={filing.busy || !options.categories.data}
+              />
+            ))}
+          </Group>
+        </View>
+      ) : null}
+      {filing.sheets}
+    </TabScreen>
   );
 }
 
-function ConnectCard() {
-  return (
-    <Panel raised style={styles.cardPadding}>
-      <View style={styles.row}>
-        <KeyRound size={20} color={colors.foreground} />
-        <Text style={type.heading}>Connect TrackCrow</Text>
-      </View>
-      <Text style={type.muted}>Sign in with Google in Settings to see your spending here.</Text>
-      <Button label="Open settings" trailingIcon={ArrowRight} onPress={() => router.navigate('/settings')} />
-    </Panel>
-  );
-}
-
-function SpendCard({
-  month,
-  summary,
-  previous,
-}: {
-  month: MonthToDate;
-  summary: DashboardSummary;
-  previous: DashboardSummary | undefined;
-}) {
-  const sortedShare = summary.transactionCount > 0 ? summary.categorizedCount / summary.transactionCount : 0;
-  const count = summary.transactionCount;
-  return (
-    <Panel raised style={styles.cardPadding}>
-      <Text style={type.label}>Spent in {month.monthName}</Text>
-      <Text
-        style={[type.number, styles.total]}
-        accessibilityLabel={`${formatCurrency(summary.totalSpend)} spent in ${month.monthName}`}
-        adjustsFontSizeToFit
-        numberOfLines={1}
-      >
-        {formatCurrency(summary.totalSpend)}
-      </Text>
-      <Text style={type.muted}>
-        {count} {count === 1 ? 'transaction' : 'transactions'}
-        {count > 0 ? ` · ${formatCurrency(summary.averageSpend)} average` : ''}
-      </Text>
-      <Comparison current={summary.totalSpend} previous={previous?.totalSpend} />
-
-      <View style={styles.divider} />
-      <View style={styles.rowBetween}>
-        <Text style={type.body}>
-          {summary.categorizedCount} of {count} sorted
-        </Text>
-        <Text style={[type.number, styles.small]}>{Math.round(sortedShare * 100)}%</Text>
-      </View>
-      <View
-        style={styles.progressTrack}
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: count, now: summary.categorizedCount }}
-      >
-        <View style={[styles.progressFill, { width: `${sortedShare * 100}%` }]} />
-      </View>
-      <View style={styles.rowBetween}>
-        <Text style={type.label}>{month.label}</Text>
-        <Text style={[type.label, styles.daysLeft, month.daysLeft <= FEW_DAYS_LEFT && styles.daysLeftFew]}>
-          {month.daysLeft === 0
-            ? 'Last day'
-            : `${month.daysLeft} ${month.daysLeft === 1 ? 'day' : 'days'} left`}
-        </Text>
-      </View>
-    </Panel>
-  );
-}
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 function Comparison({ current, previous }: { current: number; previous: number | undefined }) {
   if (previous === undefined || previous <= 0) return null;
   const difference = Math.round(current - previous);
-  if (difference === 0) return <Text style={type.body}>Same as this time last month</Text>;
-  const more = difference > 0;
+  if (!difference) return <Text style={styles.comparison}>The same as this time last month</Text>;
   return (
-    <Text style={type.body}>
-      <Text style={[styles.comparisonAmount, { color: more ? colors.destructiveInk : colors.primaryInk }]}>
-        {formatCurrency(Math.abs(difference))} {more ? 'more' : 'less'}
+    <Text style={styles.comparison}>
+      <Text style={[styles.difference, difference < 0 && { color: colors.primaryInk }]}>
+        {formatCurrency(Math.abs(difference))} {difference > 0 ? 'more' : 'less'}
       </Text>{' '}
       than this time last month
     </Text>
   );
 }
 
-function CategoryGrid({ categories }: { categories: CategorySpend[] }) {
-  if (categories.length === 0) {
-    return (
-      <Panel tone="muted" style={[styles.cardPadding, styles.centered]}>
-        <ChartColumn size={32} color={colors.secondaryForeground} />
-        <Text style={[type.body, styles.emptyTitle]}>No spending data yet</Text>
-        <Text style={[type.muted, styles.centerText]}>
-          Your category breakdown will appear here once you add some expenses.
-        </Text>
-      </Panel>
-    );
-  }
-  const total = categories.reduce((sum, item) => sum + item.totalSpend, 0);
-  const top = [...categories].sort((a, b) => b.totalSpend - a.totalSpend).slice(0, CATEGORY_TILES);
-  let toneIndex = 0;
-  return (
-    <View style={styles.grid}>
-      {top.map((item) => {
-        const uncategorized = item.category === 'Uncategorized';
-        const tone = uncategorized ? 'paper' : categoryTones[toneIndex++ % categoryTones.length];
-        return (
-          <Panel
-            key={item.category}
-            tone={tone}
-            style={[styles.tile, uncategorized && { backgroundColor: colors.uncategorized }]}
-          >
-            <Text style={type.label} numberOfLines={2}>
-              {item.category}
-            </Text>
-            <Text style={[type.number, styles.tileAmount]} numberOfLines={1} adjustsFontSizeToFit>
-              {formatCurrency(item.totalSpend)}
-            </Text>
-            <Text style={[type.muted, styles.tabular]}>
-              {formatPercent(item.totalSpend, total)} · {item.transactionCount}{' '}
-              {item.transactionCount === 1 ? 'txn' : 'txns'}
-            </Text>
-            {/* The percentage above carries the value; the bar repeats it visually. */}
-            <View style={styles.shareTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <View
-                style={[
-                  styles.shareFill,
-                  {
-                    width: `${total > 0 ? (item.totalSpend / total) * 100 : 0}%`,
-                    backgroundColor: uncategorized ? colors.accent : (toneBars[tone] ?? colors.primary),
-                  },
-                ]}
-              />
-            </View>
-          </Panel>
-        );
-      })}
-    </View>
-  );
-}
-
-function FreshMonth({ apiUrl, importing }: { apiUrl: string; importing: boolean }) {
+function FreshMonth({ apiUrl, brandNew }: { apiUrl: string; brandNew: boolean }) {
+  const sms = useSmsIngestion();
   const toast = useToast();
+  const importing = sms.enabled && !sms.authError;
   return (
-    <Panel>
-      <FileText size={48} color={colors.foreground} strokeWidth={1.75} />
-      <Text style={[type.heading, styles.centerText]}>It’s a fresh month!</Text>
-      <Text style={[type.muted, styles.centerText]}>
-        {importing
-          ? 'New supported bank debits will appear here automatically. Add an expense anytime.'
-          : 'Add your first expense or connect bank SMS to start tracking automatically.'}
-      </Text>
-      <View style={styles.freshActions}>
-        <Button label="Add expense" onPress={() => router.push('/transactions/new')} />
-        {importing ? null : (
-          <Button
-            label="Run setup again"
-            variant="secondary"
-            onPress={() => {
-              // The same reset as Settings → Run setup again.
-              void onboarding
-                .clear(apiUrl)
-                .then(() => router.push('/onboarding'))
-                .catch(() => toast({ message: 'Could not reset setup. Try again.' }));
-            }}
-          />
-        )}
-      </View>
-    </Panel>
-  );
-}
-
-function RecentList({ transactions }: { transactions: Transaction[] }) {
-  if (transactions.length === 0) {
-    return (
-      <Panel style={[styles.cardPadding, styles.row]}>
-        <Receipt size={20} color={colors.secondaryForeground} />
-        <Text style={[type.muted, styles.flex]}>No transactions yet.</Text>
-      </Panel>
-    );
-  }
-  return (
-    <Panel raised>
-      {transactions.map((transaction) => (
-        <TransactionRow
-          key={transaction.uuid}
-          transaction={transaction}
-          onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: transaction.uuid } })}
-        />
-      ))}
-    </Panel>
+    <EmptyState
+      icon={ReceiptText}
+      title={brandNew ? 'Your ledger is ready' : 'A fresh month'}
+      message={
+        importing
+          ? 'New bank payments show up here by themselves. Tap + to add one yourself.'
+          : 'Tap + to add your first expense, or let bank SMS do it for you.'
+      }
+      action={
+        importing
+          ? undefined
+          : {
+              label: 'Set up bank SMS',
+              onPress: () =>
+                // The same reset as Run setup again in More.
+                void onboarding
+                  .clear(apiUrl)
+                  .then(() => router.push('/onboarding'))
+                  .catch(() => toast({ message: 'Setup did not open. Try again.' })),
+            }
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, paddingBottom: 28, gap: 14 },
-  cardPadding: { padding: 16, gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  flex: { flex: 1, minWidth: 0 },
-  shrink: { flexShrink: 1 },
-  tabular: { fontVariant: ['tabular-nums'] },
-  total: { fontFamily: fonts.extrabold, fontSize: 44, lineHeight: 52 },
-  small: { fontSize: 14 },
-  comparisonAmount: { fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
-  divider: { height: 1, backgroundColor: colors.border, opacity: 0.25, marginVertical: 4 },
-  progressTrack: {
-    height: 14,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    backgroundColor: colors.card,
-    overflow: 'hidden',
-  },
-  progressFill: { height: '100%', backgroundColor: colors.primary },
-  daysLeft: { color: colors.primaryInk },
-  daysLeftFew: { color: colors.destructiveInk },
-  centered: { alignItems: 'center' },
-  centerText: { textAlign: 'center' },
-  emptyTitle: { fontFamily: fonts.bold },
-  rule: { height: 1, backgroundColor: colors.border, opacity: 0.25, marginVertical: 4 },
-  freshActions: { alignSelf: 'stretch', gap: 12, marginTop: 4 },
-  shareTrack: {
-    height: 8,
-    marginTop: 4,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    backgroundColor: colors.card,
-    overflow: 'hidden',
-  },
-  shareFill: { height: '100%' },
-  reviewHelper: { color: colors.secondaryForeground },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  tile: { flexBasis: '46%', flexGrow: 1, padding: 14, gap: 6, minHeight: 112 },
-  tileAmount: { fontSize: 24, lineHeight: 30, marginTop: 'auto' },
+  signIn: { gap: 16, paddingTop: 8 },
+  daysLeft: { paddingRight: 12 },
+  section: { marginTop: space.section },
+  comparison: { ...type.body, color: colors.mutedForeground },
+  difference: { fontFamily: fonts.bold, color: colors.foreground, fontVariant: ['tabular-nums'] },
 });
