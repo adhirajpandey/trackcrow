@@ -1,72 +1,89 @@
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Plus } from 'lucide-react-native';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Plus } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import type { Credentials } from '../../lib/api/client';
 import { createRecipient, fetchRecipients } from '../../lib/api/recipients';
 import { fetchRecentTransactions } from '../../lib/api/transactions';
-import type { Credentials } from '../../lib/api/client';
+import { recentPayees, type Payee } from '../../lib/expense-defaults';
 import { queryKeys } from '../../lib/query-keys';
-import { MenuRow } from '../menu-row';
+import { colors } from '../../theme';
 import { SearchField } from '../search-field';
 import { Sheet } from '../sheet';
-import { Button, InlineError, type } from '../ui';
-import { colors, fonts, radii } from '../../theme';
+import { Button, Group, InlineError, ListRow, Skeleton, type } from '../ui';
 import { errorMessage } from './shared';
-export type SelectedRecipient = { uuid: string; displayName: string };
+
+export type SelectedRecipient = Payee;
+
+const PAGE = 30;
+const RECENT = 6;
+
+/** The latest payments, for recent payees and the defaults of a new expense. */
+export function useRecentPayments(c: Credentials) {
+  return useQuery({
+    queryKey: [...queryKeys.transactions(c.apiUrl), 'recent-recipients'],
+    queryFn: ({ signal }) => fetchRecentTransactions(c, 50, signal),
+  });
+}
+
+/** Search, pick, or add someone. The sheet closes before the pick is applied. */
 export function RecipientPicker({
   credentials: c,
+  title = 'Recipient',
   onSelect,
   onClose,
 }: {
   credentials: Credentials;
+  title?: string;
   onSelect: (recipient: SelectedRecipient) => void;
   onClose: () => void;
 }) {
-  const [search, setSearch] = useState(''),
-    [debounced, setDebounced] = useState('');
-  const client = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [debounced, setDebounced] = useState('');
   const [open, setOpen] = useState(true);
   const picked = useRef<SelectedRecipient | null>(null);
+  const client = useQueryClient();
+  const name = search.trim();
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(search.trim()), 300);
+    const timer = setTimeout(() => setDebounced(name), 200);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [name]);
   const query = useInfiniteQuery({
-    queryKey: [...queryKeys.recipients(c.apiUrl, { q: debounced, size: 30 }), 'picker'],
+    queryKey: [...queryKeys.recipients(c.apiUrl, { q: debounced, size: PAGE }), 'picker'],
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) =>
-      fetchRecipients(c, { q: debounced, page: pageParam, size: 30 }, signal),
+    queryFn: ({ pageParam, signal }) => fetchRecipients(c, { q: debounced, page: pageParam, size: PAGE }, signal),
     getNextPageParam: (page) => (page.hasNext ? page.page + 1 : undefined),
+    placeholderData: keepPreviousData,
   });
-  const recent = useQuery({
-    queryKey: [...queryKeys.transactions(c.apiUrl), 'recent-recipients'],
-    queryFn: ({ signal }) => fetchRecentTransactions(c, 30, signal),
-  });
-  const recentRecipients = [
-    ...new Map(
-      (recent.data ?? []).map((txn) => [
-        txn.recipientUuid,
-        { uuid: txn.recipientUuid, displayName: txn.recipientDisplayName },
-      ]),
-    ).values(),
-  ].slice(0, 6);
+  const recentPayments = useRecentPayments(c);
   const create = useMutation({
-    mutationFn: () => createRecipient(c, search.trim()),
+    mutationFn: (displayName: string) => createRecipient(c, displayName),
     onSuccess: (recipient) => {
       void client.invalidateQueries({ queryKey: queryKeys.recipients(c.apiUrl) });
       select(recipient);
     },
   });
   function select(recipient: SelectedRecipient) {
-    picked.current = recipient;
+    picked.current = { uuid: recipient.uuid, displayName: recipient.displayName };
     setOpen(false);
   }
-  const results = query.data?.pages.flatMap((page) => page.recipients) ?? [];
+
+  const needle = name.toLocaleLowerCase();
+  const matches = (item: Payee) => item.displayName.toLocaleLowerCase().includes(needle);
+  const recent = recentPayees(recentPayments.data ?? [], name ? Infinity : RECENT).filter(matches).slice(0, RECENT);
+  const recentIds = new Set(recent.map((item) => item.uuid));
+  // Until the server answers for this text, narrow the rows already here so typing feels instant.
+  const settled = name === debounced && !query.isPlaceholderData;
+  const everyone = (query.data?.pages.flatMap((page) => page.recipients) ?? []).filter(
+    (item) => !recentIds.has(item.uuid) && (settled || matches(item)),
+  );
+  const known = [...recent, ...everyone].some((item) => item.displayName.toLocaleLowerCase() === needle);
+  const busy = create.isPending || !open;
   return (
     <Sheet
       open={open}
-      title="Recipient"
+      title={title}
       onClose={() => {
         if (picked.current) onSelect(picked.current);
         onClose();
@@ -74,81 +91,78 @@ export function RecipientPicker({
     >
       <SearchField
         inSheet
-        label="Search or create recipient"
-        placeholder="Search or create recipient"
+        label="Search or add a name"
+        placeholder="Search or add a name"
         value={search}
-        onChangeText={setSearch}
-        autoCapitalize="none"
+        onChangeText={(text) => {
+          setSearch(text);
+          if (create.isError) create.reset();
+        }}
+        autoCapitalize="words"
+        autoCorrect={false}
       />
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
-        {search.trim() ? (
-          <MenuRow
-            icon={Plus}
-            label={create.isPending ? 'Creating…' : `Create “${search.trim()}”`}
-            description="Add as a new recipient"
-            tone={colors.paperMint}
-            onPress={create.isPending ? undefined : () => create.mutate()}
-          />
+        {name && !known ? (
+          <Group>
+            <ListRow
+              leading={<Plus size={22} color={colors.primaryInk} />}
+              title={create.isPending ? 'Adding…' : `Add “${name}”`}
+              titleColor={colors.primaryInk}
+              disabled={busy}
+              onPress={() => create.mutate(name)}
+            />
+          </Group>
         ) : null}
         {create.isError ? (
           <Text accessibilityRole="alert" style={type.error}>
             {errorMessage(create.error)}
           </Text>
         ) : null}
-        {!search && recentRecipients.length ? (
-          <>
+        {recent.length ? (
+          <View style={styles.section}>
             <Text style={type.label}>Recent</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {recentRecipients.map((item) => (
-                <Pressable
-                  key={item.uuid}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Recent recipient ${item.displayName}`}
-                  onPress={() => select(item)}
-                  style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
-                >
-                  <Text style={styles.chipText} numberOfLines={1}>
-                    {item.displayName}
-                  </Text>
-                </Pressable>
+            <Group>
+              {recent.map((item) => (
+                <ListRow key={item.uuid} title={item.displayName} disabled={busy} onPress={() => select(item)} />
               ))}
-            </ScrollView>
-            <Text style={type.label}>All recipients</Text>
-          </>
+            </Group>
+          </View>
         ) : null}
-        {query.isPending ? <Text style={type.muted}>Loading recipients…</Text> : null}
+        {everyone.length ? (
+          <View style={styles.section}>
+            {recent.length ? <Text style={type.label}>Everyone else</Text> : null}
+            <Group>
+              {everyone.map((item) => (
+                <ListRow
+                  key={item.uuid}
+                  title={item.displayName}
+                  subtitle={
+                    item.transactionCount
+                      ? `${item.transactionCount} ${item.transactionCount === 1 ? 'payment' : 'payments'}`
+                      : 'No payments yet'
+                  }
+                  disabled={busy}
+                  onPress={() => select(item)}
+                />
+              ))}
+            </Group>
+          </View>
+        ) : null}
+        {query.isPending ? <Skeleton height={186} /> : null}
         {query.isError ? (
           <InlineError
             message={errorMessage(query.error)}
             onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
           />
         ) : null}
-        {query.isSuccess && !results.length && !search.trim() ? (
-          <Text style={type.muted}>No recipients yet. Type a name to create one.</Text>
+        {settled && query.isSuccess && !recent.length && !everyone.length ? (
+          <Text style={type.muted}>
+            {name ? `Nobody matches “${name}” yet.` : 'Nobody here yet. Type a name to add someone.'}
+          </Text>
         ) : null}
-        {results.map((recipient) => (
-          <Pressable
-            key={recipient.uuid}
-            accessibilityRole="button"
-            accessibilityLabel={`${recipient.displayName}, ${recipient.transactionCount} transactions`}
-            disabled={create.isPending}
-            onPress={() => select(recipient)}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <View style={styles.flex}>
-              <Text style={styles.name} numberOfLines={1}>
-                {recipient.displayName}
-              </Text>
-              <Text style={type.muted}>
-                {recipient.transactionCount} {recipient.transactionCount === 1 ? 'transaction' : 'transactions'}
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.foreground} />
-          </Pressable>
-        ))}
-        {query.hasNextPage ? (
+        {settled && query.hasNextPage && !query.isError ? (
           <Button
-            label={query.isFetchingNextPage ? 'Loading…' : 'Load more'}
+            label={query.isFetchingNextPage ? 'Loading…' : 'Show more'}
             variant="secondary"
             compact
             disabled={query.isFetching}
@@ -161,30 +175,6 @@ export function RecipientPicker({
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 8, paddingBottom: 24 },
-  chips: { gap: 8, paddingBottom: 4 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    backgroundColor: colors.paperMint,
-  },
-  chipText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.foreground, maxWidth: 180 },
-  row: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-  },
-  pressed: { opacity: 0.7 },
-  flex: { flex: 1 },
-  name: { fontFamily: fonts.semibold, fontSize: 15, color: colors.foreground },
+  list: { gap: 16, paddingBottom: 24 },
+  section: { gap: 6 },
 });

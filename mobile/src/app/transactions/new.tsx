@@ -1,102 +1,434 @@
-import { useMutation } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
+import { router, useFocusEffect } from 'expo-router';
 import { Search } from 'lucide-react-native';
-import { useState } from 'react';
-import { Text } from 'react-native';
-import { SelectRow } from '../../components/form-controls';
+import { useCallback, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Keyboard,
+  KeyboardAvoidingView,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { CategoryMark, paymentTypes } from '../../components/category-mark';
+import { CategorySheet } from '../../components/category-sheet';
+import { ChoiceChip } from '../../components/choice-chip';
+import { ConfirmDialog } from '../../components/confirm-dialog';
+import { StackScreen } from '../../components/screen';
 import { StickySaveBar } from '../../components/sticky-save-bar';
 import { useToast } from '../../components/toast-host';
-import { InlineError, type } from '../../components/ui';
-import { TransactionFormFields } from '../../components/transactions/form-fields';
-import { RecipientPicker, type SelectedRecipient } from '../../components/transactions/recipient-picker';
+import { PaymentFieldSheets, openIstPicker, type PaymentField } from '../../components/transactions/form-fields';
+import { RecipientPicker, useRecentPayments } from '../../components/transactions/recipient-picker';
 import {
-  TransactionPage,
   TransactionSession,
   errorMessage,
   useInvalidateLedger,
   useTransactionOptions,
 } from '../../components/transactions/shared';
-import { createTransaction } from '../../lib/api/transactions';
+import {
+  DetailRow,
+  Group,
+  InlineError,
+  ListRow,
+  Panel,
+  Skeleton,
+  TextLink,
+  type,
+} from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
+import { fetchRecipientDetail } from '../../lib/api/recipients';
+import { createTransaction, type TransactionInput, type TransactionType } from '../../lib/api/transactions';
+import { categoryPath } from '../../lib/category-visuals';
+import {
+  amountFontSize,
+  cleanAmount,
+  manualDefaults,
+  missingLine,
+  recentPayees,
+  typedCurrency,
+  usualCategory,
+  type CategoryChoice,
+  type Payee,
+} from '../../lib/expense-defaults';
+import { formatTransactionTime } from '../../lib/format';
+import type { PaymentChange } from '../../lib/payment-change';
+import { queryKeys } from '../../lib/query-keys';
+import { parseIstDateTime } from '../../lib/transaction-dates';
 import { draftInput, transactionDraft } from '../../lib/transaction-draft';
+import { colors, space } from '../../theme';
 
-export default function NewTransactionScreen() {
-  return (
-    <TransactionSession>{(credentials) => <NewTransaction credentials={credentials} />}</TransactionSession>
-  );
+const LEDGER = '/(tabs)/transactions';
+
+export default function NewExpenseScreen() {
+  return <TransactionSession>{(credentials) => <NewExpense credentials={credentials} />}</TransactionSession>;
 }
 
-function NewTransaction({ credentials: c }: { credentials: Credentials }) {
-  const [draft, setDraft] = useState(() => transactionDraft());
-  const [recipient, setRecipient] = useState<SelectedRecipient | null>(null);
-  const [recipientOpen, setRecipientOpen] = useState(false);
-  const options = useTransactionOptions(c),
-    toast = useToast(),
-    invalidate = useInvalidateLedger(c);
-  const input = draftInput(draft);
+function leave() {
+  if (router.canGoBack()) router.back();
+  else router.replace(LEDGER);
+}
+
+function NewExpense({ credentials: c }: { credentials: Credentials }) {
+  const [start] = useState(() => transactionDraft());
+  const [amount, setAmount] = useState('');
+  const [time, setTime] = useState(start.time);
+  const [payee, setPayee] = useState<Payee | null>(null);
+  // Undefined until the person picks; until then these follow the payee and the last manual payment.
+  const [chosenCategory, setChosenCategory] = useState<CategoryChoice | null>();
+  const [chosenType, setChosenType] = useState<TransactionType>();
+  const [chosenAccount, setChosenAccount] = useState<string | null>();
+  const [texts, setTexts] = useState({ remarks: '', reference: '', locationRaw: '' });
+  const [more, setMore] = useState(false);
+  const [field, setField] = useState<PaymentField | null>(null);
+  const [picker, setPicker] = useState<'payee' | 'category' | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+  const toast = useToast();
+  const invalidate = useInvalidateLedger(c);
+  const { categories, accounts } = useTransactionOptions(c);
+  const recent = useRecentPayments(c);
+  const payeeDetail = useQuery({
+    queryKey: queryKeys.recipient(c.apiUrl, payee?.uuid ?? ''),
+    enabled: Boolean(payee),
+    queryFn: ({ signal }) => fetchRecipientDetail(c, payee!.uuid, signal),
+  });
+
+  const defaults = manualDefaults(recent.data ?? []);
+  const paidWith = chosenType ?? defaults.type;
+  const accountUuid = chosenAccount === undefined ? defaults.accountUuid : chosenAccount;
+  const accountName =
+    accounts.data?.find((item) => item.uuid === accountUuid)?.name ??
+    recent.data?.find((item) => item.accountUuid === accountUuid)?.accountName;
+  const usual = payee && payeeDetail.data ? usualCategory(payeeDetail.data.linkedTransactions) : null;
+  const category = chosenCategory === undefined ? usual : chosenCategory;
+  const input = draftInput({
+    amount,
+    time,
+    type: paidWith,
+    accountUuid,
+    categoryUuid: category?.categoryUuid ?? null,
+    subcategoryUuid: category?.subcategoryUuid ?? null,
+    ...texts,
+  });
+
   const save = useMutation({
-    mutationFn: () => createTransaction(c, { ...input!, recipientUuid: recipient!.uuid }),
-    onSuccess: async () => {
-      await invalidate();
-      toast({ message: 'Transaction added.' });
-      router.dismissTo('/(tabs)/transactions');
+    mutationFn: ({ body }: { body: TransactionInput; message: string }) => createTransaction(c, body),
+    onSuccess: (_result, { message }) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      toast({ message });
+      leave();
+      void invalidate();
     },
   });
-  const disabled = save.isPending;
+  // Stays true after saving, so a second tap while the screen closes can't add the expense twice.
+  const locked = save.isPending || save.isSuccess;
+  const dirty = Boolean(amount || payee || texts.remarks || texts.reference || texts.locationRaw);
+
+  const close = useCallback(() => {
+    if (locked) return;
+    if (dirty) {
+      Keyboard.dismiss();
+      setDiscarding(true);
+    } else leave();
+  }, [dirty, locked]);
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        close();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [close]),
+  );
+
+  function openField(next: PaymentField) {
+    Keyboard.dismiss();
+    setField(next);
+  }
+  function openPicker(next: 'payee' | 'category') {
+    Keyboard.dismiss();
+    setPicker(next);
+  }
+  function pickDate() {
+    Keyboard.dismiss();
+    openIstPicker('date', time, (day) => {
+      setTime(day);
+      openIstPicker('time', day, setTime);
+    });
+  }
+  function choosePayee(next: Payee) {
+    // Uncovers the category and the rest of the form.
+    Keyboard.dismiss();
+    setPayee(next);
+  }
+  function changeDetail(change: PaymentChange) {
+    if (change.type) setChosenType(change.type);
+    if (change.accountUuid !== undefined) setChosenAccount(change.accountUuid);
+    for (const key of ['remarks', 'reference', 'locationRaw'] as const) {
+      const value = change[key];
+      if (value !== undefined) setTexts((current) => ({ ...current, [key]: value ?? '' }));
+    }
+  }
+  function chooseCategory(categoryUuid: string, subcategoryUuid: string | null) {
+    const picked = categories.data?.find((item) => item.uuid === categoryUuid);
+    if (!picked) return;
+    const sub = picked.subcategories.find((item) => item.uuid === subcategoryUuid);
+    setChosenCategory({ categoryUuid, subcategoryUuid, category: picked.name, subcategory: sub?.name ?? null });
+  }
+  function submit() {
+    if (!input || !payee || locked) return;
+    Keyboard.dismiss();
+    save.mutate({
+      body: { ...input, recipientUuid: payee.uuid },
+      message: `Added ${typedCurrency(input.amount)} to ${payee.displayName}.`,
+    });
+  }
+
+  const recents = recentPayees(recent.data ?? [], 6);
+  const payees = payee && !recents.some((item) => item.uuid === payee.uuid) ? [payee, ...recents] : recents;
+  const missing = missingLine(amount, Boolean(payee));
+  const path = categoryPath(category?.category, category?.subcategory);
+  const usualLine = chosenCategory === undefined && usual ? 'What you usually pick here' : undefined;
+
   return (
-    <TransactionPage
-      title="Transactions"
-      heading="Add Transaction"
-      footer={
-        <StickySaveBar
-          label="Save transaction"
-          saving={save.isPending}
-          disabled={!input || !recipient}
-          onSave={() => save.mutate()}
-        />
-      }
-    >
-      <TransactionFormFields
-        draft={draft}
-        onChange={setDraft}
-        categories={options.categories.data ?? []}
-        accounts={options.accounts.data ?? []}
-        required
-        autoFocusAmount
-        disabled={disabled}
-        recipient={
-          <SelectRow
-            label="Recipient"
-            icon={Search}
-            chevron="none"
-            value={recipient?.displayName}
-            placeholder="Search or enter manually"
-            disabled={disabled}
-            onPress={() => setRecipientOpen(true)}
-            onClear={() => setRecipient(null)}
-          />
+    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
+      <StackScreen
+        close
+        title="Add expense"
+        fallback={LEDGER}
+        onBack={close}
+        footer={
+          <View>
+            {save.isError ? (
+              <Text accessibilityRole="alert" style={[type.error, styles.footerLine]}>
+                {errorMessage(save.error)}
+              </Text>
+            ) : missing ? (
+              <Text accessibilityLiveRegion="polite" style={[type.muted, styles.footerLine]}>
+                {missing}
+              </Text>
+            ) : null}
+            <StickySaveBar
+              label={input ? `Save ${typedCurrency(input.amount)}` : 'Save'}
+              saving={save.isPending}
+              disabled={!input || !payee || locked}
+              onSave={submit}
+            />
+          </View>
         }
+      >
+        <AmountInput value={amount} editable={!locked} onChange={setAmount} />
+        <View style={styles.centered}>
+          <ChoiceChip
+            menu
+            role="button"
+            selected={false}
+            label={formatTransactionTime(parseIstDateTime(time) ?? new Date().toISOString())}
+            accessibilityLabel={`Date and time, ${formatTransactionTime(parseIstDateTime(time) ?? new Date().toISOString())}`}
+            disabled={locked}
+            onPress={pickDate}
+          />
+          <ChoiceChip
+            menu
+            role="button"
+            selected={false}
+            label={paymentTypes[paidWith].label}
+            accessibilityLabel={`Paid with ${paymentTypes[paidWith].label}`}
+            disabled={locked}
+            onPress={() => openField('type')}
+          />
+        </View>
+
+        <View style={styles.section}>
+          <Text style={type.label}>Paid to</Text>
+          {recent.isPending ? <Skeleton height={40} /> : null}
+          <View style={styles.chips}>
+            {payees.map((item) => (
+              <View key={item.uuid} style={styles.chip}>
+                <ChoiceChip
+                  label={item.displayName}
+                  selected={item.uuid === payee?.uuid}
+                  disabled={locked}
+                  onPress={() => choosePayee(item)}
+                />
+              </View>
+            ))}
+            <ChoiceChip
+              role="button"
+              icon={Search}
+              label="Someone else"
+              selected={false}
+              disabled={locked}
+              onPress={() => openPicker('payee')}
+            />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={type.label}>Category</Text>
+          {payee && payeeDetail.isLoading && chosenCategory === undefined ? (
+            <Skeleton height={62} />
+          ) : (
+            <Panel>
+              <ListRow
+                leading={path ? <CategoryMark category={category?.category} /> : undefined}
+                title={path ?? 'Add a category'}
+                titleColor={path ? undefined : colors.primaryInk}
+                subtitle={path ? usualLine : undefined}
+                accessibilityLabel={path ? [path, usualLine, 'change'].filter(Boolean).join(', ') : 'Add a category'}
+                trailing={path ? <Text style={type.link}>Change</Text> : undefined}
+                disabled={locked || !categories.data}
+                onPress={() => openPicker('category')}
+              />
+            </Panel>
+          )}
+          {categories.isError ? (
+            <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
+          ) : null}
+        </View>
+
+        <Group>
+          <DetailRow
+            label="Account"
+            value={accountName}
+            disabled={locked || !accounts.data}
+            onPress={() => openField('accountUuid')}
+          />
+          <DetailRow label="Note" value={texts.remarks} disabled={locked} onPress={() => openField('remarks')} />
+          {more ? (
+            <DetailRow
+              label="Reference"
+              value={texts.reference}
+              disabled={locked}
+              onPress={() => openField('reference')}
+            />
+          ) : null}
+          {more ? (
+            <DetailRow
+              label="Place"
+              value={texts.locationRaw}
+              disabled={locked}
+              onPress={() => openField('locationRaw')}
+            />
+          ) : null}
+        </Group>
+        {accounts.isError ? (
+          <InlineError message={errorMessage(accounts.error)} onRetry={() => void accounts.refetch()} />
+        ) : null}
+        {more ? null : (
+          <View style={styles.link}>
+            <TextLink
+              label="Reference and place"
+              accessibilityLabel="Add a reference or place"
+              onPress={() => setMore(true)}
+            />
+          </View>
+        )}
+      </StackScreen>
+
+      <PaymentFieldSheets
+        field={field}
+        values={{ type: paidWith, accountUuid, ...texts }}
+        accounts={accounts.data}
+        onChange={changeDetail}
+        onClose={() => setField(null)}
       />
-      {options.categories.isError ? (
-        <InlineError
-          message={errorMessage(options.categories.error)}
-          onRetry={() => void options.categories.refetch()}
+      <CategorySheet
+        open={picker === 'category'}
+        categories={categories.data ?? []}
+        selected={category?.categoryUuid}
+        selectedSubcategory={category?.subcategoryUuid}
+        onSelect={chooseCategory}
+        onClear={() => setChosenCategory(null)}
+        onClose={() => setPicker(null)}
+      />
+      {picker === 'payee' ? (
+        <RecipientPicker
+          credentials={c}
+          title="Who did you pay?"
+          onSelect={choosePayee}
+          onClose={() => setPicker(null)}
         />
       ) : null}
-      {options.accounts.isError ? (
-        <InlineError
-          message={errorMessage(options.accounts.error)}
-          onRetry={() => void options.accounts.refetch()}
-        />
-      ) : null}
-      {save.isError ? (
-        <Text accessibilityRole="alert" style={type.error}>
-          {errorMessage(save.error)}
-        </Text>
-      ) : null}
-      {recipientOpen ? (
-        <RecipientPicker credentials={c} onSelect={setRecipient} onClose={() => setRecipientOpen(false)} />
-      ) : null}
-    </TransactionPage>
+      <ConfirmDialog
+        open={discarding}
+        title="Discard this expense?"
+        message="It hasn’t been saved."
+        confirmLabel="Discard"
+        destructive
+        onClose={() => setDiscarding(false)}
+        onConfirm={() => {
+          setDiscarding(false);
+          leave();
+        }}
+      />
+    </KeyboardAvoidingView>
   );
 }
+
+function AmountInput({
+  value,
+  editable,
+  onChange,
+}: {
+  value: string;
+  editable: boolean;
+  onChange: (value: string) => void;
+}) {
+  const input = useRef<TextInput>(null);
+  const { width, fontScale } = useWindowDimensions();
+  const fontSize = amountFontSize(value.length, width - space.screen * 2 - CARET_ROOM, fontScale);
+  const text = [type.hero, styles.amountText, { fontSize, lineHeight: Math.ceil(fontSize * 1.2) }];
+  return (
+    <Pressable accessible={false} onPress={() => input.current?.focus()} style={styles.amount}>
+      <Text style={text} importantForAccessibility="no">
+        ₹
+      </Text>
+      <View>
+        {/* Android inputs don't resize with their text, so a hidden copy sets the width. */}
+        <Text
+          style={[text, styles.sizer]}
+          numberOfLines={1}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          {value || '0'}
+        </Text>
+        <TextInput
+          ref={input}
+          autoFocus
+          accessibilityLabel="Amount in rupees"
+          keyboardType="decimal-pad"
+          placeholder="0"
+          placeholderTextColor={colors.field}
+          cursorColor={colors.primary}
+          selectionColor={colors.primary}
+          underlineColorAndroid="transparent"
+          editable={editable}
+          value={value}
+          onChangeText={(next) => onChange(cleanAmount(next))}
+          style={[text, StyleSheet.absoluteFill, styles.input]}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
+const CARET_ROOM = 8;
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  amount: { minHeight: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  amountText: { includeFontPadding: false },
+  sizer: { opacity: 0, paddingRight: CARET_ROOM },
+  input: { padding: 0 },
+  centered: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  section: { marginTop: 8, gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { maxWidth: '100%' },
+  link: { alignItems: 'flex-start' },
+  footerLine: { textAlign: 'center', paddingHorizontal: space.screen, paddingTop: 10 },
+});
