@@ -248,6 +248,7 @@ function Payment({
     router.push({ pathname: '/recipients/[id]', params: { id: txn.recipientUuid } });
   }
   function runAction(action: string) {
+    if (action === 'amount') setSheet('amount');
     if (action === 'suggest') void findSuggestion();
     if (action === 'see-rule' && ruleUuid) openRule(ruleUuid);
     if (action === 'always' && txn.categoryUuid && txn.category)
@@ -277,6 +278,7 @@ function Payment({
   }
 
   const actions: SelectOption[] = [
+    { value: 'amount', label: 'Change amount or date', icon: Pencil },
     ...(ruleUuid ? [{ value: 'see-rule', label: 'See rule', icon: Eye }] : []),
     ...(path && !filingRule
       ? [
@@ -343,11 +345,12 @@ function Payment({
         </Pressable>
       </View>
 
-      <Panel raised={!path} tone={path ? 'paper' : 'review'}>
+      {/* Only one thing carries the ink: the suggestion button when there is one, otherwise the panel. */}
+      <Panel raised={!path && !suggestedPath} tone={path ? 'paper' : 'review'}>
         <ListRow
           leading={<CategoryMark category={txn.category} />}
           title={path ?? 'Needs a category'}
-          subtitle={path ? filedLine(txn.classificationSource) : 'Choose what this was for'}
+          subtitle={path ? filedLine(txn.classificationSource) : undefined}
           accessibilityLabel={
             path
               ? [`Category, ${path}`, filedLine(txn.classificationSource), 'change'].filter(Boolean).join(', ')
@@ -489,7 +492,7 @@ const styles = StyleSheet.create({
   date: { minHeight: 44, alignSelf: 'flex-start', paddingRight: 24 },
   pressed: { opacity: 0.6 },
   suggestion: { paddingHorizontal: 16, paddingBottom: 18 },
-  recorded: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, paddingHorizontal: 4 },
+  recorded: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
   shrink: { flexShrink: 1, color: colors.mutedForeground },
   section: { marginTop: 8, gap: 8 },
 });

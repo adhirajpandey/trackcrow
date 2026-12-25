@@ -62,7 +62,11 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <View style={[styles.panel, { backgroundColor: toneBackground[tone] }, raised && styles.raised, style]}>
+    <View
+      // Android hides the content when a mounted view loses its shadow, so the two looks are two views.
+      key={raised ? 'raised' : 'flat'}
+      style={[styles.panel, { backgroundColor: toneBackground[tone] }, raised && styles.raised, style]}
+    >
       {children}
     </View>
   );

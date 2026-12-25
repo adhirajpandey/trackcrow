@@ -59,7 +59,6 @@ export function FilterSheet({
         <View style={styles.chips}>
           <ChoiceChip
             role="checkbox"
-            tone="review"
             label="To file"
             selected={chosen.includes('Uncategorized')}
             onPress={() => setDraft({ ...draft, category: toggle(chosen, 'Uncategorized') })}

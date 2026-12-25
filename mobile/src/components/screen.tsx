@@ -2,10 +2,13 @@ import { router, type Href } from 'expo-router';
 import { ChevronLeft, X } from 'lucide-react-native';
 import type { ReactElement, ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type RefreshControlProps } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, space } from '../theme';
 import { HeaderIconButton, type } from './ui';
+
+// Insets come from the hook, not SafeAreaView: that one measures after the first frame, so a page would
+// slide in under the status bar and then jump.
 
 /** Bottom room so the last row clears a floating button. */
 const FAB_ROOM = 104;
@@ -27,8 +30,9 @@ export function TabScreen({
   fab?: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.tabHeader}>
         <Text accessibilityRole="header" style={[type.title, styles.shrink]} numberOfLines={1}>
           {title}
@@ -47,7 +51,7 @@ export function TabScreen({
         <View style={styles.flex}>{children}</View>
       )}
       {fab}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -77,9 +81,10 @@ export function StackScreen({
   hideBack?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
+  const insets = useSafeAreaInsets();
   const back = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace(fallback)));
   return (
-    <SafeAreaView edges={footer ? ['top'] : ['top', 'bottom']} style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.stackHeader}>
         {hideBack ? (
           <View style={styles.backRoom} />
@@ -94,16 +99,16 @@ export function StackScreen({
       {scroll ? (
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.stackContent}
+          contentContainerStyle={[styles.stackContent, footer ? null : { paddingBottom: 32 + insets.bottom }]}
           refreshControl={refreshControl}
         >
           {children}
         </ScrollView>
       ) : (
-        <View style={styles.flex}>{children}</View>
+        <View style={[styles.flex, footer ? null : { paddingBottom: insets.bottom }]}>{children}</View>
       )}
       {footer}
-    </SafeAreaView>
+    </View>
   );
 }
 
