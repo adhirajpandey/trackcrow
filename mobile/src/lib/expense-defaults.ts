@@ -75,7 +75,7 @@ export function amountFontSize(length: number, width: number, fontScale: number)
 /** What is still needed before saving, in plain words. */
 export function missingLine(amount: string, hasPayee: boolean): string | null {
   const valid = Number(amount) > 0;
-  if (!amount) return hasPayee ? 'Enter an amount to save.' : 'Enter an amount and choose who you paid.';
+  if (!amount) return hasPayee ? 'Enter an amount to save.' : 'Enter an amount and a payee.';
   if (!valid) return 'Enter an amount above zero.';
   return hasPayee ? null : 'Choose who you paid.';
 }

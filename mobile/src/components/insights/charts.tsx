@@ -126,12 +126,12 @@ export function SpendingChart({
             onPress={() => onSelectBucket(bucket)}
             style={styles.detailRow}
           >
-            <Text style={[type.strong, styles.detailTitle]} numberOfLines={1}>
-              {chartBucketTitle(bucket, granularity)}
-            </Text>
+            <View style={styles.detailTitle}>
+              <Text style={type.strong}>{chartBucketTitle(bucket, granularity)}</Text>
+              <Text style={type.muted}>{paymentCountLabel(bucket.transactionCount)}</Text>
+            </View>
             <View style={styles.detailMeta}>
               <Text style={type.number}>{formatCurrency(bucket.totalSpend)}</Text>
-              <Text style={type.muted}>{paymentCountLabel(bucket.transactionCount)}</Text>
               {bucket.transactionCount > 0 ? <ChevronRight size={18} color={colors.mutedForeground} /> : null}
             </View>
           </Pressable>
