@@ -1,7 +1,8 @@
 import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui';
 import { ChartNoAxesColumn, Ellipsis, House, ReceiptText } from 'lucide-react-native';
+import { Fragment } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TabButton, tabBarStyles } from '../../components/tab-bar';
+import { AddExpenseButton, TabButton, tabBarStyles } from '../../components/tab-bar';
 import { useReviewCount } from '../../components/transactions/shared';
 import { colors } from '../../theme';
 
@@ -19,10 +20,13 @@ export default function AppTabs() {
     <Tabs style={{ flex: 1, backgroundColor: colors.background }}>
       <TabSlot />
       <TabList style={[tabBarStyles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        {tabs.map((tab) => (
-          <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
-            <TabButton icon={tab.icon} label={tab.label} badge={tab.name === 'transactions' ? toReview : 0} />
-          </TabTrigger>
+        {tabs.map((tab, index) => (
+          <Fragment key={tab.name}>
+            {index === 2 ? <AddExpenseButton /> : null}
+            <TabTrigger name={tab.name} href={tab.href} asChild>
+              <TabButton icon={tab.icon} label={tab.label} badge={tab.name === 'transactions' ? toReview : 0} />
+            </TabTrigger>
+          </Fragment>
         ))}
       </TabList>
     </Tabs>

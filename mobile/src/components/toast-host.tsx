@@ -13,10 +13,8 @@ export type Toast = {
   duration?: number;
 };
 const ToastContext = createContext<((toast: Toast) => void) | null>(null);
-const LiftContext = createContext<(height: number) => void>(() => undefined);
 export function ToastHost({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<(Toast & { id: number }) | null>(null);
-  const [lift, setLift] = useState(0);
   const nextId = useRef(0);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -52,48 +50,46 @@ export function ToastHost({ children }: { children: ReactNode }) {
   }));
   return (
     <ToastContext.Provider value={show}>
-      <LiftContext.Provider value={setLift}>
-        {children}
-        {toast ? (
-          <Animated.View style={[styles.host, { bottom: Math.max(insets.bottom, 12) + 74 + lift }, animated]}>
-            <Text accessibilityLiveRegion="polite" style={[type.body, styles.message]}>
-              {toast.message}
-            </Text>
-            {toast.action ? (
-              <ToastAction
-                label={toast.action.label}
-                onPress={() => {
-                  const { action } = toast;
-                  setToast(null);
-                  action?.onPress();
-                }}
-              />
-            ) : null}
-            {toast.undo ? (
-              <ToastAction
-                label="Undo"
-                onPress={() => {
-                  const current = toast;
-                  setToast(null);
-                  Promise.resolve()
-                    .then(() => current.undo?.())
-                    .catch(() => show({ message: 'Could not undo. Try again.' }));
-                }}
-              />
-            ) : null}
-            {!toast.undo && !toast.action ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss notification"
-                style={styles.action}
-                onPress={() => setToast(null)}
-              >
-                <X size={18} color={colors.onToast} />
-              </Pressable>
-            ) : null}
-          </Animated.View>
-        ) : null}
-      </LiftContext.Provider>
+      {children}
+      {toast ? (
+        <Animated.View style={[styles.host, { bottom: Math.max(insets.bottom, 12) + 74 }, animated]}>
+          <Text accessibilityLiveRegion="polite" style={[type.body, styles.message]}>
+            {toast.message}
+          </Text>
+          {toast.action ? (
+            <ToastAction
+              label={toast.action.label}
+              onPress={() => {
+                const { action } = toast;
+                setToast(null);
+                action?.onPress();
+              }}
+            />
+          ) : null}
+          {toast.undo ? (
+            <ToastAction
+              label="Undo"
+              onPress={() => {
+                const current = toast;
+                setToast(null);
+                Promise.resolve()
+                  .then(() => current.undo?.())
+                  .catch(() => show({ message: 'Could not undo. Try again.' }));
+              }}
+            />
+          ) : null}
+          {!toast.undo && !toast.action ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss notification"
+              style={styles.action}
+              onPress={() => setToast(null)}
+            >
+              <X size={18} color={colors.onToast} />
+            </Pressable>
+          ) : null}
+        </Animated.View>
+      ) : null}
     </ToastContext.Provider>
   );
 }
@@ -103,10 +99,6 @@ function ToastAction({ label, onPress }: { label: string; onPress: () => void })
       <Text style={styles.actionText}>{label}</Text>
     </Pressable>
   );
-}
-/** Raises toasts by a height, so they clear a floating button. */
-export function useToastLift() {
-  return useContext(LiftContext);
 }
 export function useToast() {
   const show = useContext(ToastContext);

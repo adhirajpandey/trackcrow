@@ -6,11 +6,11 @@ import { colors, radii, shadows } from '../../theme';
 import { type } from '../ui';
 
 function names(waiting: Transaction[], count: number) {
-  const unique = [...new Set(waiting.map((txn) => txn.recipientDisplayName))].slice(0, 2);
-  const shown = waiting.filter((txn) => unique.includes(txn.recipientDisplayName)).length;
-  const more = count - shown;
+  const unique = [...new Set(waiting.map((txn) => txn.recipientDisplayName))];
   if (!unique.length) return 'Give each one a category';
-  return more > 0 ? `${unique.join(', ')} and ${more} more` : unique.join(' and ');
+  // No number here: people wouldn't add up, because one of them can have several payments.
+  const others = unique.length > 2 || waiting.length < count;
+  return others ? `${unique.slice(0, 2).join(', ')} and others` : unique.join(' and ');
 }
 
 /** The one thing Overview asks for. It is absent when nothing waits. */

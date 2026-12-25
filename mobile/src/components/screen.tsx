@@ -1,7 +1,15 @@
 import { router, type Href } from 'expo-router';
 import { ChevronLeft, X } from 'lucide-react-native';
-import type { ReactElement, ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, type RefreshControlProps } from 'react-native';
+import { useState, type ReactElement, type ReactNode } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type RefreshControlProps,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, space } from '../theme';
@@ -10,8 +18,15 @@ import { HeaderIconButton, type } from './ui';
 // Insets come from the hook, not SafeAreaView: that one measures after the first frame, so a page would
 // slide in under the status bar and then jump.
 
-/** Bottom room so the last row clears a floating button. */
-const FAB_ROOM = 104;
+/** Draws a line under the header while content is scrolled beneath it. */
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  return {
+    line: scrolled && styles.scrolled,
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) =>
+      setScrolled(nativeEvent.contentOffset.y > 4),
+  };
+}
 
 /** A tab: one large title that names the screen, then its content. Tabs own the bottom inset. */
 export function TabScreen({
@@ -19,7 +34,6 @@ export function TabScreen({
   actions,
   children,
   scroll = true,
-  fab,
   refreshControl,
 }: {
   title: string;
@@ -27,13 +41,13 @@ export function TabScreen({
   children: ReactNode;
   /** Lists bring their own scrolling. */
   scroll?: boolean;
-  fab?: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   const insets = useSafeAreaInsets();
+  const { line, onScroll } = useScrolled();
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.tabHeader}>
+      <View style={[styles.tabHeader, line]}>
         <Text accessibilityRole="header" style={[type.title, styles.shrink]} numberOfLines={1}>
           {title}
         </Text>
@@ -42,7 +56,9 @@ export function TabScreen({
       {scroll ? (
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.tabContent, fab ? { paddingBottom: FAB_ROOM } : null]}
+          contentContainerStyle={styles.tabContent}
+          onScroll={onScroll}
+          scrollEventThrottle={32}
           refreshControl={refreshControl}
         >
           {children}
@@ -50,7 +66,6 @@ export function TabScreen({
       ) : (
         <View style={styles.flex}>{children}</View>
       )}
-      {fab}
     </View>
   );
 }
@@ -82,10 +97,11 @@ export function StackScreen({
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   const insets = useSafeAreaInsets();
+  const { line, onScroll } = useScrolled();
   const back = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace(fallback)));
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.stackHeader}>
+      <View style={[styles.stackHeader, line]}>
         {hideBack ? (
           <View style={styles.backRoom} />
         ) : (
@@ -100,6 +116,8 @@ export function StackScreen({
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.stackContent, footer ? null : { paddingBottom: 32 + insets.bottom }]}
+          onScroll={onScroll}
+          scrollEventThrottle={32}
           refreshControl={refreshControl}
         >
           {children}
@@ -116,8 +134,11 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
+  scrolled: { borderBottomColor: colors.line },
   tabHeader: {
     minHeight: 60,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.background,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -128,7 +149,15 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', alignItems: 'center' },
   tabContent: { paddingHorizontal: space.screen, paddingBottom: 32 },
-  stackHeader: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
+  stackHeader: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.background,
+  },
   backRoom: { width: 12 },
   stackTitle: { flex: 1 },
   stackContent: { paddingHorizontal: space.screen, paddingTop: 4, paddingBottom: 32, gap: 16 },

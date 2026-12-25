@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ReceiptText } from 'lucide-react-native';
+import { ReceiptText, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
-import { AddExpenseFab } from '../../components/fab';
 import { ImportNotice } from '../../components/overview/import-notice';
 import { PaceChart } from '../../components/overview/pace-chart';
 import { ReviewCard } from '../../components/overview/review-card';
@@ -14,7 +13,7 @@ import { useToast } from '../../components/toast-host';
 import { TransactionRow } from '../../components/transaction-row';
 import { useFiling } from '../../components/transactions/actions';
 import { errorMessage, useTransactionOptions } from '../../components/transactions/shared';
-import { Button, Group, InlineError, MARK_INSET, SectionHeader, Skeleton, TextLink, type } from '../../components/ui';
+import { Button, Group, HeaderIconButton, InlineError, MARK_INSET, SectionHeader, Skeleton, TextLink, type } from '../../components/ui';
 import {
   fetchCategorySpending,
   fetchRecentTransactions,
@@ -129,11 +128,17 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
     <TabScreen
       title={month.monthName}
       actions={
-        <Text style={[type.muted, styles.daysLeft]}>
-          {month.daysLeft === 0 ? 'Last day' : `${month.daysLeft} ${month.daysLeft === 1 ? 'day' : 'days'} left`}
-        </Text>
+        <>
+          <Text style={type.muted}>
+            {month.daysLeft === 0 ? 'Last day' : `${month.daysLeft} ${month.daysLeft === 1 ? 'day' : 'days'} left`}
+          </Text>
+          <HeaderIconButton
+            icon={Search}
+            label="Search payments"
+            onPress={() => router.push({ pathname: '/payments', params: { search: '1' } })}
+          />
+        </>
       }
-      fab={<AddExpenseFab />}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors.foreground]} />
       }
@@ -270,7 +275,6 @@ function FreshMonth({ apiUrl, brandNew }: { apiUrl: string; brandNew: boolean })
 
 const styles = StyleSheet.create({
   signIn: { gap: 16, paddingTop: 8 },
-  daysLeft: { paddingRight: 12 },
   section: { marginTop: space.section },
   comparison: { ...type.body, color: colors.mutedForeground },
   difference: { fontFamily: fonts.bold, color: colors.foreground, fontVariant: ['tabular-nums'] },
