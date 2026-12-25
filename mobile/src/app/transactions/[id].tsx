@@ -53,6 +53,7 @@ import {
   type TransactionDetail,
 } from '../../lib/api/transactions';
 import { categoryPath } from '../../lib/category-visuals';
+import { typedCurrency } from '../../lib/expense-defaults';
 import { formatCurrency, formatTransactionTime } from '../../lib/format';
 import { mapsLinks } from '../../lib/maps-links';
 import {
@@ -317,14 +318,15 @@ function Payment({
       <View style={styles.hero}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${formatCurrency(txn.amount)}, change amount`}
+          accessibilityLabel={`${typedCurrency(txn.amount)}, change amount`}
           disabled={busy}
           onPress={() => setSheet('amount')}
-          style={({ pressed }) => pressed && styles.pressed}
+          style={({ pressed }) => [styles.amount, pressed && styles.pressed]}
         >
-          <Text style={type.amount} numberOfLines={1} adjustsFontSizeToFit>
-            {formatCurrency(txn.amount)}
+          <Text style={[type.amount, styles.shrinks]} numberOfLines={1} adjustsFontSizeToFit>
+            {typedCurrency(txn.amount)}
           </Text>
+          <Pencil size={20} color={colors.mutedForeground} />
         </Pressable>
         <Pressable
           accessibilityRole="link"
@@ -440,7 +442,7 @@ function Payment({
         message={
           remove.isError
             ? `${errorMessage(remove.error)} The payment was not deleted.`
-            : `${formatCurrency(txn.amount)} to ${name} will be deleted for good.`
+            : `${typedCurrency(txn.amount)} to ${name} will be deleted for good.`
         }
         destructive
         busy={remove.isPending}
@@ -488,6 +490,8 @@ function RecipientSummary({ name, detail, onOpen }: { name: string; detail: Reci
 const styles = StyleSheet.create({
   // The date's touch target reaches below its text; the margin takes that room back.
   hero: { marginBottom: -14 },
+  amount: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'flex-start' },
+  shrinks: { flexShrink: 1 },
   name: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   date: { minHeight: 44, alignSelf: 'flex-start', paddingRight: 24 },
   pressed: { opacity: 0.6 },
