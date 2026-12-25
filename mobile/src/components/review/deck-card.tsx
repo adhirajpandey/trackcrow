@@ -14,6 +14,7 @@ export function DeckCard({
   context,
   position,
   groupSize,
+  larger,
   onNote,
 }: {
   transaction: Transaction;
@@ -21,6 +22,8 @@ export function DeckCard({
   context: string | null;
   position: number;
   groupSize: number;
+  /** Well above what they are usually paid. */
+  larger: boolean;
   onNote: () => void;
 }) {
   const reducedMotion = useReducedMotion();
@@ -48,9 +51,10 @@ export function DeckCard({
         </View>
         <View style={styles.divider} />
         <View style={styles.context}>
-          <Text style={[type.muted, styles.flex]}>
-            {lines.join('\n')}
-          </Text>
+          <View style={styles.flex}>
+            {larger ? <Text style={[type.strong, styles.larger]}>Larger than usual for them</Text> : null}
+            <Text style={type.muted}>{lines.join('\n')}</Text>
+          </View>
           <TextLink
             label={txn.remarks ? 'Edit note' : 'Add note'}
             accessibilityLabel={`${txn.remarks ? 'Edit' : 'Add'} note for ${txn.recipientDisplayName}`}
@@ -68,4 +72,5 @@ const styles = StyleSheet.create({
   divider: { height: 1, marginHorizontal: 20, backgroundColor: colors.line },
   context: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 10 },
   flex: { flex: 1 },
+  larger: { color: colors.reviewInk },
 });

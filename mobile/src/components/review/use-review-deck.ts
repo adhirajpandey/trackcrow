@@ -129,6 +129,9 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   // An unusually large payment is never swept along; it comes up as a card of its own.
   const unusual = amountOutliers(waitingSame);
   const alike = waitingSame.filter((row) => row.uuid === current?.uuid || !unusual.has(row.uuid));
+  // Judged against everything ever paid to them, so the last card still says why it was left behind.
+  const paidThem = recipient.data?.linkedTransactions ?? [];
+  const larger = Boolean(current) && paidThem.length > 2 && amountOutliers(paidThem).has(current!.uuid);
 
   const settling = useRef(false);
   useEffect(() => {
@@ -323,8 +326,9 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
           : '',
     position: sameRecipient.length > 1 && current ? sameRecipient.indexOf(current) + 1 : 0,
     groupSize: sameRecipient.length,
+    larger,
     alike: alike.length,
-    setAside: waitingSame.length - alike.length,
+    setAside: waitingSame.filter((row) => !alike.includes(row)),
     skipLabel: skipsRest ? `Skip all ${waitingSame.length}` : 'Skip',
     canFileAll: alike.length > 1 && Boolean(suggested) && (agreed || Boolean(choice)),
     canAutomate:

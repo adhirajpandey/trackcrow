@@ -25,7 +25,7 @@ export function DeckFinish({
   const message = batch
     ? `${left} ${left === 1 ? 'payment is' : 'payments are'} left. They’ll wait here for you.`
     : skipped
-      ? `${filed ? `${filed} filed and ` : ''}${skipped} skipped. Skipped payments stay in Review.`
+      ? `${filed ? `${filed} filed and ` : ''}${skipped} skipped. Skipped payments are still to file.`
       : 'Every payment has a category. New ones will show up on Overview.';
   return (
     <View style={styles.finish}>

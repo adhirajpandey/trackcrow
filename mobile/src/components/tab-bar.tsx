@@ -12,7 +12,7 @@ export function TabButton({ icon: Icon, label, badge = 0, isFocused, ...props }:
     <Pressable
       {...props}
       accessibilityRole="tab"
-      accessibilityLabel={badge ? `${label}, ${badge} to review` : label}
+      accessibilityLabel={badge ? `${label}, ${badge} to file` : label}
       // Screen headers repeat the tab names, so UI automation selects tabs by ID.
       testID={`tab-${label.toLowerCase()}`}
       accessibilityState={{ selected: isFocused }}

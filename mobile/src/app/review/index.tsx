@@ -16,6 +16,7 @@ import { TransactionSession, errorMessage, useTransactionOptions } from '../../c
 import { Button, HeaderIconButton, InlineError, Skeleton, type } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
 import type { Transaction } from '../../lib/api/transactions';
+import { formatCurrency } from '../../lib/format';
 import { decodeFilters } from '../../lib/transaction-filters';
 import { colors, radii, space } from '../../theme';
 
@@ -137,6 +138,7 @@ function Review({
           context={deck.context}
           position={deck.position}
           groupSize={deck.groupSize}
+          larger={deck.larger}
           onNote={() => setNoteFor(current)}
         />
         {deck.suggesting ? (
@@ -154,7 +156,7 @@ function Review({
                   <Button
                     compact
                     variant="secondary"
-                    label={deck.setAside ? `File ${deck.alike} here` : `File all ${deck.alike} here`}
+                    label={deck.setAside.length ? `File ${deck.alike} here` : `File all ${deck.alike} here`}
                     accessibilityLabel={`File ${deck.alike} from ${current.recipientDisplayName} under ${suggested.path}`}
                     onPress={() => deck.file(suggested, { all: true })}
                     style={styles.flex}
@@ -172,10 +174,11 @@ function Review({
                 ) : null}
               </View>
             ) : null}
-            {deck.canFileAll && deck.setAside ? (
+            {deck.canFileAll && deck.setAside.length ? (
               <Text style={type.muted}>
-                {deck.setAside === 1 ? 'One larger payment stays' : `${deck.setAside} larger payments stay`} for you to
-                check.
+                {deck.setAside.length === 1
+                  ? `${formatCurrency(deck.setAside[0].amount)} is larger than usual, so it stays for you to check.`
+                  : `${deck.setAside.length} larger payments stay for you to check.`}
               </Text>
             ) : null}
           </View>
