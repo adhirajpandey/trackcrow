@@ -214,7 +214,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         fallback={LEDGER}
         onBack={close}
         footer={
-          <View>
+          <View style={styles.footer}>
             {save.isError ? (
               <Text accessibilityRole="alert" style={[type.error, styles.footerLine]}>
                 {errorMessage(save.error)}
@@ -446,5 +446,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { maxWidth: '100%' },
   link: { alignItems: 'flex-start' },
+  footer: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.background },
   footerLine: { textAlign: 'center', paddingHorizontal: space.screen, paddingTop: 10 },
 });

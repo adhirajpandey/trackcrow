@@ -67,7 +67,7 @@ export function useFiling(c: Credentials, categories: Category[]) {
         message: path ? `Filed under ${path}.` : 'Category removed.',
         action:
           categoryUuid && category
-            ? { label: 'Always', onPress: () => setPrompt({ transaction: txn, categoryUuid, category, subcategoryUuid, path: path ?? category }) }
+            ? { label: 'Always do this', onPress: () => setPrompt({ transaction: txn, categoryUuid, category, subcategoryUuid, path: path ?? category }) }
             : undefined,
         undo: () =>
           undoClassification({
