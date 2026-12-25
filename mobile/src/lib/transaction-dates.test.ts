@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   dateRange,
+  dayHeading,
   isDateKey,
   istDateKey,
   istDateTime,
@@ -35,4 +36,11 @@ test('editable date/time round trips IST independent of device timezone', () => 
   assert.equal(parseIstDateTime('2026-10-01 00:00'), '2026-09-30T18:30:00.000Z');
   for (const invalid of ['2026-02-30 12:00', '2026-01-01 24:00', '2026-01-01 12:60', '', '2026-01-01'])
     assert.equal(parseIstDateTime(invalid), null);
+});
+test('day headings name recent days and add the year only when it differs', () => {
+  const now = new Date('2026-12-25T02:00:00Z');
+  assert.equal(dayHeading('2026-12-25', now), 'Today');
+  assert.equal(dayHeading('2026-12-24', now), 'Yesterday');
+  assert.equal(dayHeading('2026-12-23', now), 'Wed 23 Dec');
+  assert.equal(dayHeading('2025-12-24', now), 'Wed 24 Dec 2025');
 });

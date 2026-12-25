@@ -30,6 +30,16 @@ export function dayLabel(key: string) {
   const [year, month, day] = key.split('-').map(Number);
   return `${day} ${months[month - 1]} ${year}`;
 }
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** `Today`, `Yesterday`, `Wed 23 Dec`, or `Wed 24 Dec 2025` once the year differs. */
+export function dayHeading(key: string, now = new Date()) {
+  const today = istDateKey(now);
+  if (key === today) return 'Today';
+  if (key === istDateKey(new Date(now.getTime() - DAY))) return 'Yesterday';
+  const [year, month, day] = key.split('-').map(Number);
+  const weekday = weekdays[new Date(`${key}T00:00:00Z`).getUTCDay()];
+  return `${weekday} ${day} ${months[month - 1]}${year === Number(today.slice(0, 4)) ? '' : ` ${year}`}`;
+}
 export function istDateTime(timestamp: string) {
   return new Date(new Date(timestamp).getTime() + IST).toISOString().slice(0, 16).replace('T', ' ');
 }

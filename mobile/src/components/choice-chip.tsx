@@ -1,4 +1,4 @@
-import { ChevronDown, type LucideIcon } from 'lucide-react-native';
+import { ChevronDown, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, fonts, minTarget, radii } from '../theme';
 
@@ -10,6 +10,8 @@ export function ChoiceChip({
   role = 'radio',
   icon: Icon,
   menu = false,
+  clears = false,
+  tone,
   disabled = false,
   accessibilityLabel,
 }: {
@@ -20,10 +22,14 @@ export function ChoiceChip({
   icon?: LucideIcon;
   /** Shows a down arrow for chips that open a sheet. */
   menu?: boolean;
+  /** Shows a cross for chips whose tap removes a filter. */
+  clears?: boolean;
+  /** Pale yellow while unselected, for payments still to file. */
+  tone?: 'review';
   disabled?: boolean;
   accessibilityLabel?: string;
 }) {
-  const ink = selected ? colors.card : colors.foreground;
+  const ink = selected ? colors.card : tone === 'review' ? colors.reviewInk : colors.foreground;
   return (
     <Pressable
       accessibilityRole={role}
@@ -34,6 +40,7 @@ export function ChoiceChip({
       onPress={onPress}
       style={({ pressed }) => [
         styles.choice,
+        tone === 'review' && styles.review,
         selected && styles.selected,
         pressed && !selected && styles.pressed,
         disabled && styles.disabled,
@@ -44,6 +51,7 @@ export function ChoiceChip({
         {label}
       </Text>
       {menu ? <ChevronDown size={16} color={ink} strokeWidth={2.5} /> : null}
+      {clears ? <X size={16} color={ink} strokeWidth={2.5} /> : null}
     </Pressable>
   );
 }
@@ -59,6 +67,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.card,
   },
+  review: { backgroundColor: colors.uncategorized },
   selected: { backgroundColor: colors.foreground },
   pressed: { backgroundColor: colors.well },
   disabled: { opacity: 0.45 },
