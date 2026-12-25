@@ -19,7 +19,8 @@ for (const variant of ['production', 'development', 'play']) {
     assert.deepEqual(exp.android?.permissions, sms ? permissions : []);
     assert.deepEqual(exp.android?.blockedPermissions, ['android.permission.READ_SMS', 'android.permission.RECORD_AUDIO',
       ...(sms ? [] : [...permissions, 'android.permission.SYSTEM_ALERT_WINDOW',
-        'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'])]);
+        'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT'])]);
     assert.equal(exp.extra?.bankSms, sms);
     assert.equal(exp.plugins?.includes('./plugins/with-sms-ingestion'), sms);
   });

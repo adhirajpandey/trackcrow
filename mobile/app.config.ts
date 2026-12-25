@@ -20,6 +20,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',
         'android.permission.WRITE_EXTERNAL_STORAGE',
+        // Added by secure storage for unlock prompts, which this app never shows.
+        'android.permission.USE_BIOMETRIC',
+        'android.permission.USE_FINGERPRINT',
       ],
     },
   };
