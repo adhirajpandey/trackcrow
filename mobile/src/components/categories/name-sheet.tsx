@@ -1,7 +1,7 @@
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useState } from 'react';
 import { Sheet } from '../sheet';
-import { SheetTextField } from '../recipients/sheet-text-field';
+import { FormField, FormInput } from '../form-controls';
 import { Button } from '../ui';
 import { errorMessage } from '../transactions/shared';
 import { ApiError } from '../../lib/api/client';
@@ -42,18 +42,20 @@ export function NameSheet({
   return (
     <Sheet open title={title} onClose={onClose}>
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16 }}>
-        <SheetTextField
-          label="Name"
-          value={name}
-          onChangeText={(value) => {
-            setName(value);
-            setError(undefined);
-          }}
-          maxLength={maxLength}
-          error={error}
-          editable={!busy}
-          autoFocus
-        />
+        <FormField label="Name" error={error}>
+          <FormInput
+            inSheet
+            accessibilityLabel="Name"
+            value={name}
+            onChangeText={(value) => {
+              setName(value);
+              setError(undefined);
+            }}
+            maxLength={maxLength}
+            editable={!busy}
+            autoFocus
+          />
+        </FormField>
         <Button
           label={busy ? 'Saving…' : 'Save'}
           disabled={busy || !name.trim()}

@@ -1,21 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Plus } from 'lucide-react-native';
-import { StyleSheet, Text } from 'react-native';
-import { NameSheet } from '../components/categories/name-sheet';
+import { Landmark, Pencil } from 'lucide-react-native';
+import { StackScreen } from '../components/screen';
+import { TextEditSheet } from '../components/text-edit-sheet';
 import { EmptyState } from '../components/empty-state';
 import { useToast } from '../components/toast-host';
-import {
-  TransactionPage,
-  TransactionSession,
-  errorMessage,
-  useInvalidateLedger,
-} from '../components/transactions/shared';
-import { Button, InlineError, Panel, Skeleton, type } from '../components/ui';
+import { TransactionSession, errorMessage, useInvalidateLedger } from '../components/transactions/shared';
+import { Button, Group, InlineError, ListRow, Skeleton } from '../components/ui';
 import { fetchAccounts, createAccount, updateAccount, type Account } from '../lib/api/accounts';
-import type { Credentials } from '../lib/api/client';
+import { ApiError, type Credentials } from '../lib/api/client';
 import { queryKeys } from '../lib/query-keys';
-import { colors, fonts } from '../theme';
+import { colors } from '../theme';
 
 export default function AccountsScreen() {
   return <TransactionSession>{(credentials) => <Accounts credentials={credentials} />}</TransactionSession>;
@@ -38,51 +33,79 @@ function Accounts({ credentials: c }: { credentials: Credentials }) {
       else await updateAccount(c, editor.uuid, name);
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.accounts(c.apiUrl) }), invalidate()]);
       toast({ message: editor === 'new' ? 'Account added.' : 'Account renamed.' });
+    } catch (caught) {
+      toast({
+        message:
+          caught instanceof ApiError && caught.status === 409
+            ? 'This account name already exists. Choose another name.'
+            : errorMessage(caught),
+      });
     } finally {
       setBusy(false);
     }
   }
   return (
-    <TransactionPage title="Accounts" heading="Accounts">
-      <Text style={type.muted}>Add or rename the accounts you pay from. Accounts can’t be deleted.</Text>
-      <Button label="Add account" icon={Plus} disabled={busy} onPress={() => setEditor('new')} />
+    <StackScreen
+      title="Accounts"
+      fallback="/(tabs)/more"
+      actions={
+        <Button
+          label="Add account"
+          variant="quiet"
+          compact
+          disabled={busy}
+          onPress={() => setEditor('new')}
+        />
+      }
+    >
       {accounts.isPending ? (
         <Skeleton height={160} />
       ) : accounts.isError ? (
         <InlineError message={errorMessage(accounts.error)} onRetry={() => void accounts.refetch()} />
       ) : !accounts.data.length ? (
-        <EmptyState title="No accounts" message="Add an account to identify where you paid from." />
+        <EmptyState
+          icon={Landmark}
+          title="No accounts yet"
+          message="Use Add account to name the bank account or card you pay with."
+        />
       ) : (
-        accounts.data.map((account) => (
-          <Panel key={account.uuid} style={styles.account}>
-            <Text style={styles.name} numberOfLines={1}>
-              {account.name}
-            </Text>
-            <Button
-              label="Rename"
-              variant="secondary"
-              compact
+        <Group inset={50}>
+          {accounts.data.map((account) => (
+            <ListRow
+              key={account.uuid}
+              title={account.name.trim() || 'Unnamed account'}
+              leading={<Landmark size={22} color={colors.foreground} />}
+              trailing={<Pencil size={18} color={colors.mutedForeground} />}
+              accessibilityHint="Rename account"
               disabled={busy}
               onPress={() => setEditor(account)}
             />
-          </Panel>
-        ))
+          ))}
+        </Group>
       )}
       {editor ? (
-        <NameSheet
-          key={editor === 'new' ? 'new' : editor.uuid}
+        <TextEditSheet
+          open
           title={editor === 'new' ? 'Add account' : 'Rename account'}
-          initialName={editor === 'new' ? '' : editor.name}
+          value={editor === 'new' ? '' : editor.name}
+          placeholder="Everyday savings"
           maxLength={100}
-          onSave={save}
+          validate={(value) => {
+            const name = value.trim().replace(/\s+/g, ' ');
+            if (!name) return 'Enter an account name.';
+            if (
+              accounts.data?.some(
+                (account) =>
+                  (editor === 'new' || account.uuid !== editor.uuid) &&
+                  account.name.toLowerCase() === name.toLowerCase(),
+              )
+            )
+              return 'This name already exists. Choose another name.';
+          }}
+          onDone={(value) => void save(value.trim())}
           onClose={() => setEditor(null)}
         />
       ) : null}
-    </TransactionPage>
+    </StackScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  account: { paddingHorizontal: 14, paddingVertical: 14, gap: 12 },
-  name: { fontFamily: fonts.bold, fontSize: 17, color: colors.foreground },
-});

@@ -31,7 +31,7 @@ export const type = StyleSheet.create({
   label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.mutedForeground },
   caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: colors.mutedForeground },
   link: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.primaryInk },
-  number: { fontFamily: fonts.semibold, fontSize: 16, color: colors.foreground, fontVariant: ['tabular-nums'] },
+  number: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.foreground, fontVariant: ['tabular-nums'] },
   error: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.destructiveInk },
 });
 

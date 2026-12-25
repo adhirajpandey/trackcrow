@@ -1,11 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { Linking, Platform, Text } from 'react-native';
 import { FormField, FormInput } from '../components/form-controls';
-import { TransactionPage } from '../components/transactions/shared';
-import { Button, InfoNote, Panel, type } from '../components/ui';
+import { StackScreen } from '../components/screen';
+import { locationLabels } from '../components/payment-location';
+import { importStatus } from '../lib/import-status';
+import { useSetupMode } from '../lib/onboarding';
+import { Button, DetailRow, Group, InfoNote, Panel, type } from '../components/ui';
 import { useToast } from '../components/toast-host';
 import { useCredentials } from '../lib/credentials';
 import { DEFAULT_API_URL, normalizeApiUrl } from '../lib/api/client';
@@ -13,7 +16,6 @@ import { sendDiagnosticReport, type DiagnosticReport } from '../lib/api/diagnost
 import { debugLog } from '../lib/debug-log';
 import { usePaymentLocation, useSmsIngestion } from '../lib/sms-ingestion';
 import { validateSmsConfig } from '../lib/sms-config';
-import { colors, fonts } from '../theme';
 
 export default function DiagnosticsScreen() {
   const { state } = useCredentials();
@@ -97,40 +99,46 @@ export default function DiagnosticsScreen() {
       setBusy(false);
     }
   }
-  const details: [string, string, boolean?][] = [
+  const setup = useSetupMode(apiUrl);
+  const status = importStatus(sms, Boolean(credentials), setup.mode === 'sms');
+  const details: [string, string][] = [
     ['App version', `${appVersion} (${versionCode})`],
-    ['Device', `Android ${device.androidVersion} · ${device.model}`],
-    ['SMS permission', sms.permission, sms.permission !== 'granted'],
-    ['SMS import', sms.enabled ? 'On' : 'Off · manual tracking'],
+    ['Device', `Android ${device.androidVersion}, ${device.model}`],
+    [
+      'SMS permission',
+      sms.permission === 'granted' ? 'Allowed' : sms.permission === 'never_ask_again' ? 'Blocked' : 'Denied',
+    ],
+    ['Bank SMS', status.label],
     ['SMS config', String(config.version)],
     ['Last config fetch', config.lastFetch ? new Date(config.lastFetch).toLocaleString() : 'Not recorded'],
-    ['Payment location', location.state, location.state === 'needs_background' || location.state === 'blocked'],
-    ['Pending queue', String(sms.pending)],
+    ['Payment location', locationLabels[location.state]],
+    ['Waiting to upload', String(sms.pending)],
     ['Last import', sms.lastImportAt ? new Date(sms.lastImportAt).toLocaleString() : 'No imports yet'],
     ['Account', credentials ? 'Signed in' : 'Signed out'],
   ];
   return (
-    <TransactionPage title="Diagnostics" heading="Diagnostics" fallback="/(tabs)/more">
-      <Panel style={styles.phone}>
-        <Text style={type.heading}>This phone</Text>
-        <View style={styles.details}>
-          {details.map(([label, value, warn]) => (
-            <View key={label} style={styles.detail}>
-              <Text style={[type.muted, styles.detailLabel]}>{label}</Text>
-              <Text style={[styles.detailValue, warn && styles.warn]}>{value}</Text>
-            </View>
-          ))}
-        </View>
-        <Button label="Open app settings" variant="secondary" onPress={() => void Linking.openSettings()} />
-      </Panel>
+    <StackScreen title="Diagnostics" fallback="/(tabs)/more">
+      <Text style={type.heading}>{status.message}</Text>
+      <Group>
+        {details.map(([label, value]) => (
+          <DetailRow key={label} label={label} value={value} />
+        ))}
+      </Group>
+      <Button
+        label="Open app settings"
+        variant="secondary"
+        onPress={() =>
+          void Linking.openSettings().catch(() => toast({ message: 'Could not open Android settings.' }))
+        }
+      />
       <InfoNote>
-        Only Send report uploads this preview. Logs contain fixed diagnostic values. Your optional note is
-        included exactly as shown; avoid personal or financial details.
+        Only Send report uploads this preview. Logs contain fixed diagnostic values. Your note is included as
+        shown. Leave out personal and financial details.
       </InfoNote>
-      <FormField label="Optional note">
+      <FormField label="Note" optional>
         <FormInput
           accessibilityLabel="Optional note"
-          placeholder="Add a note (optional)"
+          placeholder="What happened?"
           value={note}
           multiline
           maxLength={4000}
@@ -141,35 +149,36 @@ export default function DiagnosticsScreen() {
           }}
         />
       </FormField>
-      <Button label="Preview report" disabled={busy} onPress={() => void buildPreview()} />
-      {preview ? (
-        <Panel style={styles.preview}>
-          <Text selectable style={type.body}>
-            {JSON.stringify(preview, null, 2)}
-          </Text>
-        </Panel>
-      ) : null}
+      <Button
+        label="Preview report"
+        variant={preview ? 'secondary' : 'primary'}
+        disabled={busy}
+        onPress={() => void buildPreview()}
+      />
       {error ? (
         <Text accessibilityRole="alert" style={type.error}>
           {error}
         </Text>
       ) : null}
-      {!credentials ? <Text style={type.muted}>Sign in in Settings to send a report.</Text> : null}
-      <Button
-        label={busy ? 'Sending…' : 'Send report'}
-        disabled={busy || !credentials || !preview}
-        onPress={() => void sendReport()}
-      />
-    </TransactionPage>
+      {preview ? (
+        <>
+          {credentials ? (
+            <Button
+              label={busy ? 'Sending…' : 'Send report'}
+              disabled={busy}
+              onPress={() => void sendReport()}
+            />
+          ) : (
+            <Button label="Sign in to send a report" onPress={() => router.push('/settings')} />
+          )}
+          <Text style={type.muted}>Press and hold the preview to copy it.</Text>
+          <Panel style={{ padding: 12 }}>
+            <Text selectable style={type.body}>
+              {JSON.stringify(preview, null, 2)}
+            </Text>
+          </Panel>
+        </>
+      ) : null}
+    </StackScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  phone: { padding: 16, gap: 12 },
-  details: { gap: 8 },
-  detail: { flexDirection: 'row', gap: 12 },
-  detailLabel: { width: 128 },
-  detailValue: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.foreground },
-  warn: { color: colors.destructiveInk },
-  preview: { padding: 12 },
-});

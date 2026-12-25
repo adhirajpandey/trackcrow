@@ -1,18 +1,18 @@
 import { MapPin } from 'lucide-react-native';
 import { useState } from 'react';
-import { Linking, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Switch, Text, View } from 'react-native';
 import type { PaymentLocationState } from '../lib/payment-location';
 import { usePaymentLocation } from '../lib/sms-ingestion';
-import { colors, fonts } from '../theme';
+import { colors } from '../theme';
 import { ConfirmDialog } from './confirm-dialog';
-import { Button, Panel, TextLink, type } from './ui';
+import { Button, ListRow, type } from './ui';
 
-export const PAYMENT_LOCATION_SUMMARY = 'Saves where you were when a bank SMS arrives. Only used for new imports.';
+export const PAYMENT_LOCATION_SUMMARY = 'Save your location with each new bank SMS payment.';
 
-const labels: Record<PaymentLocationState, string> = {
+export const locationLabels: Record<PaymentLocationState, string> = {
   off: 'Off',
   on: 'On',
-  needs_background: 'On – needs “Allow all the time”',
+  needs_background: 'On, needs “Allow all the time”',
   blocked: 'Blocked in Android settings',
 };
 
@@ -31,7 +31,9 @@ export function usePaymentLocationSetup(onSettled?: () => void) {
       if (!(await location.requestBackground())) await Linking.openSettings();
     } catch {
       // Keep the dialog open so the failure is visible; dismissing it still settles.
-      setError('Could not open Android settings. Allow location “All the time” in App info → Permissions.');
+      setError(
+        'Could not open Android settings. Allow location “All the time” in App info under Permissions.',
+      );
       return;
     } finally {
       setBusy(false);
@@ -73,13 +75,15 @@ export function usePaymentLocationSetup(onSettled?: () => void) {
   };
 }
 
-export function PaymentLocationPanel() {
+export function PaymentLocationRow() {
   const { location, busy, turnOn, explainBackground, dialog } = usePaymentLocationSetup();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const warn = location.state === 'needs_background' || location.state === 'blocked';
   const openSettings = () =>
-    void Linking.openSettings().catch(() => setError('Could not open Android settings. Open App info → Permissions.'));
+    void Linking.openSettings().catch(() =>
+      setError('Could not open Android settings. Open App info under Permissions.'),
+    );
 
   async function toggle(value: boolean) {
     setError(null);
@@ -95,49 +99,42 @@ export function PaymentLocationPanel() {
   }
 
   return (
-    <Panel style={styles.panel}>
-      <View style={styles.titleRow}>
-        <MapPin size={20} color={colors.foreground} />
-        <Text style={type.heading}>Payment location</Text>
-      </View>
-      <View style={styles.switchRow}>
-        <Text style={[styles.label, styles.flex]}>Attach location to imported payments</Text>
-        <Switch
-          accessibilityLabel="Attach location to imported payments"
-          value={location.enabled}
-          disabled={!location.ready || saving || busy}
-          onValueChange={(value) => void toggle(value)}
-          trackColor={{ false: colors.secondary, true: colors.primary }}
-          thumbColor={location.enabled ? colors.primaryInk : colors.card}
+    <View>
+      <ListRow
+        title="Payment location"
+        leading={<MapPin size={22} color={colors.foreground} />}
+        subtitle={
+          <Text style={type.muted}>
+            {location.ready ? locationLabels[location.state] : 'Checking…'}
+            {warn ? '' : '. ' + PAYMENT_LOCATION_SUMMARY}
+          </Text>
+        }
+        trailing={
+          <Switch
+            accessibilityLabel="Attach location to imported payments"
+            accessibilityHint={PAYMENT_LOCATION_SUMMARY}
+            value={location.enabled}
+            disabled={!location.ready || saving || busy}
+            onValueChange={(value) => void toggle(value)}
+            trackColor={{ false: colors.secondary, true: colors.primary }}
+            thumbColor={location.enabled ? colors.primaryInk : colors.card}
+          />
+        }
+      />
+      {warn ? (
+        <Button
+          label={location.state === 'blocked' ? 'Open Android settings' : 'Allow all the time'}
+          variant="quiet"
+          disabled={busy}
+          onPress={location.state === 'blocked' ? openSettings : explainBackground}
         />
-      </View>
-      <Text style={type.muted}>{PAYMENT_LOCATION_SUMMARY}</Text>
-      <Text style={[styles.state, warn && styles.warn]}>{location.ready ? labels[location.state] : 'Checking…'}</Text>
-      {location.state === 'needs_background' ? (
-        <Button label="Allow all the time" variant="secondary" disabled={busy} onPress={explainBackground} />
-      ) : null}
-      {location.state === 'blocked' ? (
-        <Button label="Open Android settings" variant="secondary" onPress={openSettings} />
-      ) : null}
-      {location.state === 'off' ? (
-        <TextLink label="Revoke location permission in Android settings" onPress={openSettings} />
       ) : null}
       {error ? (
-        <Text accessibilityRole="alert" style={type.error}>
+        <Text accessibilityRole="alert" style={[type.error, { padding: 16 }]}>
           {error}
         </Text>
       ) : null}
       {dialog}
-    </Panel>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  panel: { padding: 16, gap: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  flex: { flex: 1 },
-  label: { fontFamily: fonts.semibold, fontSize: 15, color: colors.foreground },
-  state: { fontFamily: fonts.medium, fontSize: 14, color: colors.foreground },
-  warn: { color: colors.destructiveInk },
-});

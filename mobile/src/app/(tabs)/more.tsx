@@ -1,97 +1,193 @@
+import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
 import {
+  Activity,
+  ChevronRight,
+  Landmark,
+  LogOut,
+  MessageSquareText,
+  RotateCcw,
+  SlidersHorizontal,
+  Tags,
+  UserRound,
   UsersRound,
   WandSparkles,
-  Tags,
-  Landmark,
-  Settings,
-  Activity,
   type LucideIcon,
 } from 'lucide-react-native';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppHeader } from '../../components/app-header';
-import { MenuRow } from '../../components/menu-row';
-import { type } from '../../components/ui';
+import { useState, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { ConfirmDialog } from '../../components/confirm-dialog';
+import { PaymentLocationRow } from '../../components/payment-location';
+import { TabScreen } from '../../components/screen';
+import { useToast } from '../../components/toast-host';
+import { DetailRow, Group, ListRow, SectionHeader, Skeleton } from '../../components/ui';
 import { useCredentials } from '../../lib/credentials';
-import { colors, radii } from '../../theme';
+import { importStatus } from '../../lib/import-status';
+import { DEFAULT_API_URL, onboarding, useSetupMode } from '../../lib/onboarding';
+import { useSmsIngestion } from '../../lib/sms-ingestion';
+import { colors, space } from '../../theme';
 
-type Page = { label: string; description: string; href: Href; icon: LucideIcon };
-
-const sections: { title: string; tint: string; badge: string; pages: Page[] }[] = [
-  {
-    title: 'Data management',
-    tint: colors.paperMint,
-    badge: colors.primary,
-    pages: [
-      { label: 'Recipients', description: 'Names, aliases, and payment history', href: '/recipients', icon: UsersRound },
-      { label: 'Rules', description: 'Classify or ignore future imports', href: '/rules', icon: WandSparkles },
-      { label: 'Categories', description: 'Organize categories and subcategories', href: '/categories', icon: Tags },
-      { label: 'Accounts', description: 'Name the accounts you pay from', href: '/accounts', icon: Landmark },
-    ],
-  },
-  {
-    title: 'App',
-    tint: colors.uncategorized,
-    badge: colors.accent,
-    pages: [
-      { label: 'Settings', description: 'Sign-in and SMS import status', href: '/settings', icon: Settings },
-      { label: 'Diagnostics', description: 'Check app and import diagnostics', href: '/diagnostics', icon: Activity },
-    ],
-  },
+const pages: [string, string, Href, LucideIcon][] = [
+  ['Recipients', 'Names, aliases and payment history', '/recipients', UsersRound],
+  ['Rules', 'File or ignore future payments', '/rules', WandSparkles],
+  ['Categories', 'Organize your spending', '/categories', Tags],
+  ['Accounts', 'Name the accounts you pay from', '/accounts', Landmark],
 ];
 
-export default function MoreScreen() {
-  const { state } = useCredentials();
-  const identity =
-    state.status === 'ready'
-      ? state.credentials.method === 'google'
-        ? state.credentials.email
-        : 'Connected with an access token'
-      : state.status === 'loading'
-        ? 'Loading account…'
-        : 'Not signed in';
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
-      <AppHeader section="More" />
-      <ScrollView contentContainerStyle={styles.content}>
-        {sections.map((section) => (
-          <View key={section.title} style={[styles.section, { backgroundColor: section.tint }]}>
-            <Text style={type.label}>{section.title}</Text>
-            {section.pages.map(({ label, description, href, icon }) => (
-              <MenuRow
-                key={label}
-                icon={icon}
-                label={label}
-                description={description}
-                badge={section.badge}
-                onPress={() => router.push(href)}
-              />
-            ))}
-          </View>
-        ))}
-        <View style={styles.footer}>
-          <Text style={[type.body, styles.center]}>{identity}</Text>
-          <Text style={[type.muted, styles.center]}>
-            Version {Constants.expoConfig?.version ?? 'unknown'} ({Constants.expoConfig?.android?.versionCode ?? '?'})
-          </Text>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    <View style={{ gap: 6 }}>
+      <SectionHeader title={title} />
+      <Group inset={50}>{children}</Group>
+    </View>
+  );
+}
+function Row({
+  icon: Icon,
+  title,
+  subtitle,
+  value,
+  onPress,
+}: {
+  icon: LucideIcon;
+  title: string;
+  subtitle?: string;
+  value?: string;
+  onPress?: () => void;
+}) {
+  return (
+    <ListRow
+      leading={<Icon size={22} color={colors.foreground} />}
+      title={title}
+      subtitle={subtitle}
+      value={value}
+      onPress={onPress}
+      trailing={onPress ? <ChevronRight size={18} color={colors.mutedForeground} /> : null}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, gap: 16, flexGrow: 1 },
-  section: {
-    padding: 12,
-    gap: 10,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-  },
-  footer: { marginTop: 'auto', paddingVertical: 16, gap: 6 },
-  center: { textAlign: 'center' },
-});
+export default function MoreScreen() {
+  const { state, disconnect } = useCredentials();
+  const saved = state.status === 'ready' ? state.credentials : null;
+  const apiUrl = saved?.apiUrl ?? DEFAULT_API_URL;
+  const setup = useSetupMode(apiUrl);
+  const sms = useSmsIngestion();
+  const status = importStatus(sms, Boolean(saved), setup.mode === 'sms');
+  const cache = useQueryClient();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const signIn = () => router.push('/settings');
+
+  async function signOut() {
+    setBusy(true);
+    try {
+      if ((await disconnect()) === 'failed')
+        toast({ message: 'Signed out here, but the server token could not be revoked.' });
+    } catch {
+      toast({ message: 'Signed out, but this phone could not clear its saved credentials.' });
+    } finally {
+      cache.clear();
+      setBusy(false);
+      setConfirm(false);
+    }
+  }
+  async function restart() {
+    try {
+      await onboarding.clear(apiUrl);
+      router.push('/onboarding');
+    } catch {
+      toast({ message: 'Could not restart setup. Try again.' });
+    }
+  }
+  return (
+    <TabScreen title="More">
+      <View style={{ gap: space.section }}>
+        {state.status === 'loading' ? (
+          <Skeleton height={62} />
+        ) : (
+          <Group>
+            <Row
+              icon={UserRound}
+              title={saved ? 'Account' : 'Sign in'}
+              subtitle={
+                saved?.method === 'google'
+                  ? saved.email
+                  : saved
+                    ? 'Connected with an access token'
+                    : 'Open your TrackCrow ledger'
+              }
+              onPress={saved ? undefined : signIn}
+            />
+          </Group>
+        )}
+        <Section title="Manage">
+          {pages.map(([title, subtitle, href, icon]) => (
+            <Row
+              key={title}
+              title={title}
+              subtitle={subtitle}
+              icon={icon}
+              onPress={() => router.push(href)}
+            />
+          ))}
+        </Section>
+        <Section title="Import">
+          {setup.ready && sms.ready ? (
+            <Row
+              title="Bank SMS"
+              icon={MessageSquareText}
+              subtitle={status.message}
+              value={status.label}
+              onPress={
+                status.action === 'signin'
+                  ? signIn
+                  : status.action === 'details'
+                    ? () => router.push('/diagnostics')
+                    : restart
+              }
+            />
+          ) : (
+            <Skeleton height={62} />
+          )}
+          <PaymentLocationRow />
+        </Section>
+        <Section title="App">
+          <Row title="Run setup again" icon={RotateCcw} onPress={restart} />
+          <Row title="Diagnostics" icon={Activity} onPress={() => router.push('/diagnostics')} />
+          <Row
+            title="Advanced"
+            subtitle="Server and access token"
+            icon={SlidersHorizontal}
+            onPress={() => router.push({ pathname: '/settings', params: { advanced: '1' } })}
+          />
+          <DetailRow
+            label="Version"
+            value={`${Constants.expoConfig?.version ?? 'Unknown'} (${Constants.platform?.android?.versionCode ?? Constants.expoConfig?.android?.versionCode ?? '?'})`}
+          />
+        </Section>
+        {saved ? (
+          <ListRow
+            title="Sign out"
+            titleColor={colors.destructiveInk}
+            leading={<LogOut size={20} color={colors.destructiveInk} />}
+            disabled={busy}
+            onPress={() => setConfirm(true)}
+          />
+        ) : null}
+      </View>
+      <ConfirmDialog
+        open={confirm}
+        title="Sign out?"
+        message="Unsent bank SMS on this phone will be cleared. Your saved payments will stay in your account."
+        confirmLabel="Sign out"
+        destructive
+        busy={busy}
+        onConfirm={() => void signOut()}
+        onClose={() => setConfirm(false)}
+      />
+    </TabScreen>
+  );
+}

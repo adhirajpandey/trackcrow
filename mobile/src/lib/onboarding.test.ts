@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSmsPermission, type SmsPermission } from './sms-permission';
-import { canImportSms, canImportStoredSms, createOnboarding, shouldSkipOnboarding } from './onboarding';
+import {
+  canImportSms,
+  canImportStoredSms,
+  createOnboarding,
+  setupStep,
+  shouldSkipOnboarding,
+} from './onboarding';
 test('completion and manual mode are isolated per normalized server URL', async () => {
   const data = new Map<string, string>();
   const setup = createOnboarding(async () => ({
@@ -18,6 +24,11 @@ test('completion and manual mode are isolated per normalized server URL', async 
   assert.equal(await setup.read('https://other.example.com'), null);
   await setup.clear('https://example.com');
   assert.equal(shouldSkipOnboarding(await setup.read('https://example.com'), true, true, true), false);
+  assert.equal(setup.canCancel('https://other.example.com'), false);
+  assert.equal(setup.canCancel('https://example.com/'), true);
+  await setup.cancel('https://example.com');
+  assert.deepEqual(await setup.read('https://example.com'), { complete: true, mode: 'manual' });
+  assert.equal(setup.canCancel('https://example.com'), false);
 });
 test('upgrade skips only signed-in users with existing SMS setup; fresh and incomplete setup opens', () => {
   assert.equal(shouldSkipOnboarding(null, true, true, false), true);
@@ -61,13 +72,16 @@ test('onboarding checks permission without prompting and explicitly retries a bl
   assert.equal(await permission.check(), 'granted');
 });
 
-
 test('only absent setup can use the granted-permission upgrade exception', async () => {
   let raw: string | null = null;
   const setup = createOnboarding(async () => ({
     getItem: async () => raw,
-    setItem: async (_key, value) => { raw = value; },
-    removeItem: async () => { raw = null; },
+    setItem: async (_key, value) => {
+      raw = value;
+    },
+    removeItem: async () => {
+      raw = null;
+    },
   }));
   assert.equal(await setup.read('https://example.com'), null);
   assert.equal(canImportStoredSms(null, 'granted'), true);
@@ -82,4 +96,21 @@ test('only absent setup can use the granted-permission upgrade exception', async
   assert.equal(canImportStoredSms({ complete: true, mode: 'sms' }, 'granted'), true);
   assert.equal(canImportStoredSms({ complete: true, mode: 'sms' }, 'denied'), false);
   assert.equal(canImportStoredSms({ complete: false, mode: 'manual' }, 'granted'), false);
+});
+
+test('setup skips welcome after sign-in and only offers naming for unnamed accounts', () => {
+  assert.equal(setupStep([], false), 'welcome');
+  assert.equal(setupStep([], true), 'sms');
+  assert.equal(setupStep(['accounts'], true, []), 'done');
+  assert.equal(setupStep(['accounts'], true, [{ name: 'Savings' }]), 'done');
+  assert.equal(setupStep(['accounts'], true, [{ name: 'Savings' }, { name: '  ' }]), 'accounts');
+});
+
+test('Back after skipping account naming returns to the last actual step', () => {
+  for (const previous of ['unsupported', 'permission', 'location'] as const) {
+    assert.equal(setupStep([previous, 'accounts'], true, []), 'done');
+    assert.equal(setupStep([previous], true, []), previous);
+  }
+  assert.equal(setupStep(['accounts'], true, undefined), 'accounts');
+  assert.equal(setupStep(['location'], false), 'welcome');
 });
