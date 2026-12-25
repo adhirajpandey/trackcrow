@@ -1,10 +1,9 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CategorySpend } from '../../lib/api/dashboard';
-import { categoryVisual } from '../../lib/category-visuals';
 import { formatCurrency } from '../../lib/format';
 import { encodeFilters } from '../../lib/transaction-filters';
-import { colors, radii } from '../../theme';
+import { categoryVisual, colors, radii } from '../../theme';
 import { CategoryMark } from '../category-mark';
 import { Group, MARK_INSET, ripple, type } from '../ui';
 

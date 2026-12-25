@@ -108,7 +108,11 @@ function Choice({
       onPress={onPress}
       style={({ pressed }) => [styles.choice, (selected || pressed) && styles.selected]}
     >
-      <Text style={[styles.text, (strong || selected) && styles.strong]}>{label}</Text>
+      {({ pressed }) => (
+        <Text style={[styles.text, (strong || selected) && styles.strong, (selected || pressed) && styles.onSelected]}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -127,4 +131,5 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: colors.primary },
   text: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, color: colors.foreground },
   strong: { fontFamily: fonts.bold },
+  onSelected: { color: colors.primaryForeground },
 });

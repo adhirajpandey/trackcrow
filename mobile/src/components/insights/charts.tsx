@@ -2,7 +2,6 @@ import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CategorySpend } from '../../lib/api/dashboard';
-import { categoryVisual } from '../../lib/category-visuals';
 import { formatCurrency } from '../../lib/format';
 import {
   chartAxisTicks,
@@ -11,7 +10,7 @@ import {
   paymentCountLabel,
 } from '../../lib/insights-copy';
 import type { Granularity, TrendBucket } from '../../lib/insights-ranges';
-import { colors, radii } from '../../theme';
+import { categoryVisual, colors, radii } from '../../theme';
 import { CategoryMark } from '../category-mark';
 import { Group, ListRow, MARK_INSET, Panel, ripple, type } from '../ui';
 

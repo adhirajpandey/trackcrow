@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: `${colors.foreground}73`,
+    backgroundColor: colors.scrim,
     padding: 24,
   },
   dialog: {

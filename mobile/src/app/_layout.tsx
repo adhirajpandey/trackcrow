@@ -24,7 +24,7 @@ import { ApiError } from '../lib/api/client';
 import { onboarding, shouldSkipOnboarding, DEFAULT_API_URL } from '../lib/onboarding';
 import { CredentialsProvider, useCredentials } from '../lib/credentials';
 import { SmsIngestionProvider } from '../lib/sms-ingestion';
-import { colors } from '../theme';
+import { colors, dark } from '../theme';
 
 export default function Layout() {
   const [queryClient] = useState(
@@ -51,7 +51,7 @@ export default function Layout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <StatusBar style="dark" />
+        <StatusBar style={dark ? 'light' : 'dark'} />
         {fontsLoaded ? (
           <QueryClientProvider client={queryClient}>
             <CredentialsProvider>

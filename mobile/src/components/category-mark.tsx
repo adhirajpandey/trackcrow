@@ -6,7 +6,8 @@ import {
 import { StyleSheet, View } from 'react-native';
 
 import type { TransactionType } from '../lib/api/transactions';
-import { categoryVisual, type CategoryIcon } from '../lib/category-visuals';
+import { type CategoryIcon } from '../lib/category-visuals';
+import { categoryVisual } from '../theme';
 
 const icons: Record<CategoryIcon | 'uncategorized', LucideIcon> = {
   food: Utensils,

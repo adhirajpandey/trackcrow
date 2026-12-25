@@ -125,9 +125,9 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 6,
     borderRadius: radii.md,
-    backgroundColor: colors.foreground,
+    backgroundColor: colors.toast,
   },
-  message: { flex: 1, fontSize: 15, lineHeight: 20, paddingVertical: 10, color: colors.card },
+  message: { flex: 1, fontSize: 15, lineHeight: 20, paddingVertical: 10, color: colors.onToast },
   action: { minHeight: minTarget, minWidth: minTarget, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 20, color: colors.primary },
 });

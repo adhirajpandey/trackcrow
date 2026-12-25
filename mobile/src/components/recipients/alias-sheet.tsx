@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: `${colors.foreground}73`,
+    backgroundColor: colors.scrim,
   },
   modalCard: { padding: 20 },
 });

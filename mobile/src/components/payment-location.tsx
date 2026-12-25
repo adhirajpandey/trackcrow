@@ -1,11 +1,11 @@
 import { MapPin } from 'lucide-react-native';
 import { useState } from 'react';
-import { Linking, Switch, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import type { PaymentLocationState } from '../lib/payment-location';
 import { usePaymentLocation } from '../lib/sms-ingestion';
 import { colors } from '../theme';
 import { ConfirmDialog } from './confirm-dialog';
-import { Button, ListRow, type } from './ui';
+import { Button, ListRow, Toggle, type } from './ui';
 
 export const PAYMENT_LOCATION_SUMMARY = 'Save your location with each new bank SMS payment.';
 
@@ -110,14 +110,12 @@ export function PaymentLocationRow() {
           </Text>
         }
         trailing={
-          <Switch
+          <Toggle
             accessibilityLabel="Attach location to imported payments"
             accessibilityHint={PAYMENT_LOCATION_SUMMARY}
             value={location.enabled}
             disabled={!location.ready || saving || busy}
             onValueChange={(value) => void toggle(value)}
-            trackColor={{ false: colors.secondary, true: colors.primary }}
-            thumbColor={location.enabled ? colors.primaryInk : colors.card}
           />
         }
       />

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
-import { Image, Text } from 'react-native';
+import { Text } from 'react-native';
 import type { SmsPermission } from '../../lib/sms-permission';
+import { Crow } from '../crow';
 import { PAYMENT_LOCATION_SUMMARY, usePaymentLocationSetup } from '../payment-location';
 import { Button, InfoNote, type } from '../ui';
 
@@ -9,7 +10,7 @@ type Action = { busy: boolean; onContinue: () => void };
 export function Welcome({ busy, onContinue }: Action) {
   return (
     <>
-      <Image source={require('../../../assets/crow.png')} style={{ width: 112, height: 66 }} />
+      <Crow />
       <Text style={type.title}>Welcome to TrackCrow</Text>
       <Text style={type.body}>
         TrackCrow shows where your money goes by tracking expenses you add yourself or import from bank SMS.

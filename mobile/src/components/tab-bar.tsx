@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     borderColor: colors.card,
     backgroundColor: colors.paperYellow,
   },
-  badgeText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 15, color: colors.foreground, fontVariant: ['tabular-nums'] },
+  badgeText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 15, color: colors.onBright, fontVariant: ['tabular-nums'] },
   label: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: colors.mutedForeground },
   labelFocused: { fontFamily: fonts.bold, color: colors.foreground },
 });

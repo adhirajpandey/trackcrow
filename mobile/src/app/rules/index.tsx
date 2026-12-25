@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChoiceChip } from '../../components/choice-chip';
 import { EmptyState } from '../../components/empty-state';
 import { useInvalidateRecipientsAndRules } from '../../components/recipients/shared';
@@ -11,7 +11,7 @@ import { StackScreen } from '../../components/screen';
 import { SearchField } from '../../components/search-field';
 import { useToast } from '../../components/toast-host';
 import { TransactionSession, errorMessage } from '../../components/transactions/shared';
-import { Button, InlineError, Skeleton, ripple, type } from '../../components/ui';
+import { Button, InlineError, Skeleton, Toggle, ripple, type } from '../../components/ui';
 import { ApiError, type Credentials } from '../../lib/api/client';
 import { fetchRules, updateRule, type Rule, type RuleFilters } from '../../lib/api/rules';
 import { queryKeys } from '../../lib/query-keys';
@@ -273,12 +273,10 @@ function RuleRow({
           </Text>
         </Pressable>
         <View style={styles.switchWrap}>
-          <Switch
+          <Toggle
             accessibilityLabel={`Turn ${enabled ? 'off' : 'on'} rule for ${rule.recipient.displayName}`}
             value={enabled}
             disabled={pending || (repair && !enabled)}
-            trackColor={{ true: colors.primary, false: colors.well }}
-            thumbColor={colors.card}
             onValueChange={onToggle}
           />
         </View>

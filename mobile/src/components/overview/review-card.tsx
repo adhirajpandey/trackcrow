@@ -25,12 +25,12 @@ export function ReviewCard({ count, waiting }: { count: number; waiting: Transac
       style={({ pressed }) => [styles.card, pressed ? styles.pressed : styles.shadow]}
     >
       <View style={styles.text}>
-        <Text style={type.heading}>{title}</Text>
+        <Text style={styles.title}>{title}</Text>
         <Text style={styles.detail} numberOfLines={2}>
           {detail}
         </Text>
       </View>
-      <ChevronRight size={24} color={colors.foreground} strokeWidth={2.5} />
+      <ChevronRight size={24} color={colors.onBright} strokeWidth={2.5} />
     </Pressable>
   );
 }
@@ -51,5 +51,6 @@ const styles = StyleSheet.create({
   shadow: { boxShadow: shadows.panel },
   pressed: { boxShadow: shadows.pressed, transform: [{ translateX: 2 }, { translateY: 3 }] },
   text: { flex: 1 },
-  detail: { ...type.muted, color: colors.foreground },
+  title: { ...type.heading, color: colors.onBright },
+  detail: { ...type.muted, color: colors.onBright },
 });

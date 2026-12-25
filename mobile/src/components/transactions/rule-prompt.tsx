@@ -198,6 +198,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     overflow: 'hidden',
   },
-  overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: `${colors.foreground}73` },
+  overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.scrim },
   dialog: { padding: 24, gap: 4, borderRadius: 24, backgroundColor: colors.background },
 });

@@ -1,6 +1,8 @@
 import { Check, Info, type LucideIcon } from 'lucide-react-native';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import {
+  Pressable, StyleSheet, Switch, Text, View, type StyleProp, type SwitchProps, type TextStyle, type ViewStyle,
+} from 'react-native';
 
 import { colors, fonts, minTarget, radii, shadows } from '../theme';
 
@@ -265,8 +267,9 @@ export function Button({
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
 }) {
-  const palette = buttonColors[variant];
   const inked = variant === 'primary';
+  // A waiting primary button turns plain, so its label stays readable and nothing invites a press.
+  const palette = inked && disabled ? { background: colors.well, text: colors.mutedForeground } : buttonColors[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -281,7 +284,7 @@ export function Button({
         inked && styles.buttonInk,
         inked && (pressed || disabled ? styles.buttonSunk : styles.buttonShadow),
         pressed && (inked ? styles.buttonPressed : styles.dimmed),
-        disabled && styles.disabled,
+        disabled && (inked ? styles.buttonWaiting : styles.disabled),
         style,
       ]}
     >
@@ -295,6 +298,11 @@ export function Button({
       {TrailingIcon ? <TrailingIcon size={compact ? 18 : 20} color={palette.text} strokeWidth={2.25} /> : null}
     </Pressable>
   );
+}
+
+/** A switch whose off state stays visible on a card in both themes. */
+export function Toggle(props: Omit<SwitchProps, 'trackColor' | 'thumbColor'>) {
+  return <Switch {...props} trackColor={{ true: colors.primary, false: colors.field }} thumbColor={colors.thumb} />;
 }
 
 /** A borderless icon with a full-size touch target, for screen headers. */
@@ -466,6 +474,7 @@ const styles = StyleSheet.create({
   buttonInk: { borderWidth: 2, borderColor: colors.border },
   buttonShadow: { boxShadow: shadows.control },
   buttonSunk: { boxShadow: shadows.pressed },
+  buttonWaiting: { borderColor: colors.line },
   buttonPressed: { transform: [{ translateX: 2 }, { translateY: 3 }] },
   buttonText: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, textAlign: 'center' },
   compactButton: { minHeight: minTarget, paddingHorizontal: 14, borderRadius: radii.md },

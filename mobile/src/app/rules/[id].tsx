@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, EllipsisVertical, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Modal, StyleSheet, Switch, Text, View } from 'react-native';
+import { BackHandler, Modal, StyleSheet, Text, View } from 'react-native';
 import { CategoryMark } from '../../components/category-mark';
 import { CategorySheet } from '../../components/category-sheet';
 import { ChoiceChip } from '../../components/choice-chip';
@@ -25,6 +25,7 @@ import {
   MARK_INSET,
   Panel,
   Skeleton,
+  Toggle,
   type,
 } from '../../components/ui';
 import { fetchCategories } from '../../lib/api/categories';
@@ -317,12 +318,10 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           title="Rule is on"
           subtitle="Applies to future SMS imports"
           trailing={
-            <Switch
+            <Toggle
               accessibilityLabel="Rule is on"
               value={draft.isEnabled}
               disabled={busy}
-              trackColor={{ true: colors.primary, false: colors.well }}
-              thumbColor={colors.card}
               onValueChange={(isEnabled) => change({ isEnabled })}
             />
           }
@@ -457,7 +456,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: `${colors.foreground}73`,
+    backgroundColor: colors.scrim,
   },
   saving: { padding: 20 },
 });

@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     width: SIZE,
     height: SIZE,
     borderRadius: 18,
-    backgroundColor: colors.border,
+    backgroundColor: colors.shadow,
   },
   fab: {
     width: SIZE,
