@@ -8,8 +8,9 @@ import { CategoryMark } from '../category-mark';
 import { Group, MARK_INSET, ripple, type } from '../ui';
 
 const SHOWN = 4;
+const label = (row: CategorySpend) => (row.category === 'Uncategorized' ? 'To file' : row.category);
 
-/** Where the month went, largest first. Payments still to file belong to the review card instead. */
+/** Where the month went, largest first. Money without a category comes last, so the list hides nothing. */
 export function TopCategories({
   spending,
   period,
@@ -21,20 +22,20 @@ export function TopCategories({
     .filter((row) => row.category !== 'Uncategorized')
     .sort((a, b) => b.totalSpend - a.totalSpend)
     .slice(0, SHOWN);
-  const largest = top[0]?.totalSpend ?? 0;
+  const toFile = spending.find((row) => row.category === 'Uncategorized' && row.transactionCount > 0);
+  const largest = Math.max(top[0]?.totalSpend ?? 0, toFile?.totalSpend ?? 0);
   return (
     <Group inset={MARK_INSET}>
-      {top.map((row) => (
+      {(toFile ? [...top, toFile] : top).map((row) => (
         <Pressable
           key={row.category}
           accessibilityRole="button"
-          accessibilityLabel={`${row.category}, ${formatCurrency(row.totalSpend)}, ${row.transactionCount} ${row.transactionCount === 1 ? 'payment' : 'payments'}`}
+          accessibilityLabel={`${label(row)}, ${formatCurrency(row.totalSpend)}, ${row.transactionCount} ${row.transactionCount === 1 ? 'payment' : 'payments'}`}
           android_ripple={ripple}
           onPress={() =>
-            router.navigate({
-              pathname: '/(tabs)/transactions',
-              params: encodeFilters({ ...period, category: [row.category] }),
-            })
+            row === toFile
+              ? router.push({ pathname: '/review', params: encodeFilters(period) })
+              : router.push({ pathname: '/payments', params: encodeFilters({ ...period, category: [row.category] }) })
           }
           style={styles.row}
         >
@@ -42,7 +43,7 @@ export function TopCategories({
           <View style={styles.body}>
             <View style={styles.line}>
               <Text style={[type.strong, styles.name]} numberOfLines={1}>
-                {row.category}
+                {label(row)}
               </Text>
               <Text style={type.number}>{formatCurrency(row.totalSpend)}</Text>
             </View>

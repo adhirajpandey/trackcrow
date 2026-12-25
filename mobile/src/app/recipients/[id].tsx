@@ -156,7 +156,7 @@ function RecipientView({
 
   const busy = saveField.isPending || ignoring;
   const viewAll = () =>
-    router.navigate({ pathname: '/(tabs)/transactions', params: encodeFilters({ recipientUuid: recipient.uuid }) });
+    router.push({ pathname: '/payments', params: encodeFilters({ recipientUuid: recipient.uuid }) });
   const openRecipientRule = () =>
     openRule(recipient.existingRuleUuid ?? 'new', recipient.existingRuleUuid ? {} : { recipientUuid: recipient.uuid });
 
