@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   detailTitle: { flexShrink: 1 },
-  detailMeta: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  detailMeta: { alignItems: 'flex-end' },
   categories: { gap: 12 },
   stackedTrack: {
     height: 12,

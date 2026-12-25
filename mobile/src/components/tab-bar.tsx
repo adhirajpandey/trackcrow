@@ -28,7 +28,13 @@ export function TabButton({ icon: Icon, label, badge = 0, isFocused, ...props }:
           </View>
         ) : null}
       </View>
-      <Text style={[styles.label, isFocused && styles.labelFocused]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+      <Text
+        style={[styles.label, isFocused && styles.labelFocused]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+        maxFontSizeMultiplier={1.1}
+      >
         {label}
       </Text>
     </Pressable>
