@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CategorySpend } from '../../lib/api/dashboard';
@@ -12,7 +12,7 @@ import {
 import type { Granularity, TrendBucket } from '../../lib/insights-ranges';
 import { categoryVisual, colors, radii } from '../../theme';
 import { CategoryMark } from '../category-mark';
-import { Group, ListRow, MARK_INSET, Panel, ripple, type } from '../ui';
+import { Group, HeaderIconButton, ListRow, MARK_INSET, Panel, ripple, type } from '../ui';
 
 const CHART_HEIGHT = 144;
 const MAX_FIT_BARS = 32;
@@ -55,7 +55,7 @@ export function SpendingChart({
           const fill = isSelected
             ? colors.foreground
             : hasSpend
-              ? colors.primary
+              ? colors.active
               : colors.well;
           return (
             <Pressable
@@ -115,10 +115,17 @@ export function SpendingChart({
         )}
       </View>
       {bucket ? (
-        <Panel tone="paper">
+        <Panel tone="paper" style={styles.detail}>
+          {/* The bars are narrower than a finger, so the days can also be stepped through. */}
+          <HeaderIconButton
+            icon={ChevronLeft}
+            label={`Previous ${granularity}`}
+            disabled={selected === 0}
+            onPress={() => setChosen(selected - 1)}
+          />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${chartBucketTitle(bucket, granularity)}, ${formatCurrency(bucket.totalSpend)}, ${paymentCountLabel(bucket.transactionCount)}${bucket.transactionCount > 0 ? '. Open these payments in Transactions' : ''}`}
+            accessibilityLabel={`${chartBucketTitle(bucket, granularity)}, ${formatCurrency(bucket.totalSpend)}, ${paymentCountLabel(bucket.transactionCount)}${bucket.transactionCount > 0 ? '. Open these payments' : ''}`}
             accessibilityState={{ disabled: bucket.transactionCount === 0 }}
             android_ripple={bucket.transactionCount > 0 ? ripple : undefined}
             disabled={bucket.transactionCount === 0}
@@ -131,20 +138,36 @@ export function SpendingChart({
             </View>
             <View style={styles.detailMeta}>
               <Text style={type.number}>{formatCurrency(bucket.totalSpend)}</Text>
-              {bucket.transactionCount > 0 ? <ChevronRight size={18} color={colors.mutedForeground} /> : null}
+              {bucket.transactionCount > 0 ? <Text style={type.link}>See</Text> : null}
             </View>
           </Pressable>
+          <HeaderIconButton
+            icon={ChevronRight}
+            label={`Next ${granularity}`}
+            disabled={selected === buckets.length - 1}
+            onPress={() => setChosen(selected + 1)}
+          />
         </Panel>
       ) : null}
     </View>
   );
 }
 
+/** "₹820 more", or nothing when there is no earlier period to compare with. */
+function change(row: CategorySpend, previous: CategorySpend[] | undefined) {
+  if (!previous?.length || row.category === 'Uncategorized') return null;
+  const difference = Math.round(row.totalSpend - (previous.find(({ category }) => category === row.category)?.totalSpend ?? 0));
+  return difference ? `${formatCurrency(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'}` : 'the same';
+}
+
 export function CategoryBreakdown({
   spending,
+  previous,
   onSelect,
 }: {
   spending: CategorySpend[];
+  /** The same categories in the period before. */
+  previous?: CategorySpend[];
   onSelect: (category: string) => void;
 }) {
   const sorted = [...spending].sort((a, b) => b.totalSpend - a.totalSpend);
@@ -180,10 +203,10 @@ export function CategoryBreakdown({
               key={row.category}
               leading={<CategoryMark category={isUncategorized ? null : row.category} />}
               title={label}
-              subtitle={count}
+              subtitle={[count, change(row, previous)].filter(Boolean).join(', ')}
               value={formatCurrency(row.totalSpend)}
               valueNote={pct}
-              accessibilityLabel={`${label}, ${formatCurrency(row.totalSpend)}, ${pct}, ${count}. ${isUncategorized ? 'Open payments to file' : 'Open filtered payments'}`}
+              accessibilityLabel={`${label}, ${formatCurrency(row.totalSpend)}, ${pct}, ${[count, change(row, previous)].filter(Boolean).join(', ')}. ${isUncategorized ? 'Open payments to file' : 'Open filtered payments'}`}
               onPress={() => onSelect(row.category)}
             />
           );
@@ -208,17 +231,19 @@ const styles = StyleSheet.create({
   axisLabel: { position: 'absolute', top: 0, fontVariant: ['tabular-nums'] },
   axisFirst: { left: 0 },
   axisLast: { right: 0 },
+  detail: { flexDirection: 'row', alignItems: 'center' },
   detailRow: {
+    flex: 1,
     minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 4,
     paddingVertical: 12,
   },
   detailTitle: { flexShrink: 1 },
-  detailMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailMeta: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   categories: { gap: 12 },
   stackedTrack: {
     height: 12,

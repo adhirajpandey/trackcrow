@@ -16,7 +16,7 @@ import type { Credentials } from '../../lib/api/client';
 import { fetchCategorySpending, fetchPeriodSpending, fetchSummary } from '../../lib/api/dashboard';
 import { fetchTransactions } from '../../lib/api/transactions';
 import { formatCurrency } from '../../lib/format';
-import { buildComparisonCopy, formatShortRange, paymentCountLabel } from '../../lib/insights-copy';
+import { buildComparisonCopy, formatShortRange, paymentCountLabel, previousPeriodPhrase } from '../../lib/insights-copy';
 import {
   insightGranularity,
   insightPeriods,
@@ -74,6 +74,10 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
     queryKey: queryKeys.categorySpending(c.apiUrl, range),
     queryFn: ({ signal }) => fetchCategorySpending(c, range, signal),
   });
+  const previousCategories = useQuery({
+    queryKey: queryKeys.categorySpending(c.apiUrl, previousRange),
+    queryFn: ({ signal }) => fetchCategorySpending(c, previousRange, signal),
+  });
   const trend = useQuery({
     queryKey: queryKeys.periodSpending(c.apiUrl, range, granularity),
     queryFn: ({ signal }) => fetchPeriodSpending(c, range, granularity, signal),
@@ -90,8 +94,8 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
   });
 
   function openTransactions(selected = days, category?: string) {
-    router.navigate({
-      pathname: '/(tabs)/transactions',
+    router.push({
+      pathname: '/payments',
       params: encodeFilters({
         ...selected,
         ...(category ? { category: [category] } : {}),
@@ -108,6 +112,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
         summary.refetch(),
         previous.refetch(),
         categories.refetch(),
+        previousCategories.refetch(),
         trend.refetch(),
         largest.refetch(),
         banks.refetch(),
@@ -234,7 +239,12 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
         </View>
 
         <View style={styles.section}>
-          <SectionHeader title="Categories" />
+          <View>
+            <SectionHeader title="Categories" />
+            {categories.data?.length && previousCategories.data?.length ? (
+              <Text style={type.muted}>Compared with {previousPeriodPhrase(period, previousDays, days)}</Text>
+            ) : null}
+          </View>
           {categories.isPending ? (
             <Skeleton height={180} />
           ) : categories.isError ? (
@@ -242,6 +252,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
           ) : categories.data?.length ? (
             <CategoryBreakdown
               spending={categories.data}
+              previous={previousCategories.data}
               onSelect={(category) =>
                 category === 'Uncategorized'
                   ? router.push({ pathname: '/review', params: encodeFilters(days) })

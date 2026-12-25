@@ -74,7 +74,8 @@ export type ComparisonCopy = {
   tone: 'less' | 'more' | 'neutral';
 };
 
-function previousPeriodPhrase(period: InsightPeriod, previousDays: DayRange, currentDays: DayRange): string {
+/** What this period is compared with, e.g. "1 to 25 November" or "the 3 months before". */
+export function previousPeriodPhrase(period: InsightPeriod, previousDays: DayRange, currentDays: DayRange): string {
   if (period === 'last-3-months') return 'the 3 months before';
   if (period === 'last-6-months') return 'the 6 months before';
   if (period === 'last-12-months') return 'the 12 months before';
