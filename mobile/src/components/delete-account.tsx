@@ -42,12 +42,12 @@ export function DeleteAccount({ credentials }: { credentials: Credentials }) {
 
   return (
     <>
-      <ListRow title="Delete account" titleColor={colors.destructiveInk}
-        leading={<Trash2 size={20} color={colors.destructiveInk} />}
+      <ListRow title="Delete account" subtitle="Erase everything you saved" titleColor={colors.mutedForeground}
+        leading={<Trash2 size={20} color={colors.mutedForeground} />}
         disabled={busy} onPress={() => setOpen(true)} />
       <ConfirmDialog open={open} title="Delete your TrackCrow account?"
-        message="Verify with Google to permanently erase your profile, payments, accounts, recipients, categories, rules, imports and reports. All sessions and connected apps lose access. This cannot be undone."
-        confirmLabel="Verify and delete" destructive busy={busy}
+        message="This erases your payments, categories, rules and everything else in your account, on every device. It can’t be undone. Google asks you to confirm it’s you."
+        confirmLabel="Delete account" cancelLabel="Keep my account" destructive busy={busy}
         onConfirm={() => void remove()} onClose={() => setOpen(false)} />
     </>
   );
