@@ -24,7 +24,7 @@ export default function SettingsScreen() {
   function connected() {
     cache.clear();
     if (params.setup === '1' && router.canGoBack()) router.back();
-    else router.navigate('/');
+    else router.dismissTo('/');
   }
   async function googleSignIn() {
     setError(null);
@@ -32,9 +32,9 @@ export default function SettingsScreen() {
     try {
       const result = await signInWithGoogle(apiUrl);
       if (result.status === 'signed-in') connected();
+      else setBusy(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not sign in to TrackCrow.');
-    } finally {
       setBusy(false);
     }
   }

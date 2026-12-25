@@ -49,7 +49,7 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
           <Skeleton height={100} />
         </SafeAreaView>
       ) : null}
-      <View style={{ flex: 1, display: rejected ? 'none' : 'flex' }}>{children}</View>
+      <View collapsable={false} style={{ flex: 1, display: rejected ? 'none' : 'flex' }}>{children}</View>
     </View>
   );
 }

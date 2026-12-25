@@ -22,11 +22,10 @@ export function TokenSignIn({
     setBusy(true);
     try {
       await connectWithToken(apiUrl, token);
-      setToken('');
+      // The screen closes from here, so it is left as it is.
       onConnected();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not connect to TrackCrow.');
-    } finally {
       setBusy(false);
     }
   }

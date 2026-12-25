@@ -56,6 +56,9 @@ export function FormInput({
   const Input = inSheet ? BottomSheetTextInput : TextInput;
   return (
     <View
+      // Fading a view that can collapse moves its input to another parent. On Android that crashes a
+      // release build when the screen closes in the same moment, such as after signing in.
+      collapsable={false}
       style={[
         styles.box,
         multiline && styles.multiline,
@@ -104,7 +107,7 @@ export function SelectRow({
 }) {
   const Chevron = chevron === 'down' ? ChevronDown : ChevronRight;
   return (
-    <View style={[styles.box, styles.selectBox, disabled && styles.disabled]}>
+    <View collapsable={false} style={[styles.box, styles.selectBox, disabled && styles.disabled]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${value ?? 'not set'}`}
