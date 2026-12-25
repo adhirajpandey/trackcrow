@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
+import { bankSms } from '../../lib/capabilities';
 import { importStatus } from '../../lib/import-status';
 import { onboarding, useSetupMode } from '../../lib/onboarding';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
@@ -10,7 +11,7 @@ export function ImportNotice({ apiUrl }: { apiUrl: string }) {
   const sms = useSmsIngestion();
   const setup = useSetupMode(apiUrl);
   const status = importStatus(sms, true, setup.mode === 'sms');
-  if (status.label !== 'Needs attention') return null;
+  if (!bankSms || status.label !== 'Needs attention') return null;
   const signIn = status.action === 'signin';
   function fix() {
     if (signIn) router.push('/settings');

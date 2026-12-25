@@ -41,24 +41,37 @@ const samples: Record<string, string> = {
 
 for (const { templates } of smsBanks) {
   for (const { name, regex } of templates) {
-    test(`accepts assembled ${name} and rejects mixed content`, () => {
+    test(`accepts ${name} with any footer, and never with a one-time password`, () => {
       const body = samples[name];
       assert.ok(body && regex.test(body));
-      const parts = [body.slice(0, 13), body.slice(13)];
-      assert.equal(shouldDiscardSms(parts[0]), true);
-      assert.equal(shouldDiscardSms(parts.join('')), false);
-      for (const extra of ['Your OTP is 1234', 'Offer ends today', 'INR 50 credited', 'Reversed', 'Win a prize today', 'Balance: 500']) {
-        assert.equal(shouldDiscardSms(body + ' ' + extra), true);
-        assert.equal(shouldDiscardSms(extra + ' ' + body), true);
-      }
+      for (const footer of ['', ' Not you? Call 18000000000.', '\nNot You?\nCall 1800/SMS BLOCK UPI to 7300000000'])
+        assert.equal(shouldDiscardSms(body + footer), false);
+      assert.equal(shouldDiscardSms(`${body} Your OTP is 1234`), true);
     });
   }
 }
 
-test('drops unknowns, credits, promotions, balances and reversals', () => {
-  for (const text of ['', 'Sent Rs.100 to shop', 'Your monthly statement is ready.', 'Apply now',
-    'A/c X0001 credited for INR 226.00 thru UPI.-PNB', 'A/c X0001 Bal INR 9999.00.-PNB',
-    'A/c X0001 UPI debit reversed for INR 70.00. Bal INR 9999.00.-PNB']) {
-    assert.equal(shouldDiscardSms(text), true);
-  }
+test('accepts spending from banks and wordings the app does not know yet', () => {
+  for (const text of [
+    'INR 450.00 debited from A/c XX0001 on 24-12-26 to SHOP. UPI Ref 100000000001.',
+    'Rs 1,200 spent on your Example Bank card ending 0001 at CAFE.',
+    'You have paid Rs.60 to Tea Stall via UPI.',
+  ])
+    assert.equal(shouldDiscardSms(text), false);
+});
+
+test('keeps credits, promotions, balances, reversals and reminders on the phone', () => {
+  for (const text of [
+    '',
+    'Your monthly statement is ready.',
+    'Get 10% cashback when Rs.500 is spent on your card.',
+    'Rs.500 credited to A/c X0001. Sent by SOMEONE.',
+    'A/c X0001 credited for INR 226.00 thru UPI.-PNB',
+    'A/c X0001 Bal INR 9999.00.-PNB',
+    'A/c X0001 UPI debit reversed for INR 70.00. Bal INR 9999.00.-PNB',
+    'Rs.2,000 is due on your card. It must be paid by 5 Jan.',
+    'SHOP has requested Rs.300. Once approved it will be debited.',
+    'Rs.5,00,000 loan approved. Amount sent in minutes.',
+  ])
+    assert.equal(shouldDiscardSms(text), true, text);
 });
