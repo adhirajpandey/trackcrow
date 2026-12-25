@@ -75,7 +75,7 @@ export const authOptions: NextAuthOptions = {
         where: user?.email ? { email: user.email } : { uuid: token.uuid },
         select: { id: true, uuid: true, email: true, name: true, image: true, subscription: true },
       });
-      return current ? { ...token, ...current } : {};
+      return current ? { ...token, ...current, image: user?.image ?? current.image } : {};
     },
     async session({ session, token }) {
       session.user.id = token.id;
