@@ -7,7 +7,7 @@ import {
   type BottomSheetFooterProps,
 } from '@gorhom/bottom-sheet';
 import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, X } from 'lucide-react-native';
@@ -66,6 +66,8 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
   useEffect(() => {
     if (open) {
       presented.current = true;
+      // Otherwise the page's keyboard returns after the sheet and covers the message with Undo.
+      Keyboard.dismiss();
       modal.current?.present();
     } else if (presented.current) {
       presented.current = false;
