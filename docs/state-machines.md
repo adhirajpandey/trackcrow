@@ -80,6 +80,12 @@ Paths below are relative to the repository root. Repeated CRUD screens share a r
 | Native editors and sheets | Closed/open draft, validation, saving, conflict, success/error | `mobile/src/components/`, accounts/categories/recipients/rules screens. Confirm destructive changes and alias transfers. |
 | Diagnostics preview/send | Local events, compose, preview snapshot, sending, success/failure | `mobile/src/app/diagnostics.tsx`, `mobile/src/lib/debug-log.ts`. Logging uses fixed attributes; upload follows an explicit Send action. |
 
+## Play and deletion transitions
+
+- Account deletion starts with explicit confirmation for the displayed account. The web session UUID or bearer identity must match. Mobile additionally verifies the same Google identity. Rejection leaves the ledger intact. A single transaction removes restricting references before cascading deletion. Old cookies resolve only by UUID, so a new account with the same email cannot revive them. The app signs out and clears pending messages after success.
+- Play routes signed-out users to sign-in and signed-in users to the manual ledger. It never mounts the capture provider or registers the headless task. Startup drops legacy queue and location preferences. Diagnostics is protected against direct links.
+- Capture builds check debit templates and sensitive phrases before location or queueing, and filter saved entries again on load. An unknown or mixed alert cannot qualify merely by matching a sender.
+
 ## Regression evidence and remaining work
 
 `recipient-create-state.test.ts` covers conflict correction, empty input, submission exclusion, failed-request retry, and out-of-phase completions. `create-recipient-dialog.test.ts` mounts the real dialog in jsdom and covers Cancel and Close followed by reopening: a late success, conflict, or failure cannot select a recipient, close the new dialog, or change its pending draft. The new request still completes normally. Removing the late-success guard makes both cancellation regressions fail. `mobile/src/lib/sms-import.test.ts` exercises durable retry, terminal responses, authentication rejection, ownership changes, concurrent arrivals, sign-out during a request, pausing, TTL/size bounds, and location removal. Unexpected HTTP statuses are included in the retry cases.

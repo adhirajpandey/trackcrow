@@ -16,7 +16,7 @@ This document tracks current implementation status and near-term priorities. For
 
 ## Active Work
 
-- Android: SMS reading feasibility is established. `mobile/` has Google sign-in, a personal access token fallback, Overview, Transactions, manual entry and editing, Review, recipients, rules, Insights, categories, accounts, onboarding, and Diagnostics. See [Android development setup](android.md).
+- Android includes manual entry, review, Insights, recipient and rule management, categories, accounts and setup. Standalone builds also support bank SMS, optional payment location and Diagnostics. The manual [Play variant](play-store.md), account deletion and draft privacy policy await release verification and owner approval.
 - Android sign-in follow-up: have the server issue and verify a nonce for Google ID tokens.
 
 - The authenticated workspace shell and drilldown UX are still being refined.

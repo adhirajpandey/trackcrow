@@ -2,6 +2,12 @@
 
 The `mobile/` package is the TrackCrow Android app. It shares the web app's colors and Bricolage Grotesque and follows its own rules in [DESIGN.md](../DESIGN.md). Its four tabs are **Overview**, **Transactions**, **Insights**, and **More**. It signs in with Google, or with a personal access token as a fallback. With permission, it imports new bank SMS from Kotak, HDFC, and PNB through the server.
 
+## Play and account controls
+
+`APP_VARIANT=play` builds a manual ledger with the production package ID. Keep it in a separate checkout and follow the [Play release guide](play-store.md). The SMS, automatic location, bank coverage and Diagnostics instructions below apply only to development and standalone production. Play skips capture setup and clears legacy queued messages and the location preference. Typed places remain available. Release builds reject HTTP outside loopback.
+
+More links to the selected server’s privacy policy. **Delete account** asks for confirmation and Google verification, then clears credentials, the query cache and pending messages after server deletion. People without the app can sign in at `/delete-account`.
+
 ## Choose the loop
 
 Run Gradle only when the native runtime changed. Most work is JavaScript or TypeScript, and it needs only Metro and the installed development client.
