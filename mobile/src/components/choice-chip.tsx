@@ -36,7 +36,7 @@ export function ChoiceChip({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={role === 'tab' || role === 'button' ? { selected, disabled } : { checked: selected, disabled }}
       disabled={disabled}
-      hitSlop={{ top: 2, bottom: 2 }}
+      hitSlop={{ top: 3, bottom: 3 }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.choice,
@@ -58,7 +58,7 @@ export function ChoiceChip({
 
 const styles = StyleSheet.create({
   choice: {
-    minHeight: minTarget - 4,
+    minHeight: minTarget - 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

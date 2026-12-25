@@ -48,6 +48,8 @@ const light = {
   scrim: '#17171473',
   shadow: '#171714',
   thumb: '#fffdf7',
+  /** Chart bars and switches that are on. Mint alone is too pale to see against the canvas. */
+  active: '#2e9a65',
 };
 
 const night: typeof light = {
@@ -84,6 +86,7 @@ const night: typeof light = {
   scrim: '#000000a6',
   shadow: '#79705d',
   thumb: '#fffdf7',
+  active: '#2b8f5e',
 };
 
 export const colors = dark ? night : light;
@@ -113,4 +116,4 @@ export const radii = { sm: 8, md: 12, lg: 16, pill: 999 };
 /** Screen side margin and the gap between a screen's sections. */
 export const space = { screen: 20, section: 28 };
 
-export const minTarget = 44;
+export const minTarget = 48;

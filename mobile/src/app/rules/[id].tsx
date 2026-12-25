@@ -317,7 +317,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
 
       <Group>
         <ListRow
-          title="Rule is on"
+          title={draft.isEnabled ? 'Rule is on' : 'Rule is paused'}
           subtitle="Applies to future SMS imports"
           trailing={
             <Toggle

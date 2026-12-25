@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   panel: { padding: 16, gap: 12 },
   copy: { gap: 2 },
   action: {
-    minHeight: minTarget + 4,
+    minHeight: minTarget,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.md,

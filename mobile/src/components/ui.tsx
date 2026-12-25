@@ -300,9 +300,16 @@ export function Button({
   );
 }
 
-/** A switch whose off state stays visible on a card in both themes. */
-export function Toggle(props: Omit<SwitchProps, 'trackColor' | 'thumbColor'>) {
-  return <Switch {...props} trackColor={{ true: colors.primary, false: colors.field }} thumbColor={colors.thumb} />;
+/** A switch that stays visible on a card in both themes, on and off, with a full-size touch target. */
+export function Toggle(props: Omit<SwitchProps, 'trackColor' | 'thumbColor' | 'style'>) {
+  return (
+    <Switch
+      {...props}
+      trackColor={{ true: colors.active, false: colors.field }}
+      thumbColor={colors.thumb}
+      style={styles.toggle}
+    />
+  );
 }
 
 /** A borderless icon with a full-size touch target, for screen headers. */
@@ -484,11 +491,12 @@ const styles = StyleSheet.create({
   info: { flexDirection: 'row', gap: 10 },
   infoIcon: { marginTop: 1 },
   infoText: { flex: 1 },
+  toggle: { height: minTarget },
   headerIcon: { width: minTarget, height: minTarget, alignItems: 'center', justifyContent: 'center' },
   headerDot: {
     position: 'absolute',
-    top: 9,
-    right: 8,
+    top: 11,
+    right: 10,
     width: 9,
     height: 9,
     borderRadius: radii.pill,

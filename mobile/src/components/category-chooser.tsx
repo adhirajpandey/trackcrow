@@ -8,6 +8,9 @@ import { type } from './ui';
 
 export type CategoryPair = { categoryUuid: string; subcategoryUuid: string | null };
 
+/** Chips are a little shorter than a full target; the slop in the gaps makes up for it. */
+const CHOICE = 44;
+
 /** Past this many choices, a search field helps more than scanning. */
 const SEARCH_FROM = 30;
 
@@ -53,7 +56,7 @@ export function CategoryChooser({
       ) : null}
       {rows.map((category) => (
         <View key={category.uuid} style={styles.row}>
-          <CategoryMark category={category.name} size={minTarget} />
+          <CategoryMark category={category.name} size={CHOICE} />
           <View style={styles.chips}>
             <Choice
               label={category.name}
@@ -105,6 +108,7 @@ function Choice({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
+      hitSlop={(minTarget - CHOICE) / 2}
       onPress={onPress}
       style={({ pressed }) => [styles.choice, (selected || pressed) && styles.selected]}
     >
@@ -118,17 +122,19 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 16 },
+  list: { gap: 14 },
   row: { flexDirection: 'row', gap: 12 },
   chips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
-    minHeight: minTarget,
+    minHeight: CHOICE,
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  selected: { backgroundColor: colors.primary },
+  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
   text: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, color: colors.foreground },
   strong: { fontFamily: fonts.bold },
   onSelected: { color: colors.primaryForeground },
