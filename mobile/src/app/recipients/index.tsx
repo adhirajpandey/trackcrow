@@ -1,22 +1,22 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
+import { SlidersHorizontal } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
-import { FilterButton } from '../../components/filter-button';
 import { RecipientFilterSheet, defaultRecipientOptions } from '../../components/recipients/filter-sheet';
-import { LedgerPage } from '../../components/recipients/shared';
+import { StackScreen } from '../../components/screen';
 import { SearchField } from '../../components/search-field';
-import { Button, Chip, InlineError, Panel, Skeleton, type } from '../../components/ui';
 import { TransactionSession, errorMessage } from '../../components/transactions/shared';
+import { Button, HeaderIconButton, InlineError, ListRow, Skeleton, type } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
 import { fetchRecipients, type Recipient } from '../../lib/api/recipients';
 import { formatCurrency } from '../../lib/format';
+import { paymentCountLabel } from '../../lib/insights-copy';
 import { queryKeys } from '../../lib/query-keys';
 import { parseRecipientBounds } from '../../lib/recipient-filters';
-import { colors, fonts } from '../../theme';
+import { colors, radii, space } from '../../theme';
 
 export default function RecipientsScreen() {
   return <TransactionSession>{(c) => <Recipients credentials={c} />}</TransactionSession>;
@@ -27,27 +27,53 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
   const [q, setQuery] = useState('');
   const [options, setOptions] = useState(defaultRecipientOptions);
   const [filterOpen, setFilterOpen] = useState(false);
+
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
+
   const { bounds, sortBy, sortOrder } = options;
   const filters = { q, sortBy, sortOrder, size: 30, ...parseRecipientBounds(bounds).filters };
   const filtered =
     Object.values(bounds).some(Boolean) ||
     sortBy !== defaultRecipientOptions.sortBy ||
     sortOrder !== defaultRecipientOptions.sortOrder;
+
   const query = useInfiniteQuery({
     queryKey: queryKeys.recipients(c.apiUrl, filters),
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => fetchRecipients(c, { ...filters, page: pageParam }, signal),
     getNextPageParam: (page) => (page.hasNext ? page.page + 1 : undefined),
   });
+
+  const recipients = query.data?.pages.flatMap((page) => page.recipients) ?? [];
+  const total = query.data?.pages[0]?.total;
+  const hasActiveFilters = filtered || Boolean(q);
+
+  function clearFilters() {
+    setSearch('');
+    setQuery('');
+    setOptions(defaultRecipientOptions);
+  }
+
   return (
-    <LedgerPage title="Recipients" heading="Recipients">
+    <StackScreen
+      title="Recipients"
+      scroll={false}
+      fallback="/(tabs)/more"
+      actions={
+        <HeaderIconButton
+          icon={SlidersHorizontal}
+          label={filtered ? 'Filter recipients, active' : 'Filter recipients'}
+          active={filtered}
+          onPress={() => setFilterOpen(true)}
+        />
+      }
+    >
       <FlashList
         key={JSON.stringify(filters)}
-        data={query.data?.pages.flatMap((page) => page.recipients) ?? []}
+        data={recipients}
         keyExtractor={(item) => item.uuid}
         keyboardShouldPersistTaps="handled"
         refreshing={query.isRefetching && !query.isFetchingNextPage}
@@ -58,31 +84,40 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
         onEndReachedThreshold={0.4}
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.controls}>
-              <View style={styles.search}>
-                <SearchField
-                  label="Search recipients"
-                  placeholder="Name, alias or note"
-                  value={search}
-                  onChangeText={setSearch}
-                  autoCapitalize="none"
-                />
-              </View>
-              <FilterButton active={filtered} onPress={() => setFilterOpen(true)} />
-            </View>
-            {query.data ? (
+            <SearchField
+              label="Search recipients"
+              placeholder="Name, alias or note"
+              value={search}
+              onChangeText={setSearch}
+              autoCapitalize="none"
+            />
+            {total !== undefined && total > 0 ? (
               <Text style={type.muted}>
-                {query.data.pages[0].total} {query.data.pages[0].total === 1 ? 'recipient' : 'recipients'}
+                {total} {total === 1 ? 'recipient' : 'recipients'}
               </Text>
             ) : null}
-            {query.isPending ? <Skeleton height={100} /> : null}
+            {query.isPending ? <Skeleton height={300} /> : null}
           </View>
         }
-        renderItem={({ item }) => <RecipientRow recipient={item} />}
+        renderItem={({ item, index }) => (
+          <RecipientRow
+            recipient={item}
+            first={index === 0}
+            last={index === recipients.length - 1}
+          />
+        )}
         ListEmptyComponent={
           query.isSuccess ? (
             <View style={styles.padded}>
-              <EmptyState title="No recipients" message="Try another search or clear your filters." />
+              <EmptyState
+                title={hasActiveFilters ? 'No matching recipients' : 'No recipients yet'}
+                message={
+                  hasActiveFilters
+                    ? 'Try another search or clear your filters.'
+                    : 'People and shops you pay will appear here.'
+                }
+                action={hasActiveFilters ? { label: 'Clear filters', onPress: clearFilters } : undefined}
+              />
             </View>
           ) : null
         }
@@ -115,66 +150,40 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
           onClose={() => setFilterOpen(false)}
         />
       ) : null}
-    </LedgerPage>
+    </StackScreen>
   );
 }
 
-function RecipientRow({ recipient: item }: { recipient: Recipient }) {
-  const [alias, ...more] = item.aliases.filter(
-    (entry) => entry.value.toLocaleLowerCase() !== item.displayName.toLocaleLowerCase(),
-  );
+function RecipientRow({
+  recipient: item,
+  first,
+  last,
+}: {
+  recipient: Recipient;
+  first: boolean;
+  last: boolean;
+}) {
+  const count = paymentCountLabel(item.transactionCount);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${item.displayName}, ${item.transactionCount} transactions, ${formatCurrency(item.totalAmount)} total paid`}
-      onPress={() => router.push({ pathname: '/recipients/[id]', params: { id: item.uuid } })}
-    >
-      <Panel style={styles.row}>
-        <View style={styles.rowText}>
-          <View style={styles.line}>
-            <Text style={styles.name} numberOfLines={1}>
-              {item.displayName}
-            </Text>
-            <Text style={[type.number, styles.amount]}>{formatCurrency(item.totalAmount)}</Text>
-          </View>
-          <View style={styles.line}>
-            <Text style={[type.muted, styles.flex]}>
-              {item.transactionCount} {item.transactionCount === 1 ? 'transaction' : 'transactions'}
-            </Text>
-            <Text style={type.muted}>Total paid</Text>
-          </View>
-          {alias ? (
-            <View style={styles.aliases}>
-              <Chip label={alias.value} />
-              {more.length ? <Text style={type.muted}>+{more.length}</Text> : null}
-            </View>
-          ) : null}
-        </View>
-        <ChevronRight size={18} color={colors.foreground} />
-      </Panel>
-    </Pressable>
+    <View style={[styles.rowCard, first && styles.rowFirst, last && styles.rowLast]}>
+      {!first ? <View style={styles.hairline} /> : null}
+      <ListRow
+        title={item.displayName}
+        subtitle={count}
+        value={formatCurrency(item.totalAmount)}
+        accessibilityLabel={`${item.displayName}, ${count}, ${formatCurrency(item.totalAmount)} total paid`}
+        onPress={() => router.push({ pathname: '/recipients/[id]', params: { id: item.uuid } })}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { padding: 16, gap: 12 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  search: { flex: 1 },
-  padded: { padding: 16 },
-  footer: { padding: 16, gap: 12 },
-  row: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  rowText: { flex: 1, gap: 4 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontFamily: fonts.bold, fontSize: 16, color: colors.foreground },
-  amount: { fontSize: 16 },
-  flex: { flex: 1 },
-  aliases: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  header: { paddingHorizontal: space.screen, paddingTop: 4, paddingBottom: 14, gap: 12 },
+  padded: { paddingHorizontal: space.screen },
+  footer: { paddingHorizontal: space.screen, paddingTop: 14, paddingBottom: 32, gap: 12 },
+  rowCard: { marginHorizontal: space.screen, backgroundColor: colors.card, overflow: 'hidden' },
+  rowFirst: { borderTopLeftRadius: radii.lg, borderTopRightRadius: radii.lg },
+  rowLast: { borderBottomLeftRadius: radii.lg, borderBottomRightRadius: radii.lg },
+  hairline: { height: 1, marginLeft: 16, backgroundColor: colors.line },
 });

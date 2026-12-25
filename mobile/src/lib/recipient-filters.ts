@@ -19,7 +19,7 @@ export function parseRecipientBounds(draft: RecipientBounds): {
     const value = Number(text);
     if (!/^\d+(\.\d+)?$/.test(text) || !Number.isFinite(value) || value < 0 ||
         (key.includes('Count') && !Number.isSafeInteger(value))) {
-      return { filters: {}, error: 'Enter non-negative amounts and whole transaction counts.' };
+      return { filters: {}, error: 'Enter non-negative amounts and whole payment counts.' };
     }
     filters[key] = value;
   }

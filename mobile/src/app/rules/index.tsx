@@ -1,30 +1,30 @@
 import { FlashList } from '@shopify/flash-list';
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
-import { EllipsisVertical, Pencil, Trash2 } from 'lucide-react-native';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { ChoiceChip } from '../../components/choice-chip';
-import { ConfirmDialog } from '../../components/confirm-dialog';
 import { EmptyState } from '../../components/empty-state';
+import { useInvalidateRecipientsAndRules } from '../../components/recipients/shared';
 import { openRule } from '../../components/rules/open-rule';
-import { LedgerPage, useInvalidateRecipientsAndRules } from '../../components/recipients/shared';
+import { StackScreen } from '../../components/screen';
 import { SearchField } from '../../components/search-field';
-import { SelectSheet } from '../../components/select-sheet';
 import { useToast } from '../../components/toast-host';
 import { TransactionSession, errorMessage } from '../../components/transactions/shared';
-import { Button, Chip, InlineError, Panel, Skeleton, type } from '../../components/ui';
+import { Button, InlineError, Skeleton, ripple, type } from '../../components/ui';
 import { ApiError, type Credentials } from '../../lib/api/client';
-import { deleteRule, fetchRules, updateRule, type Rule, type RuleFilters } from '../../lib/api/rules';
+import { fetchRules, updateRule, type Rule, type RuleFilters } from '../../lib/api/rules';
 import { queryKeys } from '../../lib/query-keys';
-import { colors, fonts } from '../../theme';
+import { ruleSentence } from '../../lib/rule-summary';
+import { colors, fonts, radii, space } from '../../theme';
 
 type Status = RuleFilters['status'];
 
-const tabs: [Status, string][] = [
+const statusOptions: [Status, string][] = [
   [undefined, 'All'],
-  ['enabled', 'Active'],
+  ['enabled', 'On'],
   ['disabled', 'Paused'],
-  ['needsRepair', 'Repair'],
+  ['needsRepair', 'Needs repair'],
 ];
 
 export default function RulesScreen() {
@@ -43,20 +43,23 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
   const [search, setSearch] = useState('');
   const [q, setQuery] = useState('');
   const [status, setStatus] = useState<Status>();
-  const [menu, setMenu] = useState<Rule | null>(null);
-  const [deleting, setDeleting] = useState<Rule | null>(null);
+  const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
+  const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
   const toast = useToast();
   const invalidate = useInvalidateRecipientsAndRules(c.apiUrl);
+
   const counts = {
     all: useRuleCount(c, undefined).data,
     enabled: useRuleCount(c, 'enabled').data,
     disabled: useRuleCount(c, 'disabled').data,
     needsRepair: useRuleCount(c, 'needsRepair').data,
   };
+
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
+
   const filters = { q, status, size: 30 };
   const query = useInfiniteQuery({
     queryKey: queryKeys.rules(c.apiUrl, filters),
@@ -64,38 +67,70 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
     queryFn: ({ pageParam, signal }) => fetchRules(c, { ...filters, page: pageParam }, signal),
     getNextPageParam: (page) => (page.hasNext ? page.page + 1 : undefined),
   });
-  const toggle = useMutation({
-    mutationFn: (rule: Rule) => updateRule(c, rule.uuid, { isEnabled: !rule.isEnabled }),
-    onSuccess: (result) => {
-      toast({ message: result.isEnabled ? 'Rule enabled.' : 'Rule disabled.' });
-    },
-    onError: (error, rule) => {
+
+  async function handleToggle(rule: Rule) {
+    if (pendingIds[rule.uuid]) return;
+    const current = optimistic[rule.uuid] ?? rule.isEnabled;
+    const next = !current;
+    setOptimistic((prev) => ({ ...prev, [rule.uuid]: next }));
+    setPendingIds((prev) => ({ ...prev, [rule.uuid]: true }));
+    try {
+      const result = await updateRule(c, rule.uuid, { isEnabled: next });
+      await invalidate();
+      toast({ message: result.isEnabled ? 'Rule turned on.' : 'Rule paused.' });
+    } catch (error) {
+      setOptimistic((prev) => {
+        const copy = { ...prev };
+        delete copy[rule.uuid];
+        return copy;
+      });
       if (error instanceof ApiError && error.code === 'RULE_RECIPIENT_CONFLICT') {
         openRule(rule.uuid, { enable: '1' });
-        toast({ message: 'This recipient has an enabled rule. Save here to replace it.' });
-      } else toast({ message: errorMessage(error) });
-    },
-    onSettled: () => invalidate(),
+        toast({ message: 'This recipient already has an active rule. Save here to replace it.' });
+      } else {
+        toast({ message: errorMessage(error) });
+      }
+    } finally {
+      setPendingIds((prev) => {
+        const copy = { ...prev };
+        delete copy[rule.uuid];
+        return copy;
+      });
+      setOptimistic((prev) => {
+        const copy = { ...prev };
+        delete copy[rule.uuid];
+        return copy;
+      });
+    }
+  }
+
+  const visibleStatuses = statusOptions.filter(([value]) => {
+    if (value === undefined || status === value) return true;
+    const count = counts[value];
+    return count !== undefined && count > 0;
   });
-  const remove = useMutation({
-    mutationFn: (rule: Rule) => deleteRule(c, rule.uuid),
-    onSuccess: async () => {
-      setDeleting(null);
-      await invalidate();
-      toast({ message: 'Rule deleted. Existing transactions will not change.' });
-    },
-    onError: (error) => toast({ message: errorMessage(error) }),
-  });
-  const visibleTabs = tabs.filter(([value]) => value !== 'needsRepair' || counts.needsRepair || status === value);
+
+  const rules = query.data?.pages.flatMap((page) => page.rules) ?? [];
+  const hasFilters = Boolean(q) || Boolean(status);
+
   return (
-    <LedgerPage
+    <StackScreen
       title="Rules"
-      heading="Rules"
-      headingAction={<Button label="Create rule" compact onPress={() => openRule('new')} />}
+      scroll={false}
+      fallback="/(tabs)/more"
+      actions={
+        <Button
+          label="New rule"
+          icon={Plus}
+          compact
+          onPress={() => openRule('new')}
+          style={styles.headerAction}
+        />
+      }
     >
       <FlashList
         key={JSON.stringify(filters)}
-        data={query.data?.pages.flatMap((page) => page.rules) ?? []}
+        data={rules}
         keyExtractor={(item) => item.uuid}
         keyboardShouldPersistTaps="handled"
         refreshing={query.isRefetching && !query.isFetchingNextPage}
@@ -106,45 +141,68 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
         }}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={type.muted}>Automatically categorize your transactions</Text>
             <SearchField
               label="Search rules"
-              placeholder="Search rules…"
+              placeholder="Search rules"
               value={search}
               onChangeText={setSearch}
               autoCapitalize="none"
             />
-            <View style={styles.tabs}>
-              {visibleTabs.map(([value, label]) => {
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.chipsScroll}
+              contentContainerStyle={styles.chipsContent}
+            >
+              {visibleStatuses.map(([value, label]) => {
                 const count = counts[value ?? 'all'];
+                const chipLabel = count !== undefined && count > 0 ? `${label} ${count}` : label;
                 return (
                   <ChoiceChip
                     key={label}
                     role="tab"
-                    label={count === undefined ? label : `${label} (${count})`}
+                    label={chipLabel}
                     selected={status === value}
                     onPress={() => setStatus(value)}
                   />
                 );
               })}
-            </View>
-            {query.isPending ? <Skeleton height={100} /> : null}
+            </ScrollView>
+            {query.isPending ? <Skeleton height={280} /> : null}
           </View>
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <RuleRow
             rule={item}
-            disabled={toggle.isPending}
-            onToggle={() => toggle.mutate(item)}
-            onMenu={() => setMenu(item)}
+            enabled={optimistic[item.uuid] ?? item.isEnabled}
+            pending={Boolean(pendingIds[item.uuid])}
+            first={index === 0}
+            last={index === rules.length - 1}
+            onToggle={() => void handleToggle(item)}
           />
         )}
         ListEmptyComponent={
           query.isSuccess ? (
             <View style={styles.padded}>
               <EmptyState
-                title="No rules"
-                message="Create a recipient rule to categorize or ignore future SMS imports."
+                title={hasFilters ? 'No matching rules' : 'No rules yet'}
+                message={
+                  hasFilters
+                    ? 'Try another search or show all rules.'
+                    : 'Make a rule to file or ignore future payments automatically.'
+                }
+                action={
+                  hasFilters
+                    ? {
+                        label: 'Clear filters',
+                        onPress: () => {
+                          setSearch('');
+                          setQuery('');
+                          setStatus(undefined);
+                        },
+                      }
+                    : { label: 'New rule', onPress: () => openRule('new') }
+                }
               />
             </View>
           ) : null
@@ -168,115 +226,94 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
           </View>
         }
       />
-      <SelectSheet
-        open={Boolean(menu)}
-        title={menu?.name ?? 'Rule'}
-        options={[
-          {
-            value: 'edit',
-            label: menu?.actionStatus === 'NEEDS_REPAIR' ? 'Repair rule' : 'Edit rule',
-            description: 'Change the recipient, action, or name',
-            icon: Pencil,
-          },
-          {
-            value: 'delete',
-            label: 'Delete rule',
-            description: 'Existing transactions will not change',
-            icon: Trash2,
-          },
-        ]}
-        onClose={() => setMenu(null)}
-        onSelect={(action) => {
-          if (!menu) return;
-          if (action === 'edit') openRule(menu.uuid);
-          if (action === 'delete') setDeleting(menu);
-        }}
-      />
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        title="Delete rule?"
-        message="Existing transactions will not change."
-        confirmLabel="Delete rule"
-        destructive
-        busy={remove.isPending}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) remove.mutate(deleting);
-        }}
-      />
-    </LedgerPage>
+    </StackScreen>
   );
 }
 
 function RuleRow({
   rule,
-  disabled,
+  enabled,
+  pending,
+  first,
+  last,
   onToggle,
-  onMenu,
 }: {
   rule: Rule;
-  disabled: boolean;
+  enabled: boolean;
+  pending: boolean;
+  first: boolean;
+  last: boolean;
   onToggle: () => void;
-  onMenu: () => void;
 }) {
   const repair = rule.actionStatus === 'NEEDS_REPAIR';
-  const action =
-    rule.action.type === 'IGNORE'
-      ? 'Ignore'
-      : `${rule.action.categoryName ?? 'Missing category'}${rule.action.subcategoryName ? ` / ${rule.action.subcategoryName}` : ''}`;
+  const subtitle = ruleSentence(rule);
   return (
-    <Panel tone={repair ? 'review' : 'paper'} style={styles.row}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Edit rule ${rule.name}, if recipient is ${rule.recipient.displayName}, ${action}`}
-        disabled={disabled}
-        onPress={() => openRule(rule.uuid)}
-        style={styles.rowText}
-      >
-        <Text style={styles.name} numberOfLines={1}>
-          {rule.name}
-        </Text>
-        <Text style={type.muted} numberOfLines={1}>
-          If recipient is {rule.recipient.displayName}
-        </Text>
-        <View style={styles.chips}>
-          {repair ? (
-            <Chip label="Needs repair" tone="uncategorized" />
-          ) : (
-            <Chip label={action} tone={rule.action.type === 'IGNORE' ? 'paper' : 'mint'} />
-          )}
+    <View
+      style={[
+        styles.rowCard,
+        repair && styles.rowRepair,
+        first && styles.rowFirst,
+        last && styles.rowLast,
+      ]}
+    >
+      {!first ? <View style={styles.hairline} /> : null}
+      <View style={styles.rowInner}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${rule.recipient.displayName}. ${subtitle}. ${enabled ? 'On' : 'Paused'}. Open rule editor`}
+          android_ripple={ripple}
+          onPress={() => openRule(rule.uuid)}
+          style={styles.rowBody}
+        >
+          <Text style={type.strong} numberOfLines={1}>
+            {rule.recipient.displayName}
+          </Text>
+          <Text style={repair ? styles.repairText : type.muted} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        </Pressable>
+        <View style={styles.switchWrap}>
+          <Switch
+            accessibilityLabel={`Turn ${enabled ? 'off' : 'on'} rule for ${rule.recipient.displayName}`}
+            value={enabled}
+            disabled={pending || (repair && !enabled)}
+            trackColor={{ true: colors.primary, false: colors.well }}
+            thumbColor={colors.card}
+            onValueChange={onToggle}
+          />
         </View>
-      </Pressable>
-      <Switch
-        accessibilityLabel={`Enable rule ${rule.name}`}
-        value={rule.isEnabled}
-        disabled={disabled || (repair && !rule.isEnabled)}
-        trackColor={{ true: colors.primary, false: colors.muted }}
-        thumbColor={colors.card}
-        onValueChange={onToggle}
-      />
-      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${rule.name}`} hitSlop={10} onPress={onMenu}>
-        <EllipsisVertical size={20} color={colors.foreground} />
-      </Pressable>
-    </Panel>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { padding: 16, gap: 12 },
-  tabs: { flexDirection: 'row', gap: 8 },
-  padded: { padding: 16 },
-  footer: { padding: 16, gap: 12 },
-  row: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  headerAction: { marginRight: 8 },
+  header: { paddingHorizontal: space.screen, paddingTop: 4, paddingBottom: 14, gap: 12 },
+  chipsScroll: { marginHorizontal: -space.screen },
+  chipsContent: { paddingHorizontal: space.screen, gap: 8 },
+  padded: { paddingHorizontal: space.screen },
+  footer: { paddingHorizontal: space.screen, paddingTop: 14, paddingBottom: 32, gap: 12 },
+  rowCard: { marginHorizontal: space.screen, backgroundColor: colors.card, overflow: 'hidden' },
+  rowRepair: { backgroundColor: colors.uncategorized },
+  rowFirst: { borderTopLeftRadius: radii.lg, borderTopRightRadius: radii.lg },
+  rowLast: { borderBottomLeftRadius: radii.lg, borderBottomRightRadius: radii.lg },
+  hairline: { height: 1, marginLeft: 16, backgroundColor: colors.line },
+  rowInner: { flexDirection: 'row', alignItems: 'center' },
+  rowBody: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 62,
+    justifyContent: 'center',
+    paddingLeft: 16,
+    paddingRight: 8,
+    paddingVertical: 10,
   },
-  rowText: { flex: 1, gap: 4 },
-  name: { fontFamily: fonts.bold, fontSize: 16, color: colors.foreground },
-  chips: { flexDirection: 'row', marginTop: 2 },
+  repairText: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.reviewInk,
+  },
+  switchWrap: { paddingRight: 12, justifyContent: 'center' },
 });
