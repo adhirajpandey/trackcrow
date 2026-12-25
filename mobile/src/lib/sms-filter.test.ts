@@ -47,7 +47,7 @@ for (const { templates } of smsBanks) {
       const parts = [body.slice(0, 13), body.slice(13)];
       assert.equal(shouldDiscardSms(parts[0]), true);
       assert.equal(shouldDiscardSms(parts.join('')), false);
-      for (const extra of ['Your OTP is 1234', 'Offer ends today', 'INR 50 credited', 'Reversed']) {
+      for (const extra of ['Your OTP is 1234', 'Offer ends today', 'INR 50 credited', 'Reversed', 'Win a prize today', 'Balance: 500']) {
         assert.equal(shouldDiscardSms(body + ' ' + extra), true);
         assert.equal(shouldDiscardSms(extra + ' ' + body), true);
       }

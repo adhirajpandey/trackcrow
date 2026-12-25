@@ -1,4 +1,12 @@
-import { matchTransactionMessage, parseTransactionMessage } from "./sms-parser";
+import { shouldDiscardSms } from "../../mobile/src/lib/sms-filter";
+import { matchTransactionMessage, parseTransactionMessage as parse } from "./sms-parser";
+
+// Exercise the phone filter against the exact same server fixtures.
+function parseTransactionMessage(message: string) {
+  const result = parse(message);
+  expect(shouldDiscardSms(message)).toBe(result === null);
+  return result;
+}
 
 describe("parseTransactionMessage", () => {
   beforeEach(() => {
@@ -112,6 +120,7 @@ describe("parseTransactionMessage", () => {
     ["1,250.50", 1250.5, "Stationery Shop", "100000000003"],
   ] as const)("parses a PNB debit of %s", (text, amount, recipient, reference) => {
     const message = `A/c X0001 debited INR ${text} Dt 01-10-26 12:34:56 to ${recipient} thru UPI:${reference}.Bal INR 9999.00 Not u?Fwd this SMS to 0000000000 to block UPI.-PNB`;
+    expect(shouldDiscardSms(message)).toBe(false);
     expect(matchTransactionMessage(message)).toMatchObject({
       parserName: "PNB_UPI_DEBIT",
       details: { amount, recipient, recipient_name: recipient, reference, type: "UPI", account: "PNB" },
