@@ -20,6 +20,7 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 import { LiveLedger } from '../components/live-ledger';
 import { ToastHost } from '../components/toast-host';
 import { SessionBoundary } from '../components/session-boundary';
+import { BehindSheets } from '../components/sheet';
 import { ApiError } from '../lib/api/client';
 import { onboarding, shouldSkipOnboarding, DEFAULT_API_URL } from '../lib/onboarding';
 import { CredentialsProvider, useCredentials } from '../lib/credentials';
@@ -59,18 +60,20 @@ export default function Layout() {
                 <LiveLedger />
                 <BottomSheetModalProvider>
                   <ToastHost>
-                    <SessionBoundary>
-                      <FirstRunRedirect />
-                      <Stack
-                        screenOptions={{
-                          headerShown: false,
-                          contentStyle: { backgroundColor: colors.background },
-                        }}
-                      >
-                        <Stack.Screen name="(tabs)" />
-                        <Stack.Screen name="onboarding/index" />
-                      </Stack>
-                    </SessionBoundary>
+                    <BehindSheets>
+                      <SessionBoundary>
+                        <FirstRunRedirect />
+                        <Stack
+                          screenOptions={{
+                            headerShown: false,
+                            contentStyle: { backgroundColor: colors.background },
+                          }}
+                        >
+                          <Stack.Screen name="(tabs)" />
+                          <Stack.Screen name="onboarding/index" />
+                        </Stack>
+                      </SessionBoundary>
+                    </BehindSheets>
                   </ToastHost>
                 </BottomSheetModalProvider>
               </SmsIngestionProvider>

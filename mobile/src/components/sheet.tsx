@@ -6,13 +6,41 @@ import {
   type BottomSheetBackdropProps,
   type BottomSheetFooterProps,
 } from '@gorhom/bottom-sheet';
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, X } from 'lucide-react-native';
 import { colors, space } from '../theme';
 import { HeaderIconButton, type } from './ui';
+
+// Which sheets are open. Android ignores accessibilityViewIsModal, so the page behind has to be hidden from
+// TalkBack by hand.
+const openSheets = new Set<object>();
+const listeners = new Set<() => void>();
+function setSheetOpen(sheet: object, open: boolean) {
+  if (open) openSheets.add(sheet);
+  else openSheets.delete(sheet);
+  listeners.forEach((listener) => listener());
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Wraps the pages under every sheet, so TalkBack stays inside an open one. */
+export function BehindSheets({ children }: { children: ReactNode }) {
+  const covered = useSyncExternalStore(subscribe, () => openSheets.size > 0);
+  return (
+    <View
+      style={styles.behind}
+      collapsable={false}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+    >
+      {children}
+    </View>
+  );
+}
 
 export type SheetProps = {
   open: boolean;
@@ -43,6 +71,11 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
       presented.current = false;
       modal.current?.dismiss();
     }
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    setSheetOpen(modal, true);
+    return () => setSheetOpen(modal, false);
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -117,6 +150,7 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
   );
 }
 const styles = StyleSheet.create({
+  behind: { flex: 1 },
   paper: { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   handle: { width: 36, backgroundColor: colors.field },
   content: { flex: 1, paddingHorizontal: space.screen, gap: 12 },
