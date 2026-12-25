@@ -1,11 +1,16 @@
-# From setup's account-naming step: skip naming and open Overview.
+# From setup's bank SMS step: choose manual mode, skip account names if asked, and open Overview.
 appId: app.trackcrow.mobile.dev
 ---
+- tapOn: I'll add expenses myself
 - extendedWaitUntil:
-    visible: Name your accounts
+    visible: Open Overview|Skip
     timeout: 10000
-- tapOn: Skip
+- runFlow:
+    when:
+      visible: Skip
+    commands:
+      - tapOn: Skip
 - tapOn: Open Overview
 - extendedWaitUntil:
-    visible: Spent in .*
+    visible: .* spent in .*
     timeout: 15000

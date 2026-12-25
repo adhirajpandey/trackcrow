@@ -3,10 +3,10 @@ appId: app.trackcrow.mobile.dev
 - tapOn:
     id: tab-overview
 - extendedWaitUntil:
-    visible: Spent in .*
+    visible: .* spent in .*
     timeout: 15000
 - extendedWaitUntil:
-    visible: \d+ to review
+    visible: \d+ payments? to file.*
     timeout: 15000
 - assertVisible: Where it went
 - waitForAnimationToEnd
