@@ -1,12 +1,12 @@
 import { FlashList } from '@shopify/flash-list';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react-native';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChoiceChip } from '../../components/choice-chip';
 import { EmptyState } from '../../components/empty-state';
 import { useInvalidateRecipientsAndRules } from '../../components/recipients/shared';
 import { openRule } from '../../components/rules/open-rule';
+import { useRuleCount } from '../../components/rules/use-rule-count';
 import { StackScreen } from '../../components/screen';
 import { SearchField } from '../../components/search-field';
 import { useToast } from '../../components/toast-host';
@@ -29,14 +29,6 @@ const statusOptions: [Status, string][] = [
 
 export default function RulesScreen() {
   return <TransactionSession>{(c) => <Rules credentials={c} />}</TransactionSession>;
-}
-
-function useRuleCount(c: Credentials, status: Status) {
-  return useQuery({
-    queryKey: [...queryKeys.rules(c.apiUrl, { status, size: 1 }), 'count'],
-    queryFn: ({ signal }) => fetchRules(c, { status, size: 1 }, signal),
-    select: (page) => page.total,
-  });
 }
 
 function Rules({ credentials: c }: { credentials: Credentials }) {
@@ -119,13 +111,7 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
       scroll={false}
       fallback="/(tabs)/more"
       actions={
-        <Button
-          label="New rule"
-          icon={Plus}
-          compact
-          onPress={() => openRule('new')}
-          style={styles.headerAction}
-        />
+        <Button label="New rule" compact variant="quiet" onPress={() => openRule('new')} />
       }
     >
       <FlashList
@@ -297,7 +283,6 @@ function RuleRow({
 }
 
 const styles = StyleSheet.create({
-  headerAction: { marginRight: 8 },
   header: { paddingHorizontal: space.screen, paddingTop: 4, paddingBottom: 14, gap: 12 },
   chipsScroll: { marginHorizontal: -space.screen },
   chipsContent: { paddingHorizontal: space.screen, gap: 8 },

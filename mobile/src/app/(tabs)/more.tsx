@@ -20,8 +20,9 @@ import { View } from 'react-native';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { PaymentLocationRow } from '../../components/payment-location';
 import { TabScreen } from '../../components/screen';
+import { useRuleCount } from '../../components/rules/use-rule-count';
 import { useToast } from '../../components/toast-host';
-import { DetailRow, Group, ListRow, SectionHeader, Skeleton } from '../../components/ui';
+import { Chip, DetailRow, Group, ListRow, SectionHeader, Skeleton } from '../../components/ui';
 import { useCredentials } from '../../lib/credentials';
 import { importStatus } from '../../lib/import-status';
 import { DEFAULT_API_URL, onboarding, useSetupMode } from '../../lib/onboarding';
@@ -48,12 +49,14 @@ function Row({
   title,
   subtitle,
   value,
+  badge,
   onPress,
 }: {
   icon: LucideIcon;
   title: string;
   subtitle?: string;
   value?: string;
+  badge?: string;
   onPress?: () => void;
 }) {
   return (
@@ -63,7 +66,16 @@ function Row({
       subtitle={subtitle}
       value={value}
       onPress={onPress}
-      trailing={onPress ? <ChevronRight size={18} color={colors.mutedForeground} /> : null}
+      trailing={
+        <>
+          {badge ? (
+            <View>
+              <Chip tone="uncategorized" label={badge} />
+            </View>
+          ) : null}
+          {onPress ? <ChevronRight size={18} color={colors.mutedForeground} /> : null}
+        </>
+      }
     />
   );
 }
@@ -75,6 +87,7 @@ export default function MoreScreen() {
   const setup = useSetupMode(apiUrl);
   const sms = useSmsIngestion();
   const status = importStatus(sms, Boolean(saved), setup.mode === 'sms');
+  const broken = useRuleCount(saved, 'needsRepair').data ?? 0;
   const cache = useQueryClient();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
@@ -130,6 +143,7 @@ export default function MoreScreen() {
               title={title}
               subtitle={subtitle}
               icon={icon}
+              badge={href === '/rules' && broken ? `${broken} to fix` : undefined}
               onPress={() => router.push(href)}
             />
           ))}
