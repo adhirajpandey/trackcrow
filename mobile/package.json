@@ -49,6 +49,8 @@
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "test": "tsx --test src/lib/*.test.ts src/lib/api/*.test.ts src/components/transactions/*.test.ts",
     "screenshots:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/screenshots.ps1",
+    "android:release:bundle": "node scripts/bundle-release.js",
+    "android:check:play": "python3 scripts/check-play.py",
     "android:release:device": "cd android && gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a"
   },
   "private": true,

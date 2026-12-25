@@ -1,4 +1,4 @@
-import type { Credentials } from './api';
+import { normalizeApiUrl, type Credentials } from './api/client';
 
 const API_URL_KEY = 'trackcrow.apiUrl';
 const TOKEN_KEY = 'trackcrow.token';
@@ -13,6 +13,15 @@ type SecureStorage = {
   setItemAsync(key: string, value: string): Promise<void>;
   deleteItemAsync(key: string): Promise<void>;
 };
+
+/** An address this version no longer accepts means signing in again, not a phone that can't read. */
+function savedAddress(value: string) {
+  try {
+    return normalizeApiUrl(value);
+  } catch {
+    return null;
+  }
+}
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -42,9 +51,10 @@ export function createCredentialStore(storage: () => SecureStorage, wait: (ms: n
   return {
     read: () =>
       attempt(async (store): Promise<Credentials | null> => {
-        const [apiUrl, token, method, email] = await Promise.all(
+        const [address, token, method, email] = await Promise.all(
           [API_URL_KEY, TOKEN_KEY, METHOD_KEY, EMAIL_KEY].map((key) => store.getItemAsync(key)),
         );
+        const apiUrl = address && savedAddress(address);
         if (!apiUrl || !token) return null;
         if ((await store.getItemAsync(TOKEN_KEY)) !== token) return null;
         if (method === 'google' && email) return { apiUrl, token, method: 'google', email };

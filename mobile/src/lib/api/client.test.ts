@@ -13,6 +13,7 @@ import {
   getJson,
   isNetworkError,
   isTimeoutError,
+  normalizeApiUrl,
   patchJson,
   postJson,
   send,
@@ -240,4 +241,14 @@ test('401, 429, 5xx, unreadable replies, and non-JSON errors use plain messages'
 
   assert.equal(formatApiError(null), FALLBACK_ERROR_MESSAGE);
   assert.equal(formatApiError(new Error('   ')), FALLBACK_ERROR_MESSAGE);
+});
+
+test('release connections require HTTPS outside loopback', () => {
+  for (const host of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]']) {
+    assert.equal(normalizeApiUrl(`http://${host}:3000/`), `http://${host}:3000`);
+  }
+  for (const host of ['192.168.1.1', '10.0.2.2', 'localhost.example', '127.0.0.1.example', 'server.example']) {
+    assert.throws(() => normalizeApiUrl(`http://${host}`), /HTTPS server address/);
+    assert.equal(normalizeApiUrl(`https://${host}`), `https://${host}`);
+  }
 });
