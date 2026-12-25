@@ -1,3 +1,4 @@
+import { DeleteAccount } from '../../components/delete-account';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
@@ -193,6 +194,7 @@ export default function MoreScreen() {
             onPress={() => setConfirm(true)}
           />
         ) : null}
+        {saved ? <DeleteAccount credentials={saved} /> : null}
       </View>
       <ConfirmDialog
         open={confirm}

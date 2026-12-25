@@ -26,6 +26,7 @@ jest.mock("@/lib/prisma-rewrite", () => {
 
 import { randomUUID } from "node:crypto";
 
+import { POST as deleteAccount } from "@/app/api/account/delete/route";
 import { GET as getTransactions } from "@/app/api/transactions/route";
 import { DELETE as deleteSession } from "@/app/api/mobile/auth/session/route";
 import { POST as postGoogle } from "@/app/api/mobile/auth/google/route";
@@ -134,5 +135,58 @@ describeDatabase("mobile Google sign-in on PostgreSQL", () => {
       undefined,
     );
     expect(again.status).toBe(401);
+  });
+
+  it("requires confirmation and matching Google identity, then erases only that account", async () => {
+    const email = `delete-${runId}@mobile-test.example`;
+    createdEmails.push(email);
+    const { body: other } = await signIn({ email: existingEmail, email_verified: true });
+    const { body } = await signIn({ email, email_verified: true });
+    const { userUuid } = await tokenRecord(body.token);
+    const where = { userUuid };
+    const recipient = await prisma.recipient.create({ data: {
+      userUuid, displayName: "Shop", normalizedName: "shop",
+      identifiers: { create: { userUuid, kind: "TEXT", value: "Shop", normalizedValue: "shop" } },
+    } });
+    const account = await prisma.account.create({ data: { userUuid, name: "Cash", normalizedName: "cash" } });
+    const transaction = await prisma.transaction.create({ data: {
+      userUuid, accountId: account.id, recipientId: recipient.id, recipientRaw: "Shop",
+      timestamp: new Date(), amount: 12, source: "SMS",
+    } });
+    await prisma.rule.create({ data: { userUuid, name: "Skip", recipientId: recipient.id, actionType: "IGNORE" } });
+    await prisma.rawMessage.create({ data: { userUuid, parseStatus: "PARSED", transactionId: transaction.id } });
+    await prisma.diagnosticReport.create({ data: { userUuid, appVersion: "1", versionCode: 1, device: {}, entries: [] } });
+    const expiresAt = new Date(Date.now() + 60000);
+    const connection = await prisma.oAuthConnection.create({ data: {
+      userUuid, clientId: "test", clientName: "test", resource: "test", expiresAt, scopes: [],
+    } });
+    const grant = { connectionUuid: connection.uuid, scopes: [], expiresAt };
+    await prisma.oAuthAccessToken.create({ data: { ...grant, tokenHash: randomUUID() } });
+    await prisma.oAuthRefreshToken.create({ data: { ...grant, tokenHash: randomUUID() } });
+    await prisma.oAuthAuthorizationCode.create({ data: {
+      ...grant, codeHash: randomUUID(), consentNonce: randomUUID(), redirectUri: "test", codeChallenge: "test",
+    } });
+    const remove = (confirmation?: string, token = body.token) => deleteAccount(new Request("http://localhost/api/account/delete", {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ account: userUuid, confirmation, idToken: "test" }),
+    }));
+    expect((await remove()).status).toBe(400);
+    expect((await remove("no")).status).toBe(400);
+    expect((await remove("DELETE", other.token)).status).toBe(403);
+    mockVerifyIdToken.mockResolvedValueOnce({ getPayload: () => ({ email: existingEmail, email_verified: true }) });
+    expect((await remove("DELETE")).status).toBe(403);
+    expect((await remove("DELETE")).status).toBe(204);
+    expect((await remove("DELETE")).status).toBe(401);
+    expect(await prisma.user.findUnique({ where: { uuid: userUuid } })).toBeNull();
+    for (const count of await Promise.all([
+      prisma.transaction.count({ where }), prisma.recipient.count({ where }), prisma.recipientIdentifier.count({ where }),
+      prisma.category.count({ where }), prisma.subcategory.count({ where }), prisma.rule.count({ where }),
+      prisma.account.count({ where }), prisma.rawMessage.count({ where }), prisma.diagnosticReport.count({ where }),
+      prisma.apiToken.count({ where }), prisma.oAuthConnection.count({ where }),
+      prisma.oAuthAccessToken.count({ where: { connectionUuid: connection.uuid } }),
+      prisma.oAuthRefreshToken.count({ where: { connectionUuid: connection.uuid } }),
+      prisma.oAuthAuthorizationCode.count({ where: { connectionUuid: connection.uuid } }),
+    ])) expect(count).toBe(0);
+    expect((await tokenRecord(other.token)).userUuid).not.toBe(userUuid);
   });
 });
