@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInRight, useReducedMotion } from 'react-native-reanimated';
 import type { Transaction } from '../../lib/api/transactions';
-import { formatCurrency, formatTransactionTime } from '../../lib/format';
+import { typedCurrency } from '../../lib/expense-defaults';
+import { formatTransactionTime } from '../../lib/format';
 import { isPin } from '../../lib/maps-links';
 import { colors } from '../../theme';
 import { paymentTypes } from '../category-mark';
@@ -24,7 +25,8 @@ export function DeckCard({
 }) {
   const reducedMotion = useReducedMotion();
   const place = txn.locationRaw && !isPin(txn.locationRaw) ? txn.locationRaw : null;
-  const paidWith = `${paymentTypes[txn.type]?.label ?? txn.type}${txn.accountName ? ` from ${txn.accountName}` : ''}`;
+  const method = paymentTypes[txn.type]?.label ?? txn.type;
+  const paidWith = txn.accountName && txn.accountName !== method ? `${method} from ${txn.accountName}` : method;
   const lines = [
     txn.remarks ? `“${txn.remarks}”` : null,
     context ?? 'Their past payments did not load',
@@ -35,13 +37,14 @@ export function DeckCard({
       <Panel style={styles.card}>
         <View accessible accessibilityLiveRegion="polite" style={styles.facts}>
           <Text style={type.amount} numberOfLines={1} adjustsFontSizeToFit>
-            {formatCurrency(txn.amount)}
+            {typedCurrency(txn.amount)}
           </Text>
           <Text style={type.name} numberOfLines={2}>
             {txn.recipientDisplayName}
           </Text>
-          <Text style={type.muted}>{formatTransactionTime(txn.timestamp)}</Text>
-          <Text style={type.muted}>{place ? `${paidWith}, near ${place}` : paidWith}</Text>
+          <Text style={type.muted}>
+            {[formatTransactionTime(txn.timestamp), paidWith, place && `near ${place}`].filter(Boolean).join(', ')}
+          </Text>
         </View>
         <View style={styles.divider} />
         <View style={styles.context}>
@@ -61,8 +64,8 @@ export function DeckCard({
 
 const styles = StyleSheet.create({
   card: { borderRadius: 20 },
-  facts: { padding: 20, paddingBottom: 16 },
+  facts: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12 },
   divider: { height: 1, marginHorizontal: 20, backgroundColor: colors.line },
-  context: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 12 },
+  context: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 10 },
   flex: { flex: 1 },
 });

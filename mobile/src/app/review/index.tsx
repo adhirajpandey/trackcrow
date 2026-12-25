@@ -10,6 +10,7 @@ import { useReviewDeck } from '../../components/review/use-review-deck';
 import { StackScreen } from '../../components/screen';
 import { SelectSheet } from '../../components/select-sheet';
 import { TextEditSheet } from '../../components/text-edit-sheet';
+import { useToast } from '../../components/toast-host';
 import { IgnoreRecipient } from '../../components/transactions/actions';
 import { TransactionSession, errorMessage, useTransactionOptions } from '../../components/transactions/shared';
 import { Button, HeaderIconButton, InlineError, Skeleton, type } from '../../components/ui';
@@ -63,6 +64,20 @@ function Review({
     }, []),
   );
 
+  // Undo doesn't end with this screen: the last choice can still be taken back from the one behind it.
+  const toast = useToast();
+  const latest = useRef({ deck, toast });
+  useEffect(() => {
+    latest.current = { deck, toast };
+  });
+  useEffect(
+    () => () => {
+      const { deck: last, toast: show } = latest.current;
+      if (last.lastFiled) show({ message: `${last.lastName} ${last.lastOutcome}`, undo: last.undo });
+    },
+    [],
+  );
+
   const loading = source.status === 'loading' && deck.exhausted;
   if (loading || (source.status === 'error' && !source.rows.length))
     return (
@@ -112,7 +127,7 @@ function Review({
       <View
         style={styles.track}
         accessibilityRole="progressbar"
-        accessibilityLabel={`${progress.done} of ${progress.size} done`}
+        accessibilityLabel={`${progress.done} of ${progress.size} done in this round`}
       >
         <View style={[styles.fill, { width: `${(progress.done / Math.max(1, progress.size)) * 100}%` }]} />
       </View>
@@ -139,8 +154,8 @@ function Review({
                   <Button
                     compact
                     variant="secondary"
-                    label={`File all ${deck.waitingSame} here`}
-                    accessibilityLabel={`File all ${deck.waitingSame} from ${current.recipientDisplayName} under ${suggested.path}`}
+                    label={deck.setAside ? `File ${deck.alike} here` : `File all ${deck.alike} here`}
+                    accessibilityLabel={`File ${deck.alike} from ${current.recipientDisplayName} under ${suggested.path}`}
                     onPress={() => deck.file(suggested, { all: true })}
                     style={styles.flex}
                   />
@@ -156,6 +171,12 @@ function Review({
                   />
                 ) : null}
               </View>
+            ) : null}
+            {deck.canFileAll && deck.setAside ? (
+              <Text style={type.muted}>
+                {deck.setAside === 1 ? 'One larger payment stays' : `${deck.setAside} larger payments stay`} for you to
+                check.
+              </Text>
             ) : null}
           </View>
         ) : null}
@@ -226,9 +247,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.well,
   },
   fill: { height: '100%', borderRadius: radii.pill, backgroundColor: colors.foreground },
-  content: { padding: space.screen, paddingTop: 16, paddingBottom: 32, gap: 16 },
-  suggestion: { gap: 12 },
+  content: { padding: space.screen, paddingTop: 12, paddingBottom: 32, gap: 14 },
+  suggestion: { gap: 10 },
   more: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
-  choose: { marginTop: 4, marginBottom: -4 },
+  choose: { marginBottom: -4 },
 });

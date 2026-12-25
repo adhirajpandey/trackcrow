@@ -11,6 +11,7 @@ import {
   updateTransaction,
   type Transaction,
 } from '../../lib/api/transactions';
+import { amountOutliers } from '../../lib/amount-outliers';
 import { categoryPath } from '../../lib/category-visuals';
 import { filingHistory, historyLine, samePair, settledPair, type FiledPair } from '../../lib/filing-history';
 import { queryKeys } from '../../lib/query-keys';
@@ -76,9 +77,12 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     finish.current = invalidate;
   });
   // Lists behind Review refresh once, after the last save has landed.
+  const left = useRef(false);
   useEffect(() => {
     const all = writes.current;
+    left.current = false;
     return () => {
+      left.current = true;
       if (all.size) void Promise.allSettled([...all.values()]).then(() => finish.current());
     };
   }, []);
@@ -122,6 +126,9 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const agreed = Boolean(suggested) && samePair(settled, suggested);
   const sameRecipient = current ? order.filter((row) => row.recipientUuid === current.recipientUuid) : [];
   const waitingSame = current ? pending.filter((row) => row.recipientUuid === current.recipientUuid) : [];
+  // An unusually large payment is never swept along; it comes up as a card of its own.
+  const unusual = amountOutliers(waitingSame);
+  const alike = waitingSame.filter((row) => row.uuid === current?.uuid || !unusual.has(row.uuid));
 
   const settling = useRef(false);
   useEffect(() => {
@@ -189,7 +196,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
 
   function file(pair: DeckPair, { all = false, always = false } = {}) {
     if (!current || settling.current) return;
-    const cards = all ? waitingSame : [current];
+    const cards = all ? alike : [current];
     const { recipientUuid, recipientDisplayName: name } = current;
     const step: Step = {
       kind: 'filed',
@@ -255,6 +262,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
           toast({ message: `Could not undo ${card.recipientDisplayName}. ${errorMessage(error)}` });
         }
       }
+      if (left.current) void finish.current();
     })();
   }
 
@@ -282,25 +290,26 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
 
   const filed = filedCount(deck);
   const skipped = skippedCount(deck);
-  const left = Math.max(0, total - filed);
+  const remaining = Math.max(0, total - filed);
   const exhausted = !pending.length;
   // Filing while later pages load can shift rows past the page being read. Look once more at the end.
   const lookedAt = useRef(-1);
   const { status, load } = source;
   useEffect(() => {
-    if (!exhausted || status !== 'ready' || left <= skipped || lookedAt.current === filed) return;
+    if (!exhausted || status !== 'ready' || remaining <= skipped || lookedAt.current === filed) return;
     lookedAt.current = filed;
     void load();
-  }, [exhausted, status, left, skipped, filed, load]);
+  }, [exhausted, status, remaining, skipped, filed, load]);
   return {
     source,
     current,
     progress: batchProgress(deck),
     filed,
     skipped,
-    left,
+    left: remaining,
     exhausted,
     canUndo: Boolean(last),
+    lastFiled: last?.kind === 'filed',
     lastName: last?.name,
     lastOutcome: last?.outcome,
     suggested,
@@ -314,9 +323,10 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
           : '',
     position: sameRecipient.length > 1 && current ? sameRecipient.indexOf(current) + 1 : 0,
     groupSize: sameRecipient.length,
-    waitingSame: waitingSame.length,
+    alike: alike.length,
+    setAside: waitingSame.length - alike.length,
     skipLabel: skipsRest ? `Skip all ${waitingSame.length}` : 'Skip',
-    canFileAll: waitingSame.length > 1 && Boolean(suggested) && (agreed || Boolean(choice)),
+    canFileAll: alike.length > 1 && Boolean(suggested) && (agreed || Boolean(choice)),
     canAutomate:
       Boolean(suggested && recipient.data && !recipient.data.existingRuleUuid) && (agreed || (choice?.count ?? 0) >= 2),
     file,
