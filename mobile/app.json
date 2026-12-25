@@ -5,7 +5,7 @@
     "version": "0.4.1",
     "orientation": "portrait",
     "icon": "./assets/brand.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
@@ -36,6 +36,7 @@
       "expo-secure-store",
       "expo-font",
       "./plugins/with-release-signing",
+      ["./plugins/with-launch-background", { "light": "#f8f2e7", "dark": "#1b1a16" }],
       "./plugins/with-sms-ingestion",
       "@react-native-community/datetimepicker"
     ],
