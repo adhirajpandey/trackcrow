@@ -33,8 +33,8 @@ export function SearchField({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Clear ${label.toLocaleLowerCase()}`}
-          hitSlop={12}
           onPress={() => onChangeText('')}
+          style={styles.clear}
         >
           <CircleX size={20} color={colors.mutedForeground} fill={colors.mutedForeground} stroke={colors.card} />
         </Pressable>
@@ -53,5 +53,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.card,
   },
+  // As tall as the field and wider than the icon, so a thumb finds it. The margin takes the field's padding back.
+  clear: { alignSelf: 'stretch', minWidth: 48, marginRight: -14, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 16, color: colors.foreground },
 });

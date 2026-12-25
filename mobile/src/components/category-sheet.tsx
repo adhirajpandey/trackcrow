@@ -2,6 +2,7 @@ import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import type { Category } from '../lib/api/categories';
+import { colors } from '../theme';
 import { CategoryChooser, type CategoryPair } from './category-chooser';
 import { Sheet } from './sheet';
 import { Button } from './ui';
@@ -59,7 +60,13 @@ export function CategorySheet({
           onSelect={finish}
         />
         {selected && onClear ? (
-          <Button label="Remove category" variant="quiet" disabled={closing} onPress={() => finish('clear')} />
+          <Button
+            label="Remove category"
+            variant="quiet"
+            textStyle={{ color: colors.destructiveInk }}
+            disabled={closing}
+            onPress={() => finish('clear')}
+          />
         ) : null}
       </BottomSheetScrollView>
     </Sheet>

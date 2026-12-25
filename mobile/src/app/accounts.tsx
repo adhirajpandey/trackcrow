@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Landmark, Pencil } from 'lucide-react-native';
+import { Banknote, CreditCard, Landmark, Pencil, Wallet } from 'lucide-react-native';
 import { StackScreen } from '../components/screen';
 import { TextEditSheet } from '../components/text-edit-sheet';
 import { EmptyState } from '../components/empty-state';
@@ -11,6 +11,14 @@ import { fetchAccounts, createAccount, updateAccount, type Account } from '../li
 import { ApiError, type Credentials } from '../lib/api/client';
 import { queryKeys } from '../lib/query-keys';
 import { colors } from '../theme';
+
+/** Accounts only have a name, so the icon goes by what it says. */
+function accountIcon(name: string) {
+  if (/\bcash\b/i.test(name)) return Banknote;
+  if (/\bcard\b/i.test(name)) return CreditCard;
+  if (/\bwallet\b/i.test(name)) return Wallet;
+  return Landmark;
+}
 
 export default function AccountsScreen() {
   return <TransactionSession>{(credentials) => <Accounts credentials={credentials} />}</TransactionSession>;
@@ -70,17 +78,20 @@ function Accounts({ credentials: c }: { credentials: Credentials }) {
         />
       ) : (
         <Group inset={50}>
-          {accounts.data.map((account) => (
-            <ListRow
-              key={account.uuid}
-              title={account.name.trim() || 'Unnamed account'}
-              leading={<Landmark size={22} color={colors.foreground} />}
-              trailing={<Pencil size={18} color={colors.mutedForeground} />}
-              accessibilityHint="Rename account"
-              disabled={busy}
-              onPress={() => setEditor(account)}
-            />
-          ))}
+          {accounts.data.map((account) => {
+            const Icon = accountIcon(account.name);
+            return (
+              <ListRow
+                key={account.uuid}
+                title={account.name.trim() || 'Unnamed account'}
+                leading={<Icon size={22} color={colors.foreground} />}
+                trailing={<Pencil size={18} color={colors.mutedForeground} />}
+                accessibilityHint="Rename account"
+                disabled={busy}
+                onPress={() => setEditor(account)}
+              />
+            );
+          })}
         </Group>
       )}
       {editor ? (

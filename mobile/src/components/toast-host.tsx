@@ -88,7 +88,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
                 style={styles.action}
                 onPress={() => setToast(null)}
               >
-                <X size={18} color={colors.card} />
+                <X size={18} color={colors.onToast} />
               </Pressable>
             ) : null}
           </Animated.View>
