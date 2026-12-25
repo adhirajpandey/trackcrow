@@ -40,8 +40,8 @@ import {
   type,
 } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
-import { fetchRecipientDetail } from '../../lib/api/recipients';
-import { createTransaction, type TransactionInput, type TransactionType } from '../../lib/api/transactions';
+import { createRecipient, fetchRecipientDetail } from '../../lib/api/recipients';
+import { createTransaction, deleteTransaction, type TransactionInput, type TransactionType } from '../../lib/api/transactions';
 import { categoryPath } from '../../lib/category-visuals';
 import {
   amountFontSize,
@@ -92,7 +92,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   const recent = useRecentPayments(c);
   const payeeDetail = useQuery({
     queryKey: queryKeys.recipient(c.apiUrl, payee?.uuid ?? ''),
-    enabled: Boolean(payee),
+    enabled: Boolean(payee?.uuid),
     queryFn: ({ signal }) => fetchRecipientDetail(c, payee!.uuid, signal),
   });
 
@@ -114,11 +114,27 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
     ...texts,
   });
 
+  // Someone new is added together with the expense, so a discarded form leaves nobody behind. The ref
+  // keeps a retry after a failed save from adding them twice.
+  const added = useRef<Payee | null>(null);
+  async function recipientFor(who: Payee) {
+    if (who.uuid) return who.uuid;
+    if (added.current?.displayName !== who.displayName)
+      added.current = { ...(await createRecipient(c, who.displayName)), displayName: who.displayName };
+    return added.current.uuid;
+  }
   const save = useMutation({
-    mutationFn: ({ body }: { body: TransactionInput; message: string }) => createTransaction(c, body),
-    onSuccess: (_result, { message }) => {
+    mutationFn: async ({ body, who }: { body: Omit<TransactionInput, 'recipientUuid'>; who: Payee }) =>
+      createTransaction(c, { ...body, recipientUuid: await recipientFor(who) }),
+    onSuccess: ({ uuid }, { body, who }) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      toast({ message });
+      toast({
+        message: `Added ${typedCurrency(body.amount)} to ${who.displayName}.`,
+        undo: async () => {
+          await deleteTransaction(c, uuid);
+          await invalidate();
+        },
+      });
       leave();
       void invalidate();
     },
@@ -181,10 +197,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   function submit() {
     if (!input || !payee || locked) return;
     Keyboard.dismiss();
-    save.mutate({
-      body: { ...input, recipientUuid: payee.uuid },
-      message: `Added ${typedCurrency(input.amount)} to ${payee.displayName}.`,
-    });
+    save.mutate({ body: input, who: payee });
   }
 
   const recents = recentPayees(recent.data ?? [], 6);
@@ -349,6 +362,8 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         <RecipientPicker
           credentials={c}
           title="Who did you pay?"
+          createLater
+          autoFocus
           onSelect={choosePayee}
           onClose={() => setPicker(null)}
         />

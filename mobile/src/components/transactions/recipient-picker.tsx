@@ -31,11 +31,16 @@ export function useRecentPayments(c: Credentials) {
 export function RecipientPicker({
   credentials: c,
   title = 'Recipient',
+  createLater = false,
+  autoFocus = false,
   onSelect,
   onClose,
 }: {
   credentials: Credentials;
   title?: string;
+  /** Hands a new name back with an empty `uuid` instead of adding it, for a form that may be discarded. */
+  createLater?: boolean;
+  autoFocus?: boolean;
   onSelect: (recipient: SelectedRecipient) => void;
   onClose: () => void;
 }) {
@@ -98,6 +103,7 @@ export function RecipientPicker({
           setSearch(text);
           if (create.isError) create.reset();
         }}
+        autoFocus={autoFocus}
         autoCapitalize="words"
         autoCorrect={false}
       />
@@ -109,7 +115,7 @@ export function RecipientPicker({
               title={create.isPending ? 'Adding…' : `Add “${name}”`}
               titleColor={colors.primaryInk}
               disabled={busy}
-              onPress={() => create.mutate(name)}
+              onPress={() => (createLater ? select({ uuid: '', displayName: name }) : create.mutate(name))}
             />
           </Group>
         ) : null}
