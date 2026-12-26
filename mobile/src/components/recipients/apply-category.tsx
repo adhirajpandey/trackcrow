@@ -1,15 +1,20 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Credentials } from '../../lib/api/client';
 import type { RecipientDetail } from '../../lib/api/recipients';
 import { categorizeTransaction, fetchTransaction, fetchTransactions } from '../../lib/api/transactions';
+import { amountOutliers } from '../../lib/amount-outliers';
+import { queryKeys } from '../../lib/query-keys';
 import { canApplyRecipientCategory } from '../../lib/recipient-category';
 import { colors, fonts, minTarget, radii } from '../../theme';
 import { useToast } from '../toast-host';
 import { errorMessage } from '../transactions/shared';
 import { Panel, type } from '../ui';
 import { useInvalidateRecipientsAndRules } from './shared';
+
+const stays = (count: number) =>
+  count === 1 ? '1 larger payment stays for you to check.' : `${count} larger payments stay for you to check.`;
 
 export function ApplyRecipientCategory({
   credentials: c,
@@ -22,22 +27,27 @@ export function ApplyRecipientCategory({
   const toast = useToast();
   const invalidate = useInvalidateRecipientsAndRules(c.apiUrl);
   const category = recipient.dominantCategory;
+  const waiting = { recipientUuid: recipient.uuid, category: ['Uncategorized'] };
+  const pending = useQuery({
+    queryKey: queryKeys.transactions(c.apiUrl, { ...waiting, size: 100 }),
+    queryFn: ({ signal }) => fetchTransactions(c, { ...waiting, size: 100 }, signal),
+    enabled: Boolean(category && recipient.stats.uncategorizedCount),
+  });
+  // One tap can't be taken back here, so payments well above their usual wait for a look, as in Review.
+  const larger = pending.data?.hasNext ? 0 : amountOutliers(pending.data?.transactions ?? []).size;
   const apply = useMutation({
     mutationFn: async () => {
       if (!category) return;
-      const ids = new Set<string>();
+      const rows = new Map<string, { uuid: string; amount: number }>();
       setProgress('Finding payments to file…');
       // Snapshot every page before PATCH changes the filtered result set.
       for (let page = 1; ; page++) {
-        const result = await fetchTransactions(c, {
-          recipientUuid: recipient.uuid,
-          category: ['Uncategorized'],
-          page,
-          size: 100,
-        });
-        result.transactions.forEach((row) => ids.add(row.uuid));
+        const result = await fetchTransactions(c, { ...waiting, page, size: 100 });
+        result.transactions.forEach((row) => rows.set(row.uuid, row));
         if (!result.hasNext) break;
       }
+      const unusual = amountOutliers([...rows.values()]);
+      const ids = new Set([...rows.keys()].filter((id) => !unusual.has(id)));
       let filed = 0;
       let checked = 0;
       try {
@@ -54,7 +64,10 @@ export function ApplyRecipientCategory({
           checked++;
           setProgress(`${filed} filed, ${ids.size - checked} left`);
         }
-        toast({ message: `Filed ${filed} ${filed === 1 ? 'payment' : 'payments'} under ${category.name}.` });
+        toast({
+          message: `Filed ${filed} ${filed === 1 ? 'payment' : 'payments'} under ${category.name}.${
+            unusual.size ? ` ${stays(unusual.size)}` : ''}`,
+        });
       } catch (error) {
         toast({ message: `${filed} filed, some are left. Try again to finish.` });
         throw error;
@@ -65,7 +78,8 @@ export function ApplyRecipientCategory({
 
   if (!category || (!recipient.stats.uncategorizedCount && !apply.isError)) return null;
   const count = recipient.stats.uncategorizedCount;
-  const actionLabel = apply.isPending ? 'Filing…' : count === 1 ? 'File 1 payment' : `File all ${count}`;
+  const now = count - larger;
+  const actionLabel = apply.isPending ? 'Filing…' : count === 1 ? 'File 1 payment' : larger ? `File ${now}` : `File all ${count}`;
 
   return (
     <Panel tone="review" raised style={styles.panel}>
@@ -73,6 +87,7 @@ export function ApplyRecipientCategory({
         <Text style={type.strong}>
           {count} {count === 1 ? 'payment' : 'payments'} to file. Usually {category.name}.
         </Text>
+        {larger ? <Text style={type.muted}>{stays(larger)}</Text> : null}
       </View>
       {/* Flat mint button keeps the review panel as the single inked element on screen. */}
       <Pressable

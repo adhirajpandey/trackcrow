@@ -17,6 +17,7 @@ import { TransactionSession, errorMessage, useTransactionOptions } from '../../c
 import { Button, HeaderIconButton, InlineError, Skeleton, type } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
 import type { Transaction } from '../../lib/api/transactions';
+import { typedCurrency } from '../../lib/expense-defaults';
 import { formatCurrency } from '../../lib/format';
 import { decodeFilters } from '../../lib/transaction-filters';
 import { colors, radii, space } from '../../theme';
@@ -48,6 +49,8 @@ function Review({
   const [menuOpen, setMenuOpen] = useState(false);
   const [noteFor, setNoteFor] = useState<Transaction | null>(null);
   const [ignoring, setIgnoring] = useState<Transaction | null>(null);
+  const [cardHeight, setCardHeight] = useState(0);
+  const [cardAway, setCardAway] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const opened = useRef<string | null>(null);
 
@@ -143,7 +146,8 @@ function Review({
 
   return (
     <StackScreen
-      title={`${deck.left} to file`}
+      // Categories can be a scroll away from the card. The payment being filed stays in sight.
+      title={cardAway ? `${typedCurrency(current.amount)} to ${current.recipientDisplayName}` : `${deck.left} to file`}
       scroll={false}
       footer={bar}
       actions={<HeaderIconButton icon={EllipsisVertical} label="More actions" onPress={() => setMenuOpen(true)} />}
@@ -154,23 +158,32 @@ function Review({
           <View style={[styles.fill, { width: `${(progress.done / Math.max(1, progress.size)) * 100}%` }]} />
         </View>
       </View>
-      <ScrollView ref={scroll} contentContainerStyle={styles.content}>
-        <DeckCard
-          transaction={current}
-          context={deck.context}
-          position={deck.position}
-          groupSize={deck.groupSize}
-          larger={deck.larger}
-          failed={deck.failed}
-          largestFirst={deck.largestFirst}
-          onNote={() => setNoteFor(current)}
-        />
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.content}
+        scrollEventThrottle={32}
+        onScroll={({ nativeEvent }) => setCardAway(cardHeight > 0 && nativeEvent.contentOffset.y > cardHeight / 2)}
+      >
+        <View onLayout={({ nativeEvent }) => setCardHeight(nativeEvent.layout.height)}>
+          <DeckCard
+            transaction={current}
+            context={deck.context}
+            position={deck.position}
+            groupSize={deck.groupSize}
+            larger={deck.larger}
+            failed={deck.failed}
+            largestFirst={deck.largestFirst}
+            onNote={() => setNoteFor(current)}
+          />
+        </View>
         {deck.suggesting ? (
           <Skeleton height={54} />
         ) : suggested ? (
           <View style={styles.suggestion}>
             <Button
               label={suggested.path}
+              // Out of the ordinary for them, so the usual answer is offered but not pushed.
+              variant={deck.larger ? 'secondary' : 'primary'}
               accessibilityLabel={`File under ${suggested.path}, suggested`}
               onPress={() => deck.file(suggested)}
             />

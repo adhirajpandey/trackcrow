@@ -18,6 +18,7 @@ import {
 } from '../../lib/api/transactions';
 import { categoryPath } from '../../lib/category-visuals';
 import { queryKeys } from '../../lib/query-keys';
+import { saveChoice } from '../../lib/review-deck';
 import { RulePrompt, type RulePromptSelection } from './rule-prompt';
 import { undoClassification } from './undo-classification';
 import { errorMessage, useInvalidateLedger } from './shared';
@@ -56,8 +57,10 @@ export function useFiling(c: Credentials, categories: Category[]) {
   const [target, setTarget] = useState<Transaction | null>(null);
   const [prompt, setPrompt] = useState<RulePromptSelection | null>(null);
   const mutation = useMutation({
-    mutationFn: ({ txn, input }: { txn: Transaction; input: CategoryInput }) =>
-      categorizeTransaction(c, txn.uuid, input),
+    mutationFn: ({ txn, input: { classificationIntent, ...pair } }: { txn: Transaction; input: CategoryInput }) =>
+      saveChoice(Boolean(classificationIntent), (suggested) =>
+        categorizeTransaction(c, txn.uuid, { ...pair, ...(suggested ? { classificationIntent } : {}) }),
+      ),
     onSuccess: (result, { txn }) => {
       applyCategoryResult(client, c.apiUrl, result);
       haptic('filed');
