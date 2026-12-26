@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { openAppInfo } from '../lib/android-setup';
 import { isAboutNow } from '../lib/expense-place';
 import { expensePlace } from '../lib/expense-place-native';
 import { useSmsIngestion } from '../lib/sms-ingestion';
@@ -11,7 +12,7 @@ import { useToast } from './toast-host';
 import { Button, ListRow, TextLink, Toggle, type } from './ui';
 
 const BLOCKED = 'Location is off for TrackCrow in Android settings.';
-const openSettings = () => Linking.openSettings().catch(() => undefined);
+const openSettings = () => openAppInfo().catch(() => undefined);
 
 /**
  * Where the phone is, for an expense added by hand. It's for people without automatic bank SMS, which

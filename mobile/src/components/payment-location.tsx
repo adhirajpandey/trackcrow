@@ -1,6 +1,7 @@
 import { MapPin } from 'lucide-react-native';
 import { useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { openAppInfo } from '../lib/android-setup';
 import type { PaymentLocationState } from '../lib/payment-location';
 import { usePaymentLocation } from '../lib/sms-ingestion';
 import { colors } from '../theme';
@@ -28,7 +29,7 @@ export function usePaymentLocationSetup(onSettled?: () => void) {
     setError(null);
     try {
       // When Android will no longer prompt, its settings screen is the only way to grant it.
-      if (!(await location.requestBackground())) await Linking.openSettings();
+      if (!(await location.requestBackground())) await openAppInfo();
     } catch {
       // Keep the dialog open so the failure is visible; dismissing it still settles.
       setError(
@@ -81,7 +82,7 @@ export function PaymentLocationRow() {
   const [saving, setSaving] = useState(false);
   const warn = location.state === 'needs_background' || location.state === 'blocked';
   const openSettings = () =>
-    void Linking.openSettings().catch(() =>
+    void openAppInfo().catch(() =>
       setError('Could not open Android settings. Open App info under Permissions.'),
     );
 

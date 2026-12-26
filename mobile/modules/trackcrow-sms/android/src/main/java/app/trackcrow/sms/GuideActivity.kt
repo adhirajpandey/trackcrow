@@ -69,7 +69,7 @@ class GuideActivity : Activity() {
     super.onDestroy()
   }
 
-  /** Shows a tick once access is on. Android doesn't let a small window bring its app to the front. */
+  /** Shows a tick once access is on, then goes back to the app. The app closes this window when it opens. */
   private val watch = object : Runnable {
     override fun run() {
       if (permission?.let { checkSelfPermission(it) } != PackageManager.PERMISSION_GRANTED) {
@@ -77,14 +77,20 @@ class GuideActivity : Activity() {
         return
       }
       guide.finished()
+      handler.postDelayed(::openApp, TICK_MS)
     }
   }
 
   private fun backToApp() {
+    openApp()
+    end(false)
+  }
+
+  /** Android allows this from a small window only while settings is open in the app's own task, see `openAppInfo`. */
+  private fun openApp() {
     packageManager.getLaunchIntentForPackage(packageName)?.let {
       runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
     }
-    end(false)
   }
 
   private fun end(shown: Boolean) {
@@ -95,6 +101,7 @@ class GuideActivity : Activity() {
   companion object {
     private const val CONFIG = "config"
     private const val WATCH_MS = 400L
+    private const val TICK_MS = 900L
     private const val OPEN_LIMIT_MS = 1500L
     private var current: WeakReference<GuideActivity>? = null
     private var waiting: ((Boolean) -> Unit)? = null

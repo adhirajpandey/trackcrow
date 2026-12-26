@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { EllipsisVertical, KeyRound } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { openAppInfo } from '../../lib/android-setup';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { AccountNames, BankRequest } from '../../components/onboarding/forms';
 import {
@@ -270,7 +271,7 @@ export default function OnboardingScreen() {
           rapid={rapid}
           permission={sms.permission}
           onContinue={() => void work(allow)}
-          onSettings={() => void work(() => Linking.openSettings())}
+          onSettings={() => void work(() => openAppInfo())}
           onManual={manual}
         />
       ) : null}
@@ -278,7 +279,7 @@ export default function OnboardingScreen() {
         <PaymentLocationStep
           busy={busy}
           work={(action) => void work(action)}
-          onSettings={() => void work(() => Linking.openSettings())}
+          onSettings={() => void work(() => openAppInfo())}
           onContinue={() => next('accounts')}
         />
       ) : null}

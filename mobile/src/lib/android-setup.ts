@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { Linking } from 'react-native';
 import { colors } from '../theme';
 
 const native = requireOptionalNativeModule<{
@@ -6,6 +7,7 @@ const native = requireOptionalNativeModule<{
   alwaysLocationLabel?(): string | null;
   showGuide?(config: string): Promise<boolean>;
   hideGuide?(): Promise<void>;
+  openAppInfo?(): Promise<boolean>;
 }>('TrackCrowSms');
 
 /** Android holds back SMS access for these installs until the person allows it. */
@@ -36,4 +38,10 @@ export async function showFloatingGuide(steps: FloatingStep[], permission: strin
     // The steps on the page are enough.
   }
 }
+
+/** This app's page in Android's settings. */
+export async function openAppInfo() {
+  if (!(await native?.openAppInfo?.().catch(() => false))) await Linking.openSettings();
+}
+
 export const hideFloatingGuide = () => native?.hideGuide?.().catch(() => undefined);

@@ -1,9 +1,12 @@
 package app.trackcrow.sms
 
+import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -29,6 +32,13 @@ class TrackCrowSmsModule : Module() {
     Function("alwaysLocationLabel") {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null
       else appContext.reactContext?.packageManager?.backgroundPermissionOptionLabel?.toString()
+    }
+    /** Opens on top of the app in the same task, so Back and the small guide both return to it. */
+    AsyncFunction("openAppInfo") {
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      runCatching {
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
+      }.isSuccess
     }
     AsyncFunction("showGuide") { config: String, promise: Promise ->
       val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)

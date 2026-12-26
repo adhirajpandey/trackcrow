@@ -56,8 +56,8 @@ export function createPaymentLocation(deps: PaymentLocationDeps) {
     /** Returns false when Android will not show a prompt, so the caller can open app settings. */
     async requestBackground() {
       const result = await deps.requestBackground();
-      await refresh();
-      return result !== 'never_ask_again';
+      // Coming back from the settings page by another way than Back leaves the question unanswered.
+      return (await refresh()) === 'on' || result !== 'never_ask_again';
     },
     async disable() {
       await deps.writeEnabled(false);

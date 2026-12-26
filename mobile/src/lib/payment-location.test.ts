@@ -82,3 +82,16 @@ test('knows when Android will ask about location again and when it will not', as
   await location.enable();
   assert.equal(location.getSnapshot().canAsk, false);
 });
+
+test('leaving the settings page after allowing it all the time counts as answered', async () => {
+  let background = false;
+  const location = createPaymentLocation({
+    readEnabled: async () => true,
+    writeEnabled: async () => undefined,
+    checkAccess: async () => ({ foreground: true, background }),
+    requestForeground: async () => 'granted',
+    requestBackground: async () => { background = true; return 'never_ask_again'; },
+    clearQueuedLocations: async () => undefined,
+  });
+  assert.equal(await location.requestBackground(), true);
+});

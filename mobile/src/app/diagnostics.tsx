@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { openAppInfo } from '../lib/android-setup';
 import { FormField, FormInput } from '../components/form-controls';
 import { StackScreen } from '../components/screen';
 import { locationLabels } from '../components/payment-location';
@@ -130,7 +131,7 @@ export default function DiagnosticsScreen() {
         label="Open app settings"
         variant="secondary"
         onPress={() =>
-          void Linking.openSettings().catch(() => toast({ message: 'Could not open Android settings.' }))
+          void openAppInfo().catch(() => toast({ message: 'Could not open Android settings.' }))
         }
       />
       <InfoNote>
