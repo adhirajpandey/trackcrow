@@ -317,6 +317,17 @@ cd android
 
 The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. Copy it to a file named after the version.
 
+### Share a release by link
+
+`/install` on the website explains how to install the app from a file, for people the operator knows. It isn't linked from other pages and asks search engines not to list it. Its button opens `/install/trackcrow.apk`, which starts the download of `trackcrow.apk` from the newest GitHub release without showing GitHub, so publish each release that people should get:
+
+```bash
+cp <release.apk> trackcrow.apk
+gh release create android-v<version> trackcrow.apk --target main --latest --title "TrackCrow <version> for Android"
+```
+
+Always use the name `trackcrow.apk`, and upload only an APK signed with the release key. A release without that file breaks the button. In India, Play Protect blocks an app with SMS access that comes from a browser, a chat or a file manager, so the page asks people to pause it for the install and turn it back on.
+
 ### Code shrinking and crash symbols
 
 R8 shrinks, optimises and obfuscates every release build, and unused resources are dropped (`plugins/with-release-shrinking.js`). Development builds are not shrunk, so test a change to native code, a native dependency or a keep rule on a release build. Libraries bring their own keep rules. Add one to the plugin only when a release build fails without it, as narrow as it can be and with its reason. Resources looked up by name in Kotlin or Java need a line in its `KEEP` file: the shrinker can't see that use, and sharing a message into the app broke that way once.
