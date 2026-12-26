@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { bankDraft, readBankMessage, referenceWindow } from './bank-message';
+
+const now = new Date('2026-12-25T18:32:14.123Z'); // Just after midnight in India.
+const samples = [
+  ['Sent Rs.1,230.65 from Kotak Bank A/c X0000 to Store on 07-04-26.UPI Ref 000000000001.', 1230.65, '000000000001', '2026-04-07'],
+  ['Rs.234.56 spent via Kotak Debit Card XX0000 at Shop on 13/09/2025.', 234.56, null, '2025-09-13'],
+  ['INR 200 spent on Kotak Credit Card x0000 on 28-FEB-2026 at UPI-000000000002-Store. Avl limit INR 300', 200, '000000000002', '2026-02-28'],
+  ['INR 24 spent on Kotak Credit Card x0000 on 02-Jul-26 at UPI-K-000000000003-Store.', 24, '000000000003', '2026-07-02'],
+  ['Sent Rs.10.00\nFrom HDFC Bank A/C X0000\nTo Shop\nOn 01/02/25\nRef 000000000004', 10, '000000000004', '2025-02-01'],
+  ['Sent Rs.80 From HDFC Bank A/C X0000 To Shop On 02/02/25 Ref 000000000005', 80, '000000000005', '2025-02-02'],
+  ['A/c X0000 debited INR 2,300.50 Dt 01-10-26 12:34:56 to Store thru UPI:000000000006.Bal INR 5000.00 -PNB', 2300.5, '000000000006', '2026-10-01'],
+  ['SBI A/c XX00 debited by Rs 45.50 on 02-12-26 to Shop, credited to Shop (UPI Ref No. 000000000007)', 45.5, '000000000007', '2026-12-02'],
+  ['ICICI Bank Acct XX00 debited for Rs. 1,20,000 on 21-Dec-26; UPI Ref: 000000000008', 120000, '000000000008', '2026-12-21'],
+  ['Axis Bank: INR 135.00 debited from A/c XX00 on 12/12/2026. UPI/P2M/Shop UTR: 000000000009', 135, '000000000009', '2026-12-12'],
+  ['Paid ₹70 to Shop via UPI. Transaction reference number: 000000000010', 70, '000000000010', null],
+  ['Avl Bal: Rs. 2,345. Spent INR 83.05 at Shop. RRN 000000000011', 83.05, '000000000011', null],
+] as const;
+for (const [index, [text, amount, reference, date]] of samples.entries()) {
+  test(`spending alert ${index + 1} preserves paise, leading zeros and date`, () => {
+    const result = readBankMessage(text, now);
+    assert.deepEqual([result.kind, result.amount, result.reference, result.date], ['spend', amount, reference, date]);
+  });
+}
+
+test('date and time use IST down to the second and support midnight', () => {
+  for (const day of ['25-12-26', '25/12/26', '25/12/2026', '25-Dec-26']) {
+    const result = readBankMessage(`Paid ₹15 on ${day} 00:00:01`, now);
+    assert.equal(result.time, '00:00:01');
+    assert.equal(result.timestamp, '2026-12-24T18:30:01.000Z');
+  }
+  assert.equal(readBankMessage('Paid ₹10 on 26/12/26 at 00:01', now).timestamp, '2026-12-25T18:31:00.000Z');
+});
+
+test('earlier dates default to noon, impossible, missing, today and future dates use now', () => {
+  for (const day of ['25-12-26', '25-12-26 24:00:00'])
+    assert.equal(readBankMessage(`Paid ₹15 on ${day}`, now).timestamp, '2026-12-25T06:30:00.000Z');
+  for (const day of ['', '29-02-26', '31-13-25', '26/12/2026', '26-Dec-26 00:05:00', '01-01-27'])
+    assert.equal(readBankMessage(`Paid ₹15 on ${day}`, now).timestamp, now.toISOString());
+});
+
+test('codes take priority over payment wording and never supply draft fields', () => {
+  for (const prefix of ['OTP', 'One-time password', 'Verification code', 'Valid for']) {
+    const result = readBankMessage(`${prefix} 123456. Paid ₹15 UPI Ref 000000000012`, now);
+    assert.equal(result.kind, 'code');
+    assert.equal(result.reference, null);
+    assert.equal(result.amount, null);
+  }
+});
+
+test('incoming credits and refunds stay local', () => {
+  for (const text of ['Received ₹22', 'A/c credited INR 333', 'Refund of Rs.5', '₹30 refunded to card', '₹200 credited, sender debited'])
+    assert.equal(readBankMessage(text, now).kind, 'money_in');
+});
+
+test('invalid shares, balances, failed payments and reminders stay local', () => {
+  for (const text of [null, {}, [], '', ' ', 'sent yesterday', 'UPI', 'Avl bal INR 40', '₹25 payment failed',
+    'A/c will be debited INR 99', 'Paid ₹33'.padEnd(4001)])
+    assert.equal(readBankMessage(text, now).kind, 'not_a_payment');
+  assert.equal(readBankMessage('Paid ₹33'.padEnd(4000), now).kind, 'spend');
+  assert.equal(readBankMessage('Acct debited. Available balance is ₹100', now).amount, null);
+});
+
+test('draft contains only editable hints and the day window crosses year boundaries', () => {
+  assert.deepEqual(bankDraft(readBankMessage(samples[6][0], now)), {
+    amount: '2300.5', time: '2026-10-01 12:34', reference: '000000000006', focus: 'payee',
+  });
+  assert.deepEqual(referenceWindow('2025-12-31T18:30:00Z'), { startDate: '2025-12-31', endDate: '2026-01-02' });
+});
