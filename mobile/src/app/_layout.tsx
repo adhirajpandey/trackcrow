@@ -5,7 +5,7 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { Component, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { PermissionsAndroid, Platform, ScrollView, Text, View } from 'react-native';
+import { PermissionsAndroid, Platform, ScrollView, Text } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
