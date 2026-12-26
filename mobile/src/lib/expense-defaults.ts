@@ -79,3 +79,16 @@ export function missingLine(amount: string, hasPayee: boolean): string | null {
   if (!valid) return 'Enter an amount above zero.';
   return hasPayee ? null : 'Choose who you paid.';
 }
+
+/** Short confirmation shown after adding a manual expense. */
+export function addedExpenseMessage(
+  amount: number,
+  target: { category?: string | null; payee?: string | null },
+): string {
+  const sum = typedCurrency(amount);
+  const category = target.category?.trim();
+  if (category) return `${sum} added to ${category}`;
+  const payee = target.payee?.trim();
+  if (payee) return `${sum} added for ${payee}`;
+  return `${sum} added`;
+}

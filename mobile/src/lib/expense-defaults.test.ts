@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Transaction } from './api/transactions';
 import {
+  addedExpenseMessage,
   amountFontSize,
   cleanAmount,
   manualDefaults,
@@ -93,4 +94,14 @@ test('the missing value is named', () => {
   assert.equal(missingLine('0', true), 'Enter an amount above zero.');
   assert.equal(missingLine('240', false), 'Choose who you paid.');
   assert.equal(missingLine('240', true), null);
+});
+
+test('added expense confirmation names category when chosen, else payee', () => {
+  assert.equal(addedExpenseMessage(120, { category: 'Food', payee: 'Swiggy' }), '₹120 added to Food');
+  assert.equal(
+    addedExpenseMessage(120.5, { category: 'Food, Lunch', payee: 'Swiggy' }),
+    '₹120.50 added to Food, Lunch',
+  );
+  assert.equal(addedExpenseMessage(120, { category: null, payee: 'Swiggy' }), '₹120 added for Swiggy');
+  assert.equal(addedExpenseMessage(120, {}), '₹120 added');
 });

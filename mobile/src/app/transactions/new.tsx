@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { haptic } from '../../lib/haptics';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Search } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -44,6 +44,7 @@ import { createRecipient, fetchRecipientDetail } from '../../lib/api/recipients'
 import { createTransaction, deleteTransaction, type TransactionInput, type TransactionType } from '../../lib/api/transactions';
 import { categoryPath } from '../../lib/category-visuals';
 import {
+  addedExpenseMessage,
   amountFontSize,
   cleanAmount,
   manualDefaults,
@@ -67,12 +68,18 @@ export default function NewExpenseScreen() {
   return <TransactionSession>{(credentials) => <NewExpense credentials={credentials} />}</TransactionSession>;
 }
 
-function leave() {
+function leave(returnTo?: string) {
+  if (returnTo === 'overview') {
+    if (router.canGoBack()) router.dismissTo('/');
+    else router.replace('/');
+    return;
+  }
   if (router.canGoBack()) router.back();
   else router.replace(LEDGER);
 }
 
 function NewExpense({ credentials: c }: { credentials: Credentials }) {
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const [start] = useState(() => transactionDraft());
   const [amount, setAmount] = useState('');
   const [time, setTime] = useState(start.time);
@@ -124,20 +131,26 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
     return added.current.uuid;
   }
   const save = useMutation({
-    mutationFn: async ({ body, who }: { body: Omit<TransactionInput, 'recipientUuid'>; who: Payee }) =>
-      createTransaction(c, { ...body, recipientUuid: await recipientFor(who) }),
+    mutationFn: async ({
+      body,
+      who,
+    }: {
+      body: Omit<TransactionInput, 'recipientUuid'>;
+      who: Payee;
+      categoryLabel?: string | null;
+    }) => createTransaction(c, { ...body, recipientUuid: await recipientFor(who) }),
     onError: () => haptic('failed'),
-    onSuccess: ({ uuid }, { body, who }) => {
+    onSuccess: ({ uuid }, { body, who, categoryLabel }) => {
       haptic('saved');
       toast({
-        message: `Added ${typedCurrency(body.amount)} to ${who.displayName}.`,
+        message: addedExpenseMessage(body.amount, { category: categoryLabel, payee: who.displayName }),
         undo: async () => {
           await deleteTransaction(c, uuid);
           await invalidate();
         },
       });
-      leave();
       void invalidate();
+      leave(returnTo);
     },
   });
   // Stays true after saving, so a second tap while the screen closes can't add the expense twice.
@@ -149,8 +162,8 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
     if (dirty) {
       Keyboard.dismiss();
       setDiscarding(true);
-    } else leave();
-  }, [dirty, locked]);
+    } else leave(returnTo);
+  }, [dirty, locked, returnTo]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -198,7 +211,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   function submit() {
     if (!input || !payee || locked) return;
     Keyboard.dismiss();
-    save.mutate({ body: input, who: payee });
+    save.mutate({ body: input, who: payee, categoryLabel: path });
   }
 
   const recents = recentPayees(recent.data ?? [], 6);
@@ -385,7 +398,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         onClose={() => setDiscarding(false)}
         onConfirm={() => {
           setDiscarding(false);
-          leave();
+          leave(returnTo);
         }}
       />
     </KeyboardAvoidingView>
