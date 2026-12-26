@@ -161,9 +161,11 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
       handleComponent={Handle}
       animationConfigs={{ duration: reducedMotion ? 0 : 220 }}
       enableBlurKeyboardOnGesture
-      keyboardBehavior={fit ? 'extend' : 'fillParent'}
+      // The app draws edge to edge, so the keyboard covers the window instead of shrinking it. The library has to
+      // lift the sheet itself, which it only does for `interactive` and `adjustPan`.
+      keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
+      android_keyboardInputMode="adjustPan"
     >
       {fit ? (
         <BottomSheetScrollView
