@@ -14,7 +14,7 @@ Copy `.env.example` to `.env`. It holds local values for every variable below, p
 
 The code currently reads these variables directly:
 
-- `PRIVACY_ENTITY` and `PRIVACY_CONTACT_EMAIL` for the public policy. Missing values leave draft notices.
+- `PRIVACY_ENTITY` and `PRIVACY_CONTACT_EMAIL` for the public policy. Without them the page says the operator and contact are missing.
 - `DATABASE_URL`
 - `NEXTAUTH_SECRET`
 - `NEXTAUTH_URL`, matching the public origin used for Google sign-in
