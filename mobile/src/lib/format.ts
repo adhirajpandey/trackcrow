@@ -63,6 +63,25 @@ export function formatTransactionTime(timestamp: string, now = new Date()) {
   return `${parts.day} ${SHORT_MONTHS[parts.monthIndex]}${year}, ${time}`;
 }
 
+export type PaymentMeta = 'category' | 'date' | 'time';
+
+/** Day groups need only the clock. A recipient's own list puts the full date and time in the title. */
+export function paymentRowDetail(
+  path: string | null,
+  dateTime: string,
+  meta: PaymentMeta,
+  hideRecipient: boolean,
+  remarks?: string | null,
+) {
+  const [day, clock] = dateTime.split(', ');
+  const when = hideRecipient ? null : meta === 'category' ? clock : meta === 'date' ? day : dateTime;
+  return {
+    category: path ?? 'To file',
+    when: when ? `, ${when}` : '',
+    note: remarks?.trim() ? `, ${remarks.trim()}` : '',
+  };
+}
+
 export type MonthToDate = {
   monthName: string;
   /** e.g. `1 SEP – 29 SEP` */

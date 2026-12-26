@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Transaction } from '../lib/api/transactions';
 import { categoryPath } from '../lib/category-visuals';
-import { formatCurrency, formatTransactionTime } from '../lib/format';
+import { formatCurrency, formatTransactionTime, paymentRowDetail, type PaymentMeta } from '../lib/format';
 import { colors, fonts, minTarget } from '../theme';
 import { CategoryMark, paymentTypes } from './category-mark';
 import { ripple, type } from './ui';
@@ -29,8 +29,8 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
   onPress?: (transaction: T) => void;
   onFile?: (transaction: T) => void;
   disabled?: boolean;
-  /** `category` leaves out the time, for lists already grouped by day. `date` shows the day alone. */
-  meta?: 'time' | 'date' | 'category';
+  /** `category` shows the clock, for lists already grouped by day. `date` shows the day alone. */
+  meta?: PaymentMeta;
   /** On a recipient's own page the date is the title. */
   hideRecipient?: boolean;
   testID?: string;
@@ -38,8 +38,7 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
   const path = categoryPath(txn.category, txn.subcategory);
   const time = formatTransactionTime(txn.timestamp);
   const title = hideRecipient ? time : txn.recipientDisplayName;
-  const when = hideRecipient || meta === 'category' ? null : meta === 'date' ? time.split(',')[0] : time;
-  const detail = [path, when, txn.remarks].filter(Boolean).join(', ');
+  const detail = paymentRowDetail(path, time, meta, hideRecipient, txn.remarks);
   const announcement = [
     txn.recipientDisplayName,
     `${txn.amount} rupees`,
@@ -47,6 +46,7 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
     paymentTypes[txn.type]?.label ?? txn.type,
     txn.accountName,
     time,
+    txn.remarks,
   ]
     .filter(Boolean)
     .join(', ');
@@ -78,22 +78,23 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
         testID={testID}
         style={styles.body}
       >
-        <View style={styles.text}>
-          <Text style={type.strong} numberOfLines={1}>
+        <View style={styles.heading}>
+          <Text style={[type.strong, styles.flex]} numberOfLines={hideRecipient ? undefined : 1}>
             {title}
           </Text>
-          {path ? (
-            <Text style={type.muted} numberOfLines={1}>
-              {detail}
-            </Text>
-          ) : (
-            <Text style={type.muted} numberOfLines={1}>
-              <Text style={styles.toFile}>To file</Text>
-              {detail ? `, ${detail}` : ''}
-            </Text>
-          )}
+          <Text style={type.number}>{formatCurrency(txn.amount)}</Text>
         </View>
-        <Text style={type.number}>{formatCurrency(txn.amount)}</Text>
+        <View style={styles.detail}>
+          <Text style={[type.muted, styles.category, !path && styles.toFile]} numberOfLines={1}>
+            {detail.category}
+          </Text>
+          {detail.when ? <Text style={type.muted}>{detail.when}</Text> : null}
+          {detail.note ? (
+            <Text style={[type.muted, styles.flex]} numberOfLines={1}>
+              {detail.note}
+            </Text>
+          ) : null}
+        </View>
       </Pressable>
     </View>
   );
@@ -102,7 +103,7 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
   onPress?: (transaction: T) => void;
   onFile?: (transaction: T) => void;
   disabled?: boolean;
-  meta?: 'time' | 'date' | 'category';
+  meta?: PaymentMeta;
   hideRecipient?: boolean;
   testID?: string;
 }) => React.JSX.Element;
@@ -113,12 +114,14 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     minHeight: 62,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    justifyContent: 'center',
     paddingRight: 16,
     paddingVertical: 10,
   },
-  text: { flex: 1, minWidth: 0 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  detail: { flexDirection: 'row', alignItems: 'baseline' },
+  // Notes take spare space only. The category can shrink, the timestamp cannot.
+  flex: { flex: 1, minWidth: 0 },
+  category: { flexShrink: 1 },
   toFile: { fontFamily: fonts.semibold, color: colors.reviewInk },
 });
