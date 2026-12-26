@@ -61,7 +61,7 @@ export const paymentLocation = createPaymentLocation({
     const background = foreground && (Number(Platform.Version) < 29 || (await PermissionsAndroid.check(ACCESS_BACKGROUND_LOCATION)));
     return { foreground, background };
   },
-  requestForeground: async () => (await requestForegroundLocation()) === 'granted',
+  requestForeground: requestForegroundLocation,
   requestBackground: async () => {
     if (Number(Platform.Version) < 29) return 'granted';
     // Android 11+ opens the app's location permission screen instead of a dialog.

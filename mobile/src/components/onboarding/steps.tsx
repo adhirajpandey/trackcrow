@@ -297,33 +297,73 @@ export function PaymentLocationStep({
         <Button label="Continue without location" variant="quiet" disabled={busy} onPress={skip} />
       </>
     );
-  const blocked = location.state === 'blocked';
-  return (
-    <>
-      <Text style={type.title}>{blocked ? 'Location is off' : 'Remember where you paid'}</Text>
-      <Text style={type.body}>
-        {blocked
-          ? 'To save where you paid, allow location for TrackCrow in App info, under Permissions.'
-          : 'TrackCrow can save your location with each payment your bank texts you about, even when the app is closed or not in use. It helps when you don’t recognise a name.'}
-      </Text>
-      {blocked ? null : (
-        <Facts
-          items={[
-            [Clock, 'Checked only when a payment message arrives, never in between.'],
-            [ShieldCheck, 'Saved with the payment in your account. Turn it off any time in More.'],
+  const ask = () => {
+    setAsked(true);
+    work(async () => void (await location.enable()));
+  };
+  if (location.state === 'blocked' && location.canAsk)
+    return (
+      <>
+        <Text style={type.title}>Location is off</Text>
+        <Text style={type.body}>TrackCrow can’t save where you paid without it. Android will ask once more.</Text>
+        <Button label="Ask again" disabled={busy} onPress={ask} />
+        <Button label="Continue without location" variant="quiet" disabled={busy} onPress={skip} />
+      </>
+    );
+  if (location.state === 'blocked')
+    return (
+      <>
+        <Text style={type.title}>Turn on location in settings</Text>
+        <Text style={type.body}>Android won’t ask again, so it takes three taps.</Text>
+        <GuideSteps
+          steps={[
+            { text: 'In App info, tap Permissions.', sketch: <RowSketch label="Permissions" /> },
+            { text: 'Tap Location.', sketch: <RowSketch label="Location" /> },
+            {
+              text: 'Choose this, then come back here.',
+              sketch: <ChoiceSketch options={[always, 'Allow only while using the app', 'Don’t allow']} pick={always} />,
+            },
           ]}
         />
-      )}
-      <Button
-        label={blocked ? 'Open App info' : 'Turn on location'}
-        disabled={busy || !location.ready}
-        onPress={() => {
-          setAsked(true);
-          if (blocked) onSettings();
-          else work(async () => void (await location.enable()));
-        }}
+        <Button
+          label="Open App info"
+          disabled={busy}
+          onPress={() => {
+            setAsked(true);
+            void leave(
+              [
+                { text: 'Tap Permissions', label: 'Permissions' },
+                { text: 'Tap Location', label: 'Location' },
+                { text: 'Choose this', label: always },
+              ],
+              PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
+              'Location is on',
+              onSettings,
+            );
+          }}
+        />
+        <Button label="Continue without location" variant="quiet" disabled={busy} onPress={skip} />
+      </>
+    );
+  return (
+    <>
+      <Text style={type.title}>Remember where you paid</Text>
+      <Text style={type.body}>
+        TrackCrow can save your location with each payment your bank texts you about, even when the app is closed or not
+        in use. It helps when you don’t recognise a name.
+      </Text>
+      <Facts
+        items={[
+          [Clock, 'Checked only when a payment message arrives, never in between.'],
+          [ShieldCheck, 'Saved with the payment in your account. Turn it off any time in More.'],
+        ]}
       />
-      <Button label={blocked ? 'Continue without location' : 'Not now'} variant="quiet" disabled={busy} onPress={skip} />
+      <Button
+        label="Turn on location"
+        disabled={busy || !location.ready}
+        onPress={ask}
+      />
+      <Button label="Not now" variant="quiet" disabled={busy} onPress={skip} />
     </>
   );
 }
