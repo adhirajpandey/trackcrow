@@ -98,3 +98,35 @@ The landing page is the expressive public face of the same warm, paper-like prod
 - Present AI as a visible assistant that notices and suggests. The user always approves consequential changes.
 - Avoid inflated SaaS language such as “financial intelligence,” “optimize,” “seamless,” “revolutionary,” and “magic.”
 - Reserve Kalam for brief red margin notes. Primary claims and calls to action stay direct, bold, and readable in Bricolage Grotesque.
+
+## Android app
+
+The Android app shares the web app's ivory canvas, mint, ink, and Bricolage Grotesque. It is quieter, because a phone screen has room for one priority at a time. Its tokens are in `mobile/src/theme.ts` and its shared parts in `mobile/src/components/ui.tsx`, `screen.tsx`, and `sheet.tsx`.
+
+**Goal:** open the app, see where the month stands, and clear what needs you in a few taps.
+
+**Ink marks what to press next.** The 2px black outline with a hard shadow belongs to one element per screen: the primary button or the review card. The Add button in the tab bar keeps its ink on every tab, because adding an expense is always possible. Everything else is flat, in groups on `card` with hairlines between rows. If two things on a screen look inked, one of them is wrong.
+
+**Color has jobs.** Yellow means something needs you: a payment without a category, or a rule that needs repair. Mint means press, or selected. Red means danger or an error, never "you spent more". Mint is too pale for a thin shape on the canvas, so chart bars and switches use the darker `active`. Category colors come from `categoryVisual` and avoid all three. State never depends on color alone.
+
+**Two themes.** `theme.ts` picks light or dark once, at launch, from the phone's setting. When the phone switches, `FollowTheme` starts the app again in the new theme, but only from a tab with nothing open. In the dark theme the ink outline becomes cream, while yellow and mint stay bright and keep dark text (`onBright`). Category bars differ in lightness as well as hue, so neighbors stay apart for color-blind readers. Never write a hex color in a component.
+
+**One header.** A tab has a large title. A pushed screen has a back arrow and a short title. No brand bar, breadcrumb, or second heading repeats it.
+
+**Fewest steps.**
+
+- Filing is one tap on a category or subcategory. The change saves at once and offers Undo.
+- Ask for confirmation only before something that can't be undone, such as deleting.
+- Rows open what they name. There is no edit mode: tap a value to change it.
+- A narrowed list opened from another screen is a page of its own, so Back returns to where the person was.
+- Filing several payments at once leaves out an unusually large one, and says so.
+- Amount and date changes need an explicit Save, because a slip there changes the ledger.
+- Choices use chips when there are few and a sheet when there are many. A sheet closes before its choice applies.
+
+**Words.** Sentence case everywhere. Say what a thing does for the person: "To file", not "Uncategorized entries". Buttons name the result, such as "Save ₹240". Use commas or separate lines for details instead of middle dots, arrows, or slashes. Leave out counts and totals that are only true for the rows loaded so far. Whole rupees everywhere, except where one payment is the subject: its page, its card in Review, and the form that adds it show paise.
+
+**Type.** Use the scale in `type`. `hero` and `amount` are for the one number a screen is about. Money uses tabular figures.
+
+**Every list and screen handles** loading (`Skeleton`), failure (`InlineError` with a retry), and empty (`EmptyState` with a way forward).
+
+**Accessibility.** Touch targets are at least 48 points, counting `hitSlop`. Text keeps scaling, so rows grow instead of clipping. Icon-only buttons have labels, and rows read as one sentence. Motion respects the system's reduced-motion setting.

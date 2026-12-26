@@ -34,12 +34,32 @@ export function insightRange(period: InsightPeriod, now = new Date(), custom?: D
     endDate: today,
   };
 }
+function shiftMonths(key: string, delta: number): string {
+  const [year, month, day] = key.split('-').map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + delta, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return target.toISOString().slice(0, 10);
+}
+
+const CALENDAR_MONTH_SHIFTS: Partial<Record<InsightPeriod, number>> = {
+  'this-month': -1,
+  'last-3-months': -3,
+  'last-6-months': -6,
+  'last-12-months': -12,
+  'this-year': -12,
+};
+
 export function previousInsightRange(period: InsightPeriod, range: DayRange): DayRange {
-  if (period === 'this-month') {
+  if (period === 'last-month') {
     const previous = monthPeriod(-1, dateRange(range.startDate, range.endDate)!.startDate);
+    return { startDate: previous.startDate, endDate: previous.endDate };
+  }
+  const shift = CALENDAR_MONTH_SHIFTS[period];
+  if (shift !== undefined) {
     return {
-      startDate: previous.startDate,
-      endDate: `${previous.startDate.slice(0, 8)}${String(Math.min(Number(range.endDate.slice(8)), Number(previous.endDate.slice(8)))).padStart(2, '0')}`,
+      startDate: shiftMonths(range.startDate, shift),
+      endDate: shiftMonths(range.endDate, shift),
     };
   }
   return { startDate: addDays(range.startDate, -rangeDays(range)), endDate: addDays(range.startDate, -1) };

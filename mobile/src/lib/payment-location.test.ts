@@ -16,7 +16,7 @@ function fixture(access: LocationAccess = { foreground: false, background: false
     readEnabled: async () => enabled,
     writeEnabled: async (value) => { enabled = value; calls.push(`write:${value}`); },
     checkAccess: async () => ({ ...access }),
-    requestForeground: async () => { calls.push('foreground'); access.foreground = true; return true; },
+    requestForeground: async () => { calls.push('foreground'); access.foreground = true; return 'granted'; },
     requestBackground: async () => { calls.push('background'); access.background = true; return 'granted'; },
     clearQueuedLocations: async () => { calls.push('clear'); },
   });
@@ -58,10 +58,40 @@ test('reports when Android will no longer prompt for background access', async (
     readEnabled: async () => true,
     writeEnabled: async () => undefined,
     checkAccess: async () => ({ foreground: true, background: false }),
-    requestForeground: async () => true,
+    requestForeground: async () => 'granted',
     requestBackground: async () => 'never_ask_again',
     clearQueuedLocations: async () => undefined,
   });
   assert.equal(await location.requestBackground(), false);
   assert.equal(location.getSnapshot().state, 'needs_background');
+});
+
+test('knows when Android will ask about location again and when it will not', async () => {
+  let answer: 'denied' | 'blocked' = 'denied';
+  const location = createPaymentLocation({
+    readEnabled: async () => true,
+    writeEnabled: async () => undefined,
+    checkAccess: async () => ({ foreground: false, background: false }),
+    requestForeground: async () => answer,
+    requestBackground: async () => 'denied',
+    clearQueuedLocations: async () => undefined,
+  });
+  assert.equal(await location.enable(), 'blocked');
+  assert.equal(location.getSnapshot().canAsk, true);
+  answer = 'blocked';
+  await location.enable();
+  assert.equal(location.getSnapshot().canAsk, false);
+});
+
+test('leaving the settings page after allowing it all the time counts as answered', async () => {
+  let background = false;
+  const location = createPaymentLocation({
+    readEnabled: async () => true,
+    writeEnabled: async () => undefined,
+    checkAccess: async () => ({ foreground: true, background }),
+    requestForeground: async () => 'granted',
+    requestBackground: async () => { background = true; return 'never_ask_again'; },
+    clearQueuedLocations: async () => undefined,
+  });
+  assert.equal(await location.requestBackground(), true);
 });

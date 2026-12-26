@@ -30,7 +30,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
 const styles = StyleSheet.create({
   field: { gap: 6 },
   input: {
-    minHeight: minTarget + 4,
+    minHeight: minTarget,
     borderWidth: 2,
     borderColor: colors.border,
     borderRadius: radii.md,

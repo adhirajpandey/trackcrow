@@ -1,17 +1,12 @@
+# Opens Review from Overview's card and leaves without filing anything.
 appId: app.trackcrow.mobile.dev
 ---
 - tapOn:
-    id: tab-transactions
-- tapOn: \d+ transactions to review
+    id: tab-overview
+- tapOn: \d+ payments? to file.*
 - extendedWaitUntil:
-    visible: \d+ transactions? needs? your attention
-    timeout: 15000
-- tapOn:
-    id: review-row-0
-- extendedWaitUntil:
-    visible: Review Transaction
+    visible: File it under|Or somewhere else
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 07-review
-- tapOn: Back
 - tapOn: Back

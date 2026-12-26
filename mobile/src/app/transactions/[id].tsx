@@ -1,372 +1,502 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   EllipsisVertical,
-  Pencil,
-  X,
   Eye,
+  EyeOff,
   ListChecks,
   MapPin,
+  Pencil,
+  ReceiptText,
   Sparkles,
   Trash2,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { CategoryMark, paymentTypes } from '../../components/category-mark';
 import { ConfirmDialog } from '../../components/confirm-dialog';
-import { FormField, SelectRow } from '../../components/form-controls';
-import { SelectSheet } from '../../components/select-sheet';
-import { StickySaveBar } from '../../components/sticky-save-bar';
-import { useToast } from '../../components/toast-host';
-import { Button, HeaderIconButton, InlineError, Panel, Skeleton, type } from '../../components/ui';
-import { useClassification } from '../../components/transactions/actions';
-import { mapsLinks } from '../../lib/maps-links';
-import { TransactionFormFields } from '../../components/transactions/form-fields';
+import { EmptyState } from '../../components/empty-state';
 import { openRule } from '../../components/rules/open-rule';
-import { SummaryPanel } from '../../components/transactions/summary-panel';
+import { StackScreen } from '../../components/screen';
+import { SelectSheet, type SelectOption } from '../../components/select-sheet';
+import { useToast } from '../../components/toast-host';
+import { IgnoreRecipient, useFiling } from '../../components/transactions/actions';
+import { AmountDateSheet, PaymentFieldSheets, type PaymentField } from '../../components/transactions/form-fields';
 import { RulePrompt, type RulePromptSelection } from '../../components/transactions/rule-prompt';
 import {
-  TransactionPage,
   TransactionSession,
   errorMessage,
   useInvalidateLedger,
   useTransactionOptions,
 } from '../../components/transactions/shared';
-import type { Credentials } from '../../lib/api/client';
-import { fetchRecipientDetail } from '../../lib/api/recipients';
+import {
+  Button,
+  DetailRow,
+  Group,
+  HeaderIconButton,
+  InlineError,
+  ListRow,
+  Panel,
+  SectionHeader,
+  Skeleton,
+  TextLink,
+  type,
+} from '../../components/ui';
+import { ApiError, type Credentials } from '../../lib/api/client';
+import { NamePayee } from '../../components/recipients/name-payee';
+import { fetchRecipientDetail, type RecipientDetail } from '../../lib/api/recipients';
 import {
   deleteTransaction,
   fetchCategorySuggestion,
   fetchTransaction,
   updateTransaction,
+  type CategorySuggestion,
   type TransactionDetail,
 } from '../../lib/api/transactions';
+import { categoryPath } from '../../lib/category-visuals';
+import { typedCurrency } from '../../lib/expense-defaults';
 import { formatCurrency, formatTransactionTime } from '../../lib/format';
-import { draftInput, transactionDraft } from '../../lib/transaction-draft';
+import { mapsLinks, openMap, placeLabel } from '../../lib/maps-links';
+import {
+  changeMessage,
+  filedLine,
+  paymentInput,
+  realChange,
+  recordedLine,
+  reverseChange,
+  type PaymentChange,
+} from '../../lib/payment-change';
 import { queryKeys } from '../../lib/query-keys';
-export default function TransactionDetailScreen() {
+import { colors } from '../../theme';
+
+const LEDGER = '/(tabs)/transactions';
+
+export default function PaymentScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   return (
     <TransactionSession>
-      {(credentials) => <Detail credentials={credentials} id={id ?? ''} />}
+      {(credentials) => <PaymentLoader key={id} credentials={credentials} id={id ?? ''} />}
     </TransactionSession>
   );
 }
-function Detail({ credentials: c, id }: { credentials: Credentials; id: string }) {
+
+function PaymentLoader({ credentials: c, id }: { credentials: Credentials; id: string }) {
+  // A deleted payment must not refetch into "not found" while the screen slides away.
+  const [deleting, setDeleting] = useState(false);
   const query = useQuery({
     queryKey: queryKeys.transaction(c.apiUrl, id),
+    enabled: !deleting,
     queryFn: ({ signal }) => fetchTransaction(c, id, signal),
   });
-  if (query.isPending)
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  if (query.data && !gone)
     return (
-      <TransactionPage title="Transactions" heading="Transaction Details">
-        <Skeleton height={180} />
-      </TransactionPage>
+      <Payment
+        credentials={c}
+        transaction={query.data}
+        refreshError={query.isError ? errorMessage(query.error) : null}
+        onRefresh={() => query.refetch()}
+        onDeleting={setDeleting}
+      />
     );
-  if (query.isError)
-    return (
-      <TransactionPage title="Transactions" heading="Transaction Details">
+  return (
+    <StackScreen fallback={LEDGER}>
+      {gone ? (
+        <EmptyState
+          icon={ReceiptText}
+          title="This payment isn’t here"
+          message="It may have been deleted."
+          action={{ label: 'See transactions', onPress: () => router.dismissTo(LEDGER) }}
+        />
+      ) : query.isError ? (
         <InlineError message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
-      </TransactionPage>
-    );
-  return <TransactionEditor key={id} credentials={c} transaction={query.data} />;
+      ) : (
+        <>
+          <Skeleton height={112} />
+          <Skeleton height={72} />
+          <Skeleton height={254} />
+        </>
+      )}
+    </StackScreen>
+  );
 }
-function TransactionEditor({
+
+function Payment({
   credentials: c,
-  transaction: txn,
+  transaction,
+  refreshError,
+  onRefresh,
+  onDeleting,
 }: {
   credentials: Credentials;
   transaction: TransactionDetail;
+  refreshError: string | null;
+  onRefresh: () => Promise<unknown>;
+  onDeleting: (deleting: boolean) => void;
 }) {
-  const [draft, setDraft] = useState(() => transactionDraft(txn));
-  const [savedDraft, setSavedDraft] = useState(draft);
-  const [deleting, setDeleting] = useState(false),
-    [subcategoryOpen, setSubcategoryOpen] = useState(false),
-    [actionsOpen, setActionsOpen] = useState(false),
-    [confirmSuggestion, setConfirmSuggestion] = useState(false),
-    [editing, setEditing] = useState(false);
+  const [field, setField] = useState<PaymentField | null>(null);
+  const [sheet, setSheet] = useState<'amount' | 'menu' | 'place' | null>(null);
+  const [dialog, setDialog] = useState<'delete' | 'ignore' | 'suggestion' | null>(null);
   const [rulePrompt, setRulePrompt] = useState<RulePromptSelection | null>(null);
-  const options = useTransactionOptions(c),
-    invalidate = useInvalidateLedger(c),
-    toast = useToast();
-  const classification = useClassification(c, options.categories.data ?? []);
-  const category = options.categories.data?.find((item) => item.uuid === txn.categoryUuid);
-  const context = useQuery({
-    queryKey: ['recipient', c.apiUrl, txn.recipientUuid, 'automation'],
-    queryFn: ({ signal }) => fetchRecipientDetail(c, txn.recipientUuid, signal),
+  const [refreshing, setRefreshing] = useState(false);
+  const client = useQueryClient();
+  const toast = useToast();
+  const invalidate = useInvalidateLedger(c);
+  const { categories, accounts } = useTransactionOptions(c);
+  const filing = useFiling(c, categories.data ?? []);
+  const transactionKey = queryKeys.transaction(c.apiUrl, transaction.uuid);
+  const recipient = useQuery({
+    queryKey: queryKeys.recipient(c.apiUrl, transaction.recipientUuid),
+    queryFn: ({ signal }) => fetchRecipientDetail(c, transaction.recipientUuid, signal),
   });
   const suggestion = useQuery({
-    queryKey: [...queryKeys.transaction(c.apiUrl, txn.uuid), 'suggestion'],
-    enabled: false,
-    queryFn: ({ signal }) => fetchCategorySuggestion(c, txn.uuid, signal),
+    queryKey: [...transactionKey, 'suggestion'],
+    enabled: !transaction.categoryUuid,
+    queryFn: ({ signal }) => fetchCategorySuggestion(c, transaction.uuid, signal),
   });
-  const input = draftInput(draft, txn);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(savedDraft);
+
+  function withChange(row: TransactionDetail, change: PaymentChange): TransactionDetail {
+    const account = accounts.data?.find((item) => item.uuid === change.accountUuid);
+    return { ...row, ...change, ...('accountUuid' in change ? { accountName: account?.name ?? null } : {}) };
+  }
+  /** Builds on the payment as the server has it now, so an older copy here can't overwrite anything. */
+  async function saveChange(change: PaymentChange) {
+    const current = await fetchTransaction(c, transaction.uuid);
+    const real = realChange(current, change);
+    if (!real) return null;
+    await updateTransaction(c, transaction.uuid, paymentInput(current, real));
+    client.setQueryData(transactionKey, withChange(current, real));
+    void invalidate();
+    return { change: real, undo: reverseChange(current, real) };
+  }
   const save = useMutation({
-    mutationFn: () =>
-      updateTransaction(c, txn.uuid, {
-        ...input!,
-        categoryUuid: txn.categoryUuid,
-        subcategoryUuid: txn.subcategoryUuid,
-      }),
-    onSuccess: async () => {
-      setSavedDraft(draft);
-      setEditing(false);
-      await invalidate();
-      toast({ message: 'Transaction saved.' });
+    scope: { id: `payment:${transaction.uuid}` },
+    mutationFn: saveChange,
+    onSuccess: (result) => {
+      if (result)
+        toast({
+          message: changeMessage(result.change),
+          undo: async () => {
+            await saveChange(result.undo);
+          },
+        });
     },
+    onError: (error) => toast({ message: errorMessage(error) }),
   });
   const remove = useMutation({
-    mutationFn: () => deleteTransaction(c, txn.uuid),
-    onSuccess: async () => {
-      await invalidate();
-      toast({ message: 'Transaction deleted.' });
-      router.dismissTo('/(tabs)/transactions');
+    mutationFn: () => deleteTransaction(c, transaction.uuid),
+    onMutate: () => onDeleting(true),
+    onError: () => onDeleting(false),
+    onSuccess: () => {
+      setDialog(null);
+      toast({ message: 'Payment deleted.' });
+      if (router.canGoBack()) router.back();
+      else router.replace(LEDGER);
+      void invalidate();
     },
   });
-  const busy =
-    save.isPending ||
-    remove.isPending ||
-    classification.busy ||
-    classification.promptOpen ||
-    Boolean(rulePrompt);
+
+  const txn = save.isPending && save.variables ? withChange(transaction, save.variables) : transaction;
+  const name = txn.recipientDisplayName;
+  const path = categoryPath(txn.category, txn.subcategory);
+  const busy = filing.busy || remove.isPending || remove.isSuccess;
   const suggested = suggestion.data?.suggestedCategoryUuid ? suggestion.data : null;
-  const ruleUuid =
-    txn.classificationSource === 'RULE' && txn.classificationRule && !txn.classificationRule.isDeleted
-      ? txn.classificationRule.uuid
-      : (context.data?.existingRuleUuid ?? null);
-  const filedBy = txn.classificationSource
-    ? `Filed by ${txn.classificationSource.toLowerCase()}${txn.classificationChangedAt ? ` · ${formatTransactionTime(txn.classificationChangedAt)}` : ''}`
-    : undefined;
-  const actions = [
-    {
-      value: 'suggest',
-      label: suggestion.isFetching ? 'Finding suggestion…' : 'Suggest a category',
-      description: 'Get a category suggestion for this transaction',
-      icon: Sparkles,
-    },
-    ...(txn.categoryUuid
-      ? [{ value: 'clear', label: 'Clear classification', description: filedBy, icon: Trash2 }]
-      : []),
-    ...(ruleUuid
-      ? [{ value: 'view-rule', label: 'View rule', description: 'Open the rule for this recipient', icon: Eye }]
-      : []),
-    ...(context.data
+  const suggestedPath = categoryPath(suggested?.suggestedCategory, suggested?.suggestedSubCategory);
+  const filingRule = txn.classificationRule && !txn.classificationRule.isDeleted ? txn.classificationRule.uuid : null;
+  const ruleUuid = filingRule ?? recipient.data?.existingRuleUuid ?? null;
+
+  function change(next: PaymentChange) {
+    if (realChange(txn, next)) save.mutate(next);
+  }
+  async function fileSuggestion(choice: CategorySuggestion) {
+    try {
+      await filing.file(transaction, {
+        categoryUuid: choice.suggestedCategoryUuid,
+        subcategoryUuid: choice.suggestedSubcategoryUuid,
+        classificationIntent: 'SUGGESTION',
+      });
+    } catch (error) {
+      // Filing already reported any other failure.
+      if (error instanceof ApiError && error.code === 'TRANSACTION_SUGGESTION_CONFLICT') {
+        const { data } = await suggestion.refetch();
+        toast({
+          message: data?.suggestedCategoryUuid
+            ? 'The suggestion changed. Check the new one.'
+            : 'That suggestion no longer applies. Choose a category.',
+        });
+      }
+    }
+  }
+  async function findSuggestion() {
+    const { data, isError, error } = await suggestion.refetch();
+    if (isError) toast({ message: errorMessage(error) });
+    else if (!data?.suggestedCategoryUuid) toast({ message: 'No suggestion yet. Choose a category.' });
+    else if (
+      data.suggestedCategoryUuid === transaction.categoryUuid &&
+      data.suggestedSubcategoryUuid === transaction.subcategoryUuid
+    )
+      toast({ message: 'The suggestion is the category it already has.' });
+    else setDialog('suggestion');
+  }
+  function openMaps() {
+    void openMap(txn.locationRaw, (url) => Linking.openURL(url)).then((opened) => {
+      if (!opened) toast({ message: 'Couldn’t open Maps.' });
+    });
+  }
+  function openRecipient() {
+    router.push({ pathname: '/recipients/[id]', params: { id: txn.recipientUuid } });
+  }
+  function runAction(action: string) {
+    if (action === 'amount') setSheet('amount');
+    if (action === 'suggest') void findSuggestion();
+    if (action === 'see-rule' && ruleUuid) openRule(ruleUuid);
+    if (action === 'always' && txn.categoryUuid && txn.category)
+      setRulePrompt({
+        transaction: txn,
+        categoryUuid: txn.categoryUuid,
+        category: txn.category,
+        subcategoryUuid: txn.subcategoryUuid,
+        path: path ?? undefined,
+      });
+    if (action === 'ignore') setDialog('ignore');
+    if (action === 'delete') {
+      remove.reset();
+      setDialog('delete');
+    }
+  }
+  async function refresh() {
+    setRefreshing(true);
+    await Promise.all([
+      onRefresh(),
+      recipient.refetch(),
+      categories.refetch(),
+      accounts.refetch(),
+      ...(transaction.categoryUuid ? [] : [suggestion.refetch()]),
+    ]);
+    setRefreshing(false);
+  }
+
+  const actions: SelectOption[] = [
+    { value: 'amount', label: 'Change amount or date', icon: Pencil },
+    ...(ruleUuid ? [{ value: 'see-rule', label: 'See rule', icon: Eye }] : []),
+    ...(path && !filingRule
       ? [
           {
-            value: 'rule',
-            label: context.data.existingRuleUuid ? 'Replace rule' : 'Create rule',
-            description: 'Automatically classify similar transactions',
+            value: 'always',
+            label: 'Always file here',
+            description: `New bank messages for ${name} go under ${path}`,
             icon: ListChecks,
           },
         ]
       : []),
-    ...(mapsLinks(txn.locationRaw).length
-      ? [{ value: 'maps', label: 'Open location in Maps', description: txn.locationRaw?.trim(), icon: MapPin }]
-      : []),
+    ...(path ? [{ value: 'suggest', label: 'Suggest another category', icon: Sparkles }] : []),
+    {
+      value: 'ignore',
+      label: 'Ignore future bank messages',
+      description: 'Payments you already have won’t change',
+      icon: EyeOff,
+    },
+    { value: 'delete', label: 'Delete payment', icon: Trash2, destructive: true },
   ];
-  async function suggest() {
-    const result = await suggestion.refetch();
-    if (result.isError) toast({ message: errorMessage(result.error) });
-    else if (result.data?.suggestedCategoryUuid) setConfirmSuggestion(true);
-    else toast({ message: 'No suggestion yet. Choose a category.' });
-  }
-  async function applySuggestion() {
-    setConfirmSuggestion(false);
-    if (!suggested) return;
-    try {
-      await classification.classify(txn, {
-        categoryUuid: suggested.suggestedCategoryUuid,
-        subcategoryUuid: suggested.suggestedSubcategoryUuid,
-        classificationIntent: 'SUGGESTION',
-      });
-    } catch {
-      void suggestion.refetch();
-    }
-  }
-  function runAction(action: string) {
-    if (action === 'suggest') void suggest();
-    if (action === 'clear')
-      void classification.classify(txn, { categoryUuid: null, subcategoryUuid: null }).catch(() => undefined);
-    if (action === 'view-rule' && ruleUuid) openRule(ruleUuid);
-    if (action === 'rule') {
-      if (txn.categoryUuid && txn.category)
-        setRulePrompt({
-          transaction: txn,
-          categoryUuid: txn.categoryUuid,
-          category: txn.category,
-          subcategoryUuid: txn.subcategoryUuid,
-        });
-      else classification.openCategory(txn);
-    }
-    if (action === 'maps') openMaps();
-  }
-  function openMaps() {
-    const [app, web] = mapsLinks(txn.locationRaw);
-    if (!app) return;
-    void Linking.openURL(app)
-      .catch(() => Linking.openURL(web))
-      .catch(() => toast({ message: 'Could not open Maps.' }));
-  }
+
   return (
-    <TransactionPage
-      title="Transactions"
-      heading="Transaction Details"
-      headingAction={
-        <View style={styles.headingActions}>
-          <HeaderIconButton
-            icon={editing ? X : Pencil}
-            label={editing ? 'Cancel editing' : 'Edit transaction'}
-            disabled={busy}
-            onPress={() => {
-              if (editing) setDraft(savedDraft);
-              setEditing(!editing);
-            }}
-          />
-          <HeaderIconButton
-            icon={EllipsisVertical}
-            label="More actions"
-            disabled={busy}
-            onPress={() => setActionsOpen(true)}
-          />
-        </View>
+    <StackScreen
+      fallback={LEDGER}
+      actions={
+        <HeaderIconButton
+          icon={EllipsisVertical}
+          label="More actions"
+          disabled={busy}
+          onPress={() => setSheet('menu')}
+        />
       }
-      footer={
-        editing ? (
-          <StickySaveBar saving={save.isPending} disabled={!dirty || !input || busy} onSave={() => save.mutate()} />
-        ) : null
-      }
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
     >
-      <SummaryPanel transaction={txn} />
-      <TransactionFormFields
-        variant="detail"
-        draft={draft}
-        onChange={setDraft}
-        categories={options.categories.data ?? []}
-        accounts={options.accounts.data ?? []}
-        dateLabel="Date and Time (IST)"
-        disabled={busy}
-        readOnly={!editing}
-        onOpenLocation={mapsLinks(txn.locationRaw).length ? openMaps : undefined}
-        recipient={
-          <SelectRow
-            label="Recipient"
-            value={txn.recipientDisplayName}
-            placeholder="Recipient"
-            disabled={busy}
-            onPress={() => router.push({ pathname: '/recipients/[id]', params: { id: txn.recipientUuid } })}
-          />
-        }
-        categoryRows={
-          <>
-            <FormField label="Category" optional>
-              <SelectRow
-                label="Category"
-                value={txn.category ?? undefined}
-                placeholder="Select category"
-                chosen={Boolean(txn.categoryUuid)}
-                disabled={busy}
-                readOnly={!editing}
-                onPress={() => classification.openCategory(txn)}
-              />
-            </FormField>
-            <FormField label="Subcategory" optional>
-              <SelectRow
-                label="Subcategory"
-                value={txn.subcategory ?? undefined}
-                placeholder="Select subcategory"
-                chosen={Boolean(txn.subcategoryUuid)}
-                disabled={busy || !txn.categoryUuid}
-                readOnly={!editing}
-                onPress={() => setSubcategoryOpen(true)}
-              />
-            </FormField>
-          </>
-        }
-      />
-      {options.categories.isError ? (
-        <InlineError
-          message={errorMessage(options.categories.error)}
-          onRetry={() => void options.categories.refetch()}
+      {refreshError ? <InlineError message={refreshError} onRetry={() => void onRefresh()} /> : null}
+      <View style={styles.hero}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${typedCurrency(txn.amount)}, change amount or date`}
+          disabled={busy}
+          onPress={() => setSheet('amount')}
+          style={({ pressed }) => [styles.amount, pressed && styles.pressed]}
+        >
+          <Text style={[type.amount, styles.shrinks]} numberOfLines={1} adjustsFontSizeToFit>
+            {typedCurrency(txn.amount)}
+          </Text>
+          <Pencil size={20} color={colors.mutedForeground} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Paid to ${name}. Open recipient`}
+          onPress={openRecipient}
+          style={({ pressed }) => [styles.name, pressed && styles.pressed]}
+        >
+          <Text style={type.name}>{name}</Text>
+        </Pressable>
+        <NamePayee credentials={c} recipientUuid={txn.recipientUuid} name={name} disabled={busy} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${formatTransactionTime(txn.timestamp)}, change date or amount`}
+          disabled={busy}
+          onPress={() => setSheet('amount')}
+          style={({ pressed }) => [styles.date, pressed && styles.pressed]}
+        >
+          <Text style={type.muted}>{formatTransactionTime(txn.timestamp)}</Text>
+        </Pressable>
+      </View>
+
+      {/* Only one thing carries the ink: the suggestion button when there is one, otherwise the panel. */}
+      <Panel raised={!path && !suggestedPath} tone={path ? 'paper' : 'review'}>
+        <ListRow
+          leading={<CategoryMark category={txn.category} />}
+          title={path ?? 'Needs a category'}
+          subtitle={path ? filedLine(txn.classificationSource) : undefined}
+          accessibilityLabel={
+            path
+              ? [`Category, ${path}`, filedLine(txn.classificationSource), 'change'].filter(Boolean).join(', ')
+              : 'Needs a category, choose one'
+          }
+          trailing={<Text style={type.link}>{path ? 'Change' : 'Choose'}</Text>}
+          disabled={busy}
+          onPress={() => filing.choose(transaction)}
         />
-      ) : null}
-      {options.accounts.isError ? (
-        <InlineError
-          message={errorMessage(options.accounts.error)}
-          onRetry={() => void options.accounts.refetch()}
-        />
-      ) : null}
-      {save.isError ? (
-        <Text accessibilityRole="alert" style={type.error}>
-          {errorMessage(save.error)}
-        </Text>
-      ) : null}
-      <Panel tone="blush" style={{ padding: 16, gap: 12 }}>
-        <Text style={type.heading}>Danger zone</Text>
-        <Text style={type.body}>Delete this transaction permanently.</Text>
-        <Button
-          label="Delete transaction"
-          variant="destructive"
-          disabled={busy || dirty}
-          onPress={() => setDeleting(true)}
-        />
-        {dirty ? <Text style={type.muted}>Save your changes before deleting.</Text> : null}
+        {!path && suggested && suggestedPath ? (
+          <View style={styles.suggestion}>
+            <Button
+              label={`File under ${suggestedPath}`}
+              disabled={busy}
+              onPress={() => void fileSuggestion(suggested)}
+            />
+          </View>
+        ) : null}
       </Panel>
-      {remove.isError ? (
-        <Text accessibilityRole="alert" style={type.error}>
-          {errorMessage(remove.error)}
-        </Text>
+      {categories.isError ? (
+        <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
       ) : null}
+
+      <Group>
+        <DetailRow label="Paid with" value={paymentTypes[txn.type]?.label ?? txn.type} onPress={() => setField('type')} />
+        <DetailRow
+          label="Account"
+          value={txn.accountName}
+          disabled={!accounts.data}
+          onPress={() => setField('accountUuid')}
+        />
+        <DetailRow label="Note" value={txn.remarks} onPress={() => setField('remarks')} />
+        <DetailRow
+          label="Place"
+          value={placeLabel(txn.locationRaw)}
+          icon={MapPin}
+          onPress={() => (mapsLinks(txn.locationRaw).length ? setSheet('place') : setField('locationRaw'))}
+        />
+        <DetailRow label="Reference" value={txn.reference} onPress={() => setField('reference')} />
+      </Group>
+      {accounts.isError ? (
+        <InlineError message={errorMessage(accounts.error)} onRetry={() => void accounts.refetch()} />
+      ) : null}
+
+      <View style={styles.recorded}>
+        <Text style={[type.muted, styles.shrink]}>{recordedLine(txn)}</Text>
+        {filingRule ? <TextLink label="See rule" onPress={() => openRule(filingRule)} /> : null}
+      </View>
+
+      {recipient.data && !recipient.isError ? (
+        <RecipientSummary name={name} detail={recipient.data} onOpen={openRecipient} />
+      ) : null}
+
+      <PaymentFieldSheets
+        field={field}
+        values={txn}
+        accounts={accounts.data}
+        onChange={change}
+        onClose={() => setField(null)}
+      />
+      <AmountDateSheet
+        open={sheet === 'amount'}
+        transaction={transaction}
+        onSave={change}
+        onClose={() => setSheet(null)}
+      />
+      <SelectSheet
+        open={sheet === 'place'}
+        title="Place"
+        options={[
+          { value: 'maps', label: 'Open map', description: placeLabel(txn.locationRaw) ?? undefined, icon: MapPin },
+          { value: 'edit', label: 'Change place', icon: Pencil },
+        ]}
+        onClose={() => setSheet(null)}
+        onSelect={(value) => (value === 'maps' ? openMaps() : setField('locationRaw'))}
+      />
+      <SelectSheet
+        open={sheet === 'menu'}
+        title="This payment"
+        options={actions}
+        onClose={() => setSheet(null)}
+        onSelect={runAction}
+      />
       <ConfirmDialog
-        open={deleting}
-        title="Delete transaction?"
-        message={`${txn.recipientDisplayName} · ${formatCurrency(txn.amount)} will be permanently deleted.`}
+        open={dialog === 'delete'}
+        title="Delete this payment?"
+        message={
+          remove.isError
+            ? `${errorMessage(remove.error)} The payment wasn’t deleted.`
+            : `${typedCurrency(txn.amount)} to ${name} will be deleted. This can’t be undone.`
+        }
         destructive
         busy={remove.isPending}
-        confirmLabel="Delete"
-        onClose={() => setDeleting(false)}
+        confirmLabel="Delete payment"
+        onClose={() => setDialog(null)}
         onConfirm={() => remove.mutate()}
       />
       <ConfirmDialog
-        open={confirmSuggestion && Boolean(suggested)}
-        title="Use the suggested category?"
-        message={`${suggested?.suggestedCategory ?? ''}${suggested?.suggestedSubCategory ? ` / ${suggested.suggestedSubCategory}` : ''}`}
-        confirmLabel="Accept suggestion"
-        onClose={() => setConfirmSuggestion(false)}
-        onConfirm={() => void applySuggestion()}
-      />
-      <SelectSheet
-        open={actionsOpen}
-        title="Transaction actions"
-        searchable={false}
-        chevrons
-        options={actions}
-        onClose={() => setActionsOpen(false)}
-        onSelect={runAction}
-      />
-      <SelectSheet
-        open={subcategoryOpen}
-        title="Subcategory"
-        options={[
-          { value: '', label: 'None' },
-          ...(category?.subcategories ?? []).map((item) => ({ value: item.uuid, label: item.name })),
-        ]}
-        selected={txn.subcategoryUuid ?? ''}
-        onClose={() => setSubcategoryOpen(false)}
-        onSelect={(value) => {
-          void classification
-            .classify(txn, { categoryUuid: txn.categoryUuid, subcategoryUuid: value || null })
-            .catch(() => undefined);
+        open={dialog === 'suggestion' && Boolean(suggested)}
+        title="Use this suggestion?"
+        message={`This payment moves from ${path} to ${suggestedPath}.`}
+        confirmLabel="Use suggestion"
+        onClose={() => setDialog(null)}
+        onConfirm={() => {
+          setDialog(null);
+          if (suggested) void fileSuggestion(suggested);
         }}
       />
-      {rulePrompt ? (
-        <RulePrompt credentials={c} selection={rulePrompt} onClose={() => setRulePrompt(null)} />
+      {dialog === 'ignore' ? (
+        <IgnoreRecipient credentials={c} transaction={txn} onClose={() => setDialog(null)} />
       ) : null}
-      {classification.sheets}
-    </TransactionPage>
+      {rulePrompt ? <RulePrompt credentials={c} selection={rulePrompt} onClose={() => setRulePrompt(null)} /> : null}
+      {filing.sheets}
+    </StackScreen>
+  );
+}
+
+function RecipientSummary({ name, detail, onOpen }: { name: string; detail: RecipientDetail; onOpen: () => void }) {
+  if (detail.transactionCount < 2) return null;
+  return (
+    <View style={styles.section}>
+      <SectionHeader
+        title={name}
+        right={<TextLink label="See all" accessibilityLabel={`See all payments to ${name}`} onPress={onOpen} />}
+      />
+      <Group>
+        <DetailRow label="Payments" value={String(detail.transactionCount)} numeric />
+        <DetailRow label="Total paid" value={formatCurrency(detail.stats.totalAmount)} numeric />
+        <DetailRow label="Usually" value={formatCurrency(detail.stats.averagePayment)} numeric />
+      </Group>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headingActions: { flexDirection: 'row', gap: 8 },
+  // The date's touch target reaches below its text; the margin takes that room back.
+  hero: { marginBottom: -14 },
+  amount: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'flex-start' },
+  shrinks: { flexShrink: 1 },
+  name: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  date: { minHeight: 44, alignSelf: 'flex-start', paddingRight: 24 },
+  pressed: { opacity: 0.6 },
+  suggestion: { paddingHorizontal: 16, paddingBottom: 18 },
+  recorded: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  shrink: { flexShrink: 1, color: colors.mutedForeground },
+  section: { marginTop: 8, gap: 8 },
 });

@@ -3,11 +3,11 @@ appId: app.trackcrow.mobile.dev
 - tapOn:
     id: tab-insights
 - extendedWaitUntil:
-    visible: \d+ transactions
+    visible: \d+ payments, .*
     timeout: 15000
-# Category bars render after their own request; their labels include the share of spending.
+# Category shares render after their own request.
 - extendedWaitUntil:
-    visible: .* of spending, .*
+    visible: Essentials.*
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 12-insights

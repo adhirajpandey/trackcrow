@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatCurrency, formatPercent, formatTransactionTime, getMonthToDate } from './format';
+import { formatCurrency, formatPercent, formatTransactionTime, getMonthToDate, paymentRowDetail } from './format';
 
 test('formats rupees with Indian grouping and no decimals', () => {
   assert.equal(formatCurrency(0), '₹0');
@@ -45,4 +45,23 @@ test('uses the IST date near midnight and clamps the comparison day', () => {
 test('formats shares of a total', () => {
   assert.equal(formatPercent(18400, 48250), '38.1%');
   assert.equal(formatPercent(5, 0), '0%');
+});
+
+test('day rows keep the IST clock between the category and optional note', () => {
+  const time = formatTransactionTime('2026-09-29T13:12:00Z', new Date('2026-09-29T14:00:00Z'));
+  assert.deepEqual(paymentRowDetail(null, time, 'category', false), {
+    category: 'To file', when: ', 18:42', note: '',
+  });
+  assert.deepEqual(paymentRowDetail('Food, Lunch', time, 'category', false, ' Lunch break '), {
+    category: 'Food, Lunch', when: ', 18:42', note: ', Lunch break',
+  });
+});
+
+test('other rows retain the date and time, day alone or a separate timestamp title', () => {
+  const time = '31 Dec 2025, 00:05';
+  assert.deepEqual(paymentRowDetail('Food', time, 'time', false, 'Late dinner'), {
+    category: 'Food', when: ', 31 Dec 2025, 00:05', note: ', Late dinner',
+  });
+  assert.equal(paymentRowDetail(null, time, 'date', false).when, ', 31 Dec 2025');
+  assert.equal(paymentRowDetail(null, time, 'time', true).when, '');
 });

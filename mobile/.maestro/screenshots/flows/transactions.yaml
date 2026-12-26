@@ -2,23 +2,22 @@ appId: app.trackcrow.mobile.dev
 ---
 - tapOn:
     id: tab-transactions
-# The count reads "…" until the first page loads.
 - extendedWaitUntil:
-    visible: Showing \d+ of \d+ entries.*
+    visible: \d+ payments
     timeout: 15000
 - assertVisible: Copper Kettle Cafe
 - waitForAnimationToEnd
 - takeScreenshot: 02-transactions
 
-- tapOn: Filter
+- tapOn: Filter, Category
 - extendedWaitUntil:
-    visible: Filter transactions
+    visible: Filter payments
     timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: 03-transaction-filters
 - tapOn: Close
 - extendedWaitUntil:
-    notVisible: Filter transactions
+    notVisible: Filter payments
     timeout: 5000
 
 # The newest entry is filed by the Morning coffee rule.
@@ -29,32 +28,29 @@ appId: app.trackcrow.mobile.dev
 - waitForAnimationToEnd
 - takeScreenshot: 04-transaction-detail
 
-- tapOn: Edit transaction
-- scrollUntilVisible:
-    element: Category, .*
 - tapOn: Category, .*
 - extendedWaitUntil:
-    visible: All categories
+    visible: File Copper Kettle Cafe
     timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: 05-category-picker
 - tapOn: Close
 - extendedWaitUntil:
-    notVisible: All categories
+    notVisible: File Copper Kettle Cafe
     timeout: 5000
 - tapOn: Back
 
 - extendedWaitUntil:
-    visible: Showing \d+ of \d+ entries.*
+    visible: \d+ payments
     timeout: 10000
-- tapOn: Add transaction
+- tapOn: Add expense
 - extendedWaitUntil:
-    visible: Search or enter manually
+    visible: Paid to
     timeout: 10000
-- hideKeyboard
 - waitForAnimationToEnd
-- takeScreenshot: 06-add-transaction
-- tapOn: Back
+- takeScreenshot: 06-add-expense
+- hideKeyboard
+- tapOn: Close
 - extendedWaitUntil:
-    visible: Showing \d+ of \d+ entries.*
+    visible: \d+ payments
     timeout: 10000

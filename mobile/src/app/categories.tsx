@@ -2,22 +2,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { EllipsisVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { CategoryMark } from '../components/category-mark';
+import { StackScreen } from '../components/screen';
 import { NameSheet } from '../components/categories/name-sheet';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { EmptyState } from '../components/empty-state';
 import { SelectSheet } from '../components/select-sheet';
 import { useToast } from '../components/toast-host';
-import {
-  TransactionPage,
-  TransactionSession,
-  errorMessage,
-  useInvalidateLedger,
-} from '../components/transactions/shared';
-import { Button, HeaderIconButton, InlineError, Panel, Skeleton, type } from '../components/ui';
+import { TransactionSession, errorMessage, useInvalidateLedger } from '../components/transactions/shared';
+import { Button, Group, InlineError, ListRow, Skeleton, type } from '../components/ui';
 import * as api from '../lib/api/categories';
 import type { Credentials } from '../lib/api/client';
 import { queryKeys } from '../lib/query-keys';
-import { colors, fonts, radii } from '../theme';
+import { colors, radii } from '../theme';
 
 type Editor = { kind: 'category' | 'subcategory'; uuid?: string; name?: string; categoryUuid?: string };
 type Removal = { kind: 'category' | 'subcategory' | 'reset'; uuid?: string; name?: string };
@@ -34,7 +31,7 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
   });
   const [editor, setEditor] = useState<Editor | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
-  const [menu, setMenu] = useState<Editor & { kind: 'category' | 'subcategory' } | null>(null);
+  const [menu, setMenu] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(false);
   async function invalidate() {
     await Promise.all([
@@ -75,7 +72,7 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
       await invalidate();
       toast({
         message:
-          removal.kind === 'reset' ? 'Default categories restored.' : 'Deleted. Affected rules need repair.',
+          removal.kind === 'reset' ? 'Default categories restored.' : 'Deleted. Any rule that used it needs a new category.',
       });
     } catch (caught) {
       setRemoval(null);
@@ -86,14 +83,24 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
   }
   const warning =
     removal?.kind === 'reset'
-      ? 'This deletes all your categories and subcategories and restores the defaults. Affected transactions lose their category and subcategory. Affected rules move to "needs repair".'
+      ? 'This replaces your categories and subcategories with the defaults. Your payments stay, but need filing again. Rules need a new category too.'
       : removal?.kind === 'category'
-        ? 'This also deletes its subcategories. Affected transactions lose their category and subcategory. Affected rules move to "needs repair".'
-        : 'Affected transactions lose this subcategory and keep their category. Affected rules move to "needs repair".';
+        ? 'This also deletes its subcategories. Its payments stay, but need filing again. Rules that use it need a new category.'
+        : 'Its payments stay in the main category. Rules that use it need repair.';
   return (
-    <TransactionPage title="Categories" heading="Categories">
-      <Text style={type.muted}>Group your spending. Subcategories add detail within a category.</Text>
-      <Button label="Add category" icon={Plus} disabled={busy} onPress={() => setEditor({ kind: 'category' })} />
+    <StackScreen
+      title="Categories"
+      fallback="/(tabs)/more"
+      actions={
+        <Button
+          label="New category"
+          compact
+          variant="quiet"
+          disabled={busy}
+          onPress={() => setEditor({ kind: 'category' })}
+        />
+      }
+    >
       {categories.isPending ? (
         <>
           <Skeleton height={160} />
@@ -105,74 +112,69 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
         <EmptyState title="No categories" message="Add your own categories or restore the defaults below." />
       ) : (
         categories.data.map((category) => (
-          <Panel key={category.uuid} style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.flex}>
-                <Text style={styles.name}>{category.name}</Text>
-                <Text style={type.muted}>
-                  {category.subcategories.length
-                    ? `${category.subcategories.length} ${category.subcategories.length === 1 ? 'subcategory' : 'subcategories'}`
-                    : 'No subcategories yet'}
-                </Text>
-              </View>
-              <HeaderIconButton
-                icon={EllipsisVertical}
-                label={`Actions for ${category.name}`}
-                disabled={busy}
-                onPress={() => setMenu({ kind: 'category', uuid: category.uuid, name: category.name })}
-              />
-            </View>
-            {category.subcategories.map((sub) => (
-              <View key={sub.uuid} style={styles.sub}>
-                <Text style={[type.body, styles.flex]}>{sub.name}</Text>
+          <Group key={category.uuid}>
+            <ListRow
+              title={category.name}
+              leading={<CategoryMark category={category.name} />}
+              trailing={<EllipsisVertical size={20} color={colors.mutedForeground} />}
+              accessibilityHint="Rename or delete category"
+              disabled={busy}
+              onPress={() => setMenu({ kind: 'category', uuid: category.uuid, name: category.name })}
+            />
+            <View style={styles.chips}>
+              {category.subcategories.map((sub) => (
                 <Pressable
+                  key={sub.uuid}
                   accessibilityRole="button"
-                  accessibilityLabel={`Actions for ${sub.name}`}
-                  hitSlop={10}
+                  accessibilityHint="Rename or delete subcategory"
+                  style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
                   disabled={busy}
                   onPress={() =>
-                    setMenu({ kind: 'subcategory', uuid: sub.uuid, name: sub.name, categoryUuid: category.uuid })
+                    setMenu({
+                      kind: 'subcategory',
+                      uuid: sub.uuid,
+                      name: sub.name,
+                      categoryUuid: category.uuid,
+                    })
                   }
                 >
-                  <EllipsisVertical size={18} color={colors.foreground} />
+                  <Text style={type.strong}>{sub.name}</Text>
                 </Pressable>
-              </View>
-            ))}
-            <Button
-              label="Add subcategory"
-              icon={Plus}
-              variant="secondary"
-              compact
-              disabled={busy}
-              onPress={() => setEditor({ kind: 'subcategory', categoryUuid: category.uuid })}
-            />
-          </Panel>
+              ))}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Add subcategory to ${category.name}`}
+                style={({ pressed }) => [styles.chip, styles.add, pressed && styles.pressed]}
+                disabled={busy}
+                onPress={() => setEditor({ kind: 'subcategory', categoryUuid: category.uuid })}
+              >
+                <Plus size={16} color={colors.primaryInk} />
+                <Text style={type.link}>Add</Text>
+              </Pressable>
+            </View>
+          </Group>
         ))
       )}
-      <Panel tone="blush" style={styles.danger}>
-        <Text style={type.heading}>Danger zone</Text>
-        <Text style={type.muted}>Replace your categories with the default list.</Text>
-        <Button
-          label="Reset defaults"
-          variant="destructive"
-          disabled={busy || categories.isPending || categories.isError}
-          onPress={() => setRemoval({ kind: 'reset' })}
-        />
-      </Panel>
+      <Button
+        label="Restore default categories"
+        variant="quiet"
+        textStyle={{ color: colors.destructiveInk }}
+        disabled={busy || categories.isPending || categories.isError}
+        onPress={() => setRemoval({ kind: 'reset' })}
+      />
       <SelectSheet
         open={Boolean(menu)}
         title={menu?.name ?? ''}
-        searchable={false}
-        chevrons
         options={[
-          { value: 'rename', label: `Rename ${menu?.kind ?? ''}`, description: 'Change its name everywhere', icon: Pencil },
+          { value: 'rename', label: 'Rename', description: 'Change its name everywhere', icon: Pencil },
           {
             value: 'delete',
-            label: `Delete ${menu?.kind ?? ''}`,
+            label: 'Delete',
+            destructive: true,
             description:
               menu?.kind === 'category'
                 ? 'Also deletes its subcategories'
-                : 'Transactions keep their category',
+                : 'Its payments stay in the main category',
             icon: Trash2,
           },
         ]}
@@ -195,33 +197,29 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
       ) : null}
       <ConfirmDialog
         open={Boolean(removal)}
-        title={removal?.kind === 'reset' ? 'Reset defaults?' : `Delete ${removal?.name ?? ''}?`}
+        title={removal?.kind === 'reset' ? 'Restore default categories?' : `Delete ${removal?.name ?? ''}?`}
         message={warning}
         destructive
         busy={busy}
-        confirmLabel={removal?.kind === 'reset' ? 'Reset defaults' : 'Delete'}
+        confirmLabel={removal?.kind === 'reset' ? 'Restore defaults' : 'Delete'}
         onConfirm={() => void remove()}
         onClose={() => setRemoval(null)}
       />
-    </TransactionPage>
+    </StackScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 14, gap: 10 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 2 },
-  name: { fontFamily: fonts.bold, fontSize: 17, color: colors.foreground },
-  flex: { flex: 1 },
-  sub: {
-    minHeight: 46,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 14 },
+  chip: {
+    minHeight: 44,
+    maxWidth: '100%',
+    justifyContent: 'center',
     paddingHorizontal: 12,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    paddingVertical: 8,
     borderRadius: radii.md,
-    backgroundColor: colors.card,
+    backgroundColor: colors.muted,
   },
-  danger: { padding: 14, gap: 10 },
+  pressed: { opacity: 0.6 },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.paperMint },
 });

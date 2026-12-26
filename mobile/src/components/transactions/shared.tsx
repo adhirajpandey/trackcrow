@@ -1,86 +1,55 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppHeader } from '../app-header';
-import { BackLink, Button, TextLink, type } from '../ui';
+import { StackScreen } from '../screen';
+import { Skeleton } from '../ui';
+import { EmptyState } from '../empty-state';
+import { fetchSummary } from '../../lib/api/dashboard';
 import { fetchCategories } from '../../lib/api/categories';
 import { fetchAccounts } from '../../lib/api/accounts';
-import type { Credentials } from '../../lib/api/client';
+import { formatApiError, type Credentials } from '../../lib/api/client';
 import { useCredentials } from '../../lib/credentials';
 import { queryKeys } from '../../lib/query-keys';
-import { colors } from '../../theme';
-export const contentStyle = { padding: 16, gap: 12, paddingBottom: 32 };
-export function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Something went wrong. Try again.';
+export function errorMessage(error: unknown, options?: { serverUrlHint?: boolean }) {
+  return formatApiError(error, options);
 }
+/** Leaves an adding screen. After setup there is nothing behind it, so the first payment ends on Overview. */
+export function leaveAdding(returnTo?: string) {
+  const home = returnTo === 'overview' ? '/' : '/(tabs)/transactions';
+  if (!router.canGoBack()) router.replace(home);
+  else if (returnTo === 'overview') router.dismissTo(home);
+  else router.back();
+}
+
 export function TransactionSession({ children }: { children: (credentials: Credentials) => ReactNode }) {
   const { state } = useCredentials();
   if (state.status === 'ready') return children(state.credentials);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={contentStyle}>
-        <Text style={type.heading}>{state.status === 'loading' ? 'Loading…' : 'Connect TrackCrow'}</Text>
-        <Button label="Open Settings" onPress={() => router.navigate('/settings')} />
-      </View>
-    </SafeAreaView>
-  );
-}
-export function TransactionPage({
-  title,
-  heading,
-  headingAction,
-  children,
-  footer,
-  fallback = '/(tabs)/transactions',
-}: {
-  title: string;
-  heading?: string;
-  headingAction?: ReactNode;
-  children: ReactNode;
-  footer?: ReactNode;
-  /** Where Back goes when the screen was opened without history, such as from a link. */
-  fallback?: Href;
-}) {
-  const back = () => (router.canGoBack() ? router.back() : router.replace(fallback));
-  return (
-    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <AppHeader section={title} />
-      {heading ? (
-        <PageHeading heading={heading} action={headingAction} onBack={back} />
+    <StackScreen>
+      {state.status === 'loading' ? (
+        <Skeleton height={180} />
       ) : (
-        <View style={{ paddingHorizontal: 16 }}>
-          <TextLink label="Back" onPress={back} />
-        </View>
+        <EmptyState
+          title="Sign in to see this"
+          message="Your payments live in your TrackCrow account."
+          action={{ label: 'Sign in', onPress: () => router.navigate('/settings') }}
+        />
       )}
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={contentStyle}>
-        {children}
-      </ScrollView>
-      {footer}
-    </SafeAreaView>
+    </StackScreen>
   );
 }
-export function PageHeading({
-  heading,
-  action,
-  onBack,
-}: {
-  heading: string;
-  action?: ReactNode;
-  onBack?: () => void;
-}) {
-  return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 4 }}>
-      {onBack ? <BackLink onPress={onBack} /> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Text accessibilityRole="header" style={[type.heading, { flexShrink: 1 }]}>
-          {heading}
-        </Text>
-        {action}
-      </View>
-    </View>
-  );
+/** Payments without a category, across all time. Feeds the tab badge and every way into Review. */
+export function useReviewCount() {
+  const { state } = useCredentials();
+  const credentials = state.status === 'ready' ? state.credentials : null;
+  const summary = useQuery({
+    queryKey: queryKeys.summary(credentials?.apiUrl ?? ''),
+    enabled: Boolean(credentials),
+    queryFn: ({ signal }) => fetchSummary(credentials!, undefined, signal),
+  });
+  // Without internet the badge keeps the count Overview shows.
+  const saved = state.status === 'ready' ? state.figures.snapshot?.allTime.uncategorizedCount : undefined;
+  return summary.data?.uncategorizedCount ?? saved ?? 0;
 }
 export function useTransactionOptions(c: Credentials) {
   const categories = useQuery({

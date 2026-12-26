@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
@@ -9,14 +11,22 @@ import {
   type Credentials,
 } from './api';
 import { getGoogleIdToken, googleSignOut } from './google-sign-in';
+import { createLastFigures, type FigureSession } from './last-figures';
+import { createLastPayments, type PaymentSession } from './last-payments';
 import * as session from './session';
-import { readStoredCredentials, storeCredentials, clearCredentials } from './credential-store';
+import {
+  assertCredentialsWritable,
+  clearCredentials,
+  readStoredCredentials,
+  storeCredentials,
+} from './credential-store';
 import { smsImporter } from './sms-import-native';
 
 type CredentialsState =
   | { status: 'loading' }
-  | { status: 'missing' }
-  | { status: 'ready'; credentials: Credentials };
+  /** `unreadable`: a sign-in is saved, but the phone could not open it this time. */
+  | { status: 'missing'; unreadable?: boolean }
+  | { status: 'ready'; credentials: Credentials; figures: FigureSession; payments: PaymentSession };
 
 type CredentialsContextValue = {
   state: CredentialsState;
@@ -30,7 +40,17 @@ type CredentialsContextValue = {
 
 const CredentialsContext = createContext<CredentialsContextValue | null>(null);
 
+const version = Constants.expoConfig?.version ?? 'unknown';
+const figures = createLastFigures(AsyncStorage, version);
+const payments = createLastPayments(AsyncStorage, version);
+const clearSaved = () => Promise.all([figures.clear(), payments.clear()]);
+const ready = (credentials: Credentials): CredentialsState =>
+  ({ status: 'ready', credentials, figures: figures.session(), payments: payments.session() });
+
 async function storeNewSession(credentials: Credentials) {
+  // Keep the current sign-in and its waiting SMS when the phone cannot save a new one.
+  await assertCredentialsWritable();
+  await clearSaved();
   await smsImporter.clear();
   await clearCredentials();
   await storeCredentials(credentials);
@@ -41,13 +61,13 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    readStoredCredentials()
-      .then((credentials) => {
+    Promise.all([readStoredCredentials(), figures.load(), payments.load()])
+      .then(([credentials]) => {
         if (!active) return;
-        setState(credentials ? { status: 'ready', credentials } : { status: 'missing' });
+        setState(credentials ? ready(credentials) : { status: 'missing' });
       })
       .catch(() => {
-        if (active) setState({ status: 'missing' });
+        if (active) setState({ status: 'missing', unreadable: true });
       });
     return () => {
       active = false;
@@ -61,7 +81,7 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
       exchangeGoogleIdToken,
       storeCredentials: storeNewSession,
     });
-    if (result.status === 'signed-in') setState({ status: 'ready', credentials: result.credentials });
+    if (result.status === 'signed-in') setState(ready(result.credentials));
     return result;
   }, []);
 
@@ -69,14 +89,17 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
     const credentials: Credentials = { apiUrl: normalizeApiUrl(apiUrl), token: token.trim(), method: 'token' };
     await fetchRecentTransactions(credentials, 1);
     await storeNewSession(credentials);
-    setState({ status: 'ready', credentials });
+    setState(ready(credentials));
   }, []);
 
   const current = state.status === 'ready' ? state.credentials : null;
   const disconnect = useCallback(async () => {
+    // Rejected sessions take this same path. Invalidate saved screens before waiting for the server.
+    const cleared = clearSaved().catch(() => undefined);
     try {
       return await session.signOut(current, { revokeSession, googleSignOut, clearCredentials, clearSmsQueue: smsImporter.clear });
     } finally {
+      await cleared;
       setState({ status: 'missing' });
     }
   }, [current]);

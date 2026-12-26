@@ -1,80 +1,74 @@
 import { useQuery } from '@tanstack/react-query';
-import { Calendar } from 'lucide-react-native';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppHeader } from '../../components/app-header';
+import { ChartNoAxesColumn } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import { ChoiceChip } from '../../components/choice-chip';
 import { EmptyState } from '../../components/empty-state';
-import { SelectRow } from '../../components/form-controls';
-import { SelectSheet } from '../../components/select-sheet';
-import { CategoryBars, SpendingBreakdown, SpendingChart } from '../../components/insights/charts';
-import { LedgerRow } from '../../components/transactions/ledger-row';
+import { CategoryBreakdown, SpendingChart } from '../../components/insights/charts';
+import { TabScreen } from '../../components/screen';
+import { useToast } from '../../components/toast-host';
+import { TransactionRow } from '../../components/transaction-row';
 import { PeriodRangeSheet } from '../../components/transactions/period-range-sheet';
 import { TransactionSession, errorMessage } from '../../components/transactions/shared';
-import { InlineError, Panel, SectionHeader, Skeleton, TextLink, type } from '../../components/ui';
+import { Group, InfoNote, InlineError, MARK_INSET, SectionHeader, Skeleton, TextLink, type } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
-import { fetchSummary, fetchCategorySpending, fetchPeriodSpending } from '../../lib/api/dashboard';
+import { fetchCategorySpending, fetchPeriodSpending, fetchSummary } from '../../lib/api/dashboard';
 import { fetchTransactions } from '../../lib/api/transactions';
 import { formatCurrency } from '../../lib/format';
 import {
+  buildComparisonCopy,
+  categoryComparisonState,
+  formatShortRange,
+  paymentCountLabel,
+  previousPeriodPhrase,
+} from '../../lib/insights-copy';
+import {
+  insightGranularity,
   insightPeriods,
   insightRange,
   previousInsightRange,
-  insightGranularity,
-  trendBuckets,
   rangeDays,
-  type InsightPeriod,
+  trendBuckets,
   type DayRange,
+  type InsightPeriod,
 } from '../../lib/insights-ranges';
 import { queryKeys } from '../../lib/query-keys';
-import { readCachedSmsConfig } from '../../lib/sms-config';
-import { dateRange, dayLabel, istDateKey } from '../../lib/transaction-dates';
+import { useBankNames } from '../../lib/use-bank-names';
+import { dateRange, istDateKey } from '../../lib/transaction-dates';
 import { encodeFilters } from '../../lib/transaction-filters';
-import { colors } from '../../theme';
-import { useToast } from '../../components/toast-host';
+import { colors, fonts, space } from '../../theme';
 
 export default function InsightsScreen() {
   return <TransactionSession>{(credentials) => <Insights credentials={credentials} />}</TransactionSession>;
 }
-function Section({
-  title,
-  query,
-  children,
-  height = 180,
-  right,
-}: {
-  title: string;
-  right?: ReactNode;
-  query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
-  children: ReactNode;
-  height?: number;
-}) {
-  return (
-    <View style={{ gap: 10 }}>
-      <SectionHeader title={title} right={right} />
-      {query.isPending ? (
-        <Skeleton height={height} />
-      ) : query.isError ? (
-        <InlineError message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
-      ) : (
-        children
-      )}
-    </View>
-  );
-}
+
 function Insights({ credentials: c }: { credentials: Credentials }) {
   const toast = useToast();
+  const reducedMotion = useReducedMotion();
   const [period, setPeriod] = useState<InsightPeriod>('this-month');
   const [custom, setCustom] = useState<DayRange>();
   const [customOpen, setCustomOpen] = useState(false);
-  const [periodOpen, setPeriodOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  const chipScroll = useRef<ScrollView>(null);
+  const chipLayouts = useRef<Partial<Record<InsightPeriod, { x: number; width: number }>>>({});
+  const [chipViewportWidth, setChipViewportWidth] = useState(0);
+
   const days = insightRange(period, new Date(), custom);
   const range = dateRange(days.startDate, days.endDate)!;
   const previousDays = previousInsightRange(period, days);
   const previousRange = dateRange(previousDays.startDate, previousDays.endDate)!;
   const granularity = insightGranularity(days);
+
+  useEffect(() => {
+    const layout = chipLayouts.current[period];
+    if (!layout || !chipViewportWidth) return;
+    const x = Math.max(0, layout.x + layout.width / 2 - chipViewportWidth / 2);
+    chipScroll.current?.scrollTo({ x, animated: !reducedMotion });
+  }, [period, custom, chipViewportWidth, reducedMotion]);
+
   const summary = useQuery({
     queryKey: queryKeys.summary(c.apiUrl, range),
     queryFn: ({ signal }) => fetchSummary(c, range, signal),
@@ -87,6 +81,10 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
     queryKey: queryKeys.categorySpending(c.apiUrl, range),
     queryFn: ({ signal }) => fetchCategorySpending(c, range, signal),
   });
+  const previousCategories = useQuery({
+    queryKey: queryKeys.categorySpending(c.apiUrl, previousRange),
+    queryFn: ({ signal }) => fetchCategorySpending(c, previousRange, signal),
+  });
   const trend = useQuery({
     queryKey: queryKeys.periodSpending(c.apiUrl, range, granularity),
     queryFn: ({ signal }) => fetchPeriodSpending(c, range, granularity, signal),
@@ -97,22 +95,20 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
     // Transactions accepts IST date keys; dashboard endpoints accept ISO timestamps.
     queryFn: ({ signal }) => fetchTransactions(c, filters, signal),
   });
-  const banks = useQuery({
-    queryKey: ['sms-coverage', c.apiUrl],
-    queryFn: () => readCachedSmsConfig(c.apiUrl),
-  });
-  function openTransactions(selected = days, category?: string, recipientUuid?: string) {
-    router.navigate({
-      pathname: '/(tabs)/transactions',
+  const banks = useBankNames(c.apiUrl);
+
+  function openTransactions(selected = days, category?: string) {
+    router.push({
+      pathname: '/payments',
       params: encodeFilters({
         ...selected,
         ...(category ? { category: [category] } : {}),
-        ...(recipientUuid ? { recipientUuid } : {}),
         sortBy: 'amount',
         sortOrder: 'desc',
       }),
     });
   }
+
   async function refresh() {
     setRefreshing(true);
     try {
@@ -120,156 +116,232 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
         summary.refetch(),
         previous.refetch(),
         categories.refetch(),
+        previousCategories.refetch(),
         trend.refetch(),
         largest.refetch(),
-        banks.refetch(),
       ]);
     } finally {
       setRefreshing(false);
     }
   }
+
   const total = summary.data?.totalSpend ?? 0;
+  const count = summary.data?.transactionCount ?? 0;
+  const emptyPeriod = summary.isSuccess && count === 0;
+  // One message when nothing could load, instead of one per section.
+  const unreachable = summary.isError && trend.isError && categories.isError && largest.isError;
   const previousTotal = previous.data?.totalSpend ?? 0;
-  const change = total - previousTotal;
+  const avgPerDay = rangeDays(days) > 0 ? Math.round(total / rangeDays(days)) : 0;
+  const comparison = buildComparisonCopy({
+    total,
+    previousTotal,
+    period,
+    currentDays: days,
+    previousDays,
+  });
   const buckets = trendBuckets(days, granularity, trend.data ?? []);
-  const cadence = granularity === 'day' ? 'Daily' : granularity === 'week' ? 'Weekly' : 'Monthly';
+  const hasTrendSpend = Boolean(trend.data?.some((row) => row.transactionCount > 0));
+  const previousLabel = previousPeriodPhrase(previousDays, days);
+  const categoryComparison = categoryComparisonState({
+    current: categories.data,
+    previous: previousCategories.data,
+    previousLabel,
+  });
+
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <AppHeader section="Insights" />
-      <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
-      >
-        <SelectRow
-          label="Period"
-          icon={Calendar}
-          chevron="down"
-          value={
-            period === 'custom'
-              ? `${dayLabel(days.startDate)} – ${dayLabel(days.endDate)}`
-              : insightPeriods.find(([value]) => value === period)?.[1]
-          }
-          placeholder="This month"
-          chosen={period !== 'this-month'}
-          onPress={() => setPeriodOpen(true)}
-        />
-        <Text style={type.muted}>
-          {dayLabel(days.startDate)} – {dayLabel(days.endDate)} · IST
-        </Text>
-        <Section title="Spending in this period" query={summary} height={190}>
-          <Panel tone="mint" raised style={{ padding: 16, gap: 10 }}>
-            <Text style={[type.number, { fontSize: 36 }]}>{formatCurrency(total)}</Text>
-            <Text style={type.body}>{summary.data?.transactionCount ?? 0} transactions</Text>
-            {previous.isPending ? (
-              <Skeleton height={44} />
-            ) : previous.isError ? (
-              <InlineError message={errorMessage(previous.error)} onRetry={() => void previous.refetch()} />
-            ) : (
-              <>
-                <Text style={type.body}>
-                  {previousTotal > 0
-                    ? `${Math.abs((change / previousTotal) * 100).toFixed(1)}% ${change > 0 ? 'more' : change < 0 ? 'less' : 'change'} (${formatCurrency(Math.abs(change))})`
-                    : total > 0
-                      ? `${formatCurrency(total)} more; no spending in the previous period`
-                      : 'No spending in either period'}{' '}
-                  compared with{' '}
-                  {period === 'this-month' ? 'the same days last month.' : 'the previous period.'}
-                </Text>
-                <Text style={type.muted}>
-                  {dayLabel(previousDays.startDate)} – {dayLabel(previousDays.endDate)}
-                </Text>
-              </>
-            )}
-            <Text style={type.muted}>Based on {banks.data ?? 'Kotak, HDFC'} and manual transactions</Text>
-          </Panel>
-        </Section>
-        <Section title="Where it went" query={categories}>
-          {categories.data?.length ? (
-            <CategoryBars
-              spending={categories.data}
-              onSelect={(category) =>
-                category === 'Uncategorized'
-                  ? router.push({ pathname: '/review', params: encodeFilters(days) })
-                  : openTransactions(days, category)
-              }
-            />
-          ) : (
-            <EmptyState
-              title="No category spending"
-              message="Transactions in this period will appear here."
-            />
-          )}
-        </Section>
-        <Section title={`${cadence} spending`} query={trend} height={240}>
-          {trend.data?.some((row) => row.transactionCount > 0) ? (
-            <SpendingChart
-              key={`${days.startDate}:${days.endDate}`}
-              buckets={buckets}
-              granularity={granularity}
-              average={trend.data.reduce((sum, row) => sum + row.totalSpend, 0) / rangeDays(days)}
-            />
-          ) : (
-            <EmptyState
-              title="No spending yet"
-              message="The trend will appear when this period has transactions."
-            />
-          )}
-        </Section>
-        {trend.data?.some((row) => row.transactionCount > 0) ? (
-          <View style={{ gap: 10 }}>
-            <SectionHeader title={`${cadence} breakdown`} />
-            <SpendingBreakdown buckets={buckets} granularity={granularity} onSelect={(bucket) => openTransactions(bucket)} />
-          </View>
-        ) : null}
-        <Section
-          title="Largest transactions"
-          query={largest}
-          height={360}
-          right={<TextLink label="View all" onPress={() => openTransactions()} />}
+    <TabScreen
+      title="Insights"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+    >
+      <View style={styles.content}>
+        <ScrollView
+          ref={chipScroll}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipsScroll}
+          contentContainerStyle={styles.chipsContent}
+          onLayout={(event) => setChipViewportWidth(event.nativeEvent.layout.width)}
         >
-          {largest.data?.transactions.length ? (
-            largest.data.transactions.map((txn) => (
-              <Pressable
-                key={txn.uuid}
-                accessibilityRole="button"
-                accessibilityLabel={`${txn.recipientDisplayName}, ${formatCurrency(txn.amount)}, ${txn.category ?? 'Uncategorized'}, ${dayLabel(istDateKey(txn.timestamp))}. Open this recipient's Transactions for the selected period.`}
-                onPress={() => openTransactions(days, undefined, txn.recipientUuid)}
+          {insightPeriods.map(([value, label]) => {
+            const chipLabel = value === 'custom' && period === 'custom' && custom ? formatShortRange(days) : label;
+            return (
+              <View
+                key={value}
+                onLayout={(event) => {
+                  chipLayouts.current[value] = {
+                    x: event.nativeEvent.layout.x,
+                    width: event.nativeEvent.layout.width,
+                  };
+                  if (value === period && chipViewportWidth > 0) {
+                    const x = Math.max(
+                      0,
+                      event.nativeEvent.layout.x + event.nativeEvent.layout.width / 2 - chipViewportWidth / 2,
+                    );
+                    chipScroll.current?.scrollTo({ x, animated: false });
+                  }
+                }}
               >
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={{ marginHorizontal: -16, marginBottom: -10 }}
-                >
-                  <LedgerRow
-                    transaction={txn}
-                    disabled
-                    showActions={false}
-                    onClassify={() => undefined}
-                    onIgnore={() => undefined}
-                  />
-                </View>
-              </Pressable>
-            ))
-          ) : (
-            <EmptyState title="No transactions" message="Choose another period to explore your spending." />
-          )}
-        </Section>
-      </ScrollView>
-      <SelectSheet
-        open={periodOpen}
-        title="Period"
-        searchable={false}
-        options={insightPeriods.map(([value, label]) => ({
-          value,
-          label: value === 'custom' ? 'Custom range…' : label,
-        }))}
-        selected={period}
-        onClose={() => setPeriodOpen(false)}
-        onSelect={(value) =>
-          value === 'custom' ? setCustomOpen(true) : setPeriod(value as InsightPeriod)
-        }
-      />
+                <ChoiceChip
+                  label={chipLabel}
+                  selected={period === value}
+                  menu={value === 'custom'}
+                  onPress={() => (value === 'custom' ? setCustomOpen(true) : setPeriod(value))}
+                />
+              </View>
+            );
+          })}
+        </ScrollView>
+
+        {unreachable ? (
+          <InlineError message={errorMessage(summary.error)} disabled={refreshing} onRetry={() => void refresh()} />
+        ) : emptyPeriod ? (
+          <EmptyState
+            icon={ChartNoAxesColumn}
+            title="No spending in this period"
+            message="Your trend, categories and largest payments will appear here once you add an expense."
+            action={{
+              label: 'Add an expense',
+              variant: 'primary',
+              onPress: () => router.push('/transactions/new'),
+            }}
+          />
+        ) : (
+          <>
+            <View style={styles.hero}>
+              {summary.isPending ? (
+                <Skeleton height={106} />
+              ) : summary.isError ? (
+                <InlineError message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} />
+              ) : (
+                <>
+                  <Text
+                    style={type.amount}
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                    accessibilityLabel={`${formatCurrency(total)} spent`}
+                  >
+                    {formatCurrency(total)}
+                  </Text>
+                  {previous.isPending ? (
+                    <Skeleton height={20} style={styles.comparisonSkeleton} />
+                  ) : previous.isError ? (
+                    <InlineError message={errorMessage(previous.error)} onRetry={() => void previous.refetch()} />
+                  ) : (
+                    <Text style={type.muted}>
+                      {comparison.lead ? (
+                        <Text style={[styles.comparisonLead, comparison.tone === 'less' && styles.comparisonLess]}>
+                          {comparison.lead}{' '}
+                        </Text>
+                      ) : null}
+                      {comparison.rest}
+                    </Text>
+                  )}
+                  <Text style={type.muted}>
+                    {count > 0
+                      ? `${paymentCountLabel(count)}, ${formatCurrency(avgPerDay)} a day`
+                      : 'No payments in this period'}
+                  </Text>
+                </>
+              )}
+            </View>
+
+            <View style={styles.section}>
+              {trend.isPending ? (
+                <Skeleton height={212} />
+              ) : trend.isError ? (
+                <InlineError message={errorMessage(trend.error)} onRetry={() => void trend.refetch()} />
+              ) : hasTrendSpend ? (
+                <SpendingChart
+                  key={`${days.startDate}:${days.endDate}:${granularity}`}
+                  buckets={buckets}
+                  granularity={granularity}
+                  onSelectBucket={(bucket) => openTransactions(bucket)}
+                />
+              ) : (
+                <EmptyState
+                  title="No spending yet"
+                  message="The trend will appear when this period has payments."
+                />
+              )}
+            </View>
+
+            <View style={styles.section}>
+              <View>
+                <SectionHeader title="Categories" />
+                {categoryComparison.status === 'ready' ? (
+                  <Text style={type.muted}>Compared with {previousLabel}</Text>
+                ) : categoryComparison.status === 'unfiled' ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${categoryComparison.message} Open payments to file`}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/review',
+                        params: encodeFilters(categoryComparison.target === 'current' ? days : previousDays),
+                      })
+                    }
+                    style={({ pressed }) => [styles.quietNotice, pressed && styles.pressed]}
+                  >
+                    <Text style={type.muted}>
+                      {categoryComparison.message}{' '}
+                      <Text style={styles.quietAction}>{categoryComparison.actionLabel}</Text>
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {categories.isPending ? (
+                <Skeleton height={180} />
+              ) : categories.isError ? (
+                <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
+              ) : categories.data?.length ? (
+                <CategoryBreakdown
+                  spending={categories.data}
+                  previous={categoryComparison.status === 'ready' ? previousCategories.data : undefined}
+                  onSelect={(category) =>
+                    category === 'Uncategorized'
+                      ? router.push({ pathname: '/review', params: encodeFilters(days) })
+                      : openTransactions(days, category)
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title="No category spending"
+                  message="Payments in this period will appear here."
+                />
+              )}
+            </View>
+
+            <View style={styles.section}>
+              <SectionHeader
+                title="Largest payments"
+                right={largest.data?.transactions.length ? <TextLink label="See all" onPress={() => openTransactions()} /> : null}
+              />
+              {largest.isPending ? (
+                <Skeleton height={240} />
+              ) : largest.isError ? (
+                <InlineError message={errorMessage(largest.error)} onRetry={() => void largest.refetch()} />
+              ) : largest.data?.transactions.length ? (
+                <Group inset={MARK_INSET}>
+                  {largest.data.transactions.map((txn) => (
+                    <TransactionRow
+                      key={txn.uuid}
+                      transaction={txn}
+                      meta="date"
+                      onPress={(item) => router.push({ pathname: '/transactions/[id]', params: { id: item.uuid } })}
+                    />
+                  ))}
+                </Group>
+              ) : (
+                <EmptyState title="No payments" message="Choose another period to explore your spending." />
+              )}
+            </View>
+
+            <InfoNote>Covers bank SMS from {banks ?? 'Kotak, HDFC'} and payments you add yourself.</InfoNote>
+          </>
+        )}
+      </View>
+
       {customOpen ? (
         <PeriodRangeSheet
           startDate={days.startDate}
@@ -295,6 +367,20 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
           }}
         />
       ) : null}
-    </SafeAreaView>
+    </TabScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  content: { gap: space.section, paddingTop: 4 },
+  chipsScroll: { marginHorizontal: -space.screen },
+  chipsContent: { paddingHorizontal: space.screen, gap: 8 },
+  hero: { gap: 4, marginTop: -8 },
+  comparisonSkeleton: { width: '70%', borderRadius: 8 },
+  comparisonLead: { fontFamily: fonts.semibold, color: colors.foreground },
+  comparisonLess: { color: colors.primaryInk },
+  section: { gap: 12 },
+  quietNotice: { minHeight: 32, justifyContent: 'center' },
+  quietAction: { fontFamily: fonts.semibold, color: colors.primaryInk },
+  pressed: { opacity: 0.6 },
+});

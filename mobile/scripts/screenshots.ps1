@@ -27,9 +27,9 @@ $metroPort = 8082
 $devClientUrl = "exp+trackcrow-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A$metroPort"
 $expected = @(
   '01-overview', '02-transactions', '03-transaction-filters', '04-transaction-detail', '05-category-picker',
-  '06-add-transaction', '07-review', '08-recipients', '09-recipient-detail', '10-rules', '11-rule-editor',
-  '12-insights', '13-more', '14-categories', '15-accounts', '16-settings', '17-diagnostics',
-  '18-onboarding-welcome', '19-onboarding-bank', '20-onboarding-sms'
+  '06-add-expense', '07-review', '08-recipients', '09-recipient-detail', '10-rules', '11-rule-editor',
+  '12-insights', '13-more', '14-categories', '15-accounts', '16-connection', '17-diagnostics',
+  '18-onboarding-sms'
 )
 
 New-Item -ItemType Directory -Force $logDir | Out-Null

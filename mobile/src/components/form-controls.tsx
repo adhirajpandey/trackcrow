@@ -1,35 +1,39 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { ChevronDown, ChevronRight, X, type LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { colors, fonts, minTarget, radii } from '../theme';
-import { type } from './ui';
+import { ripple, type } from './ui';
 
 export function FormField({
   label,
   required = false,
   optional = false,
   error,
+  hint,
   children,
 }: {
   label: string;
   required?: boolean;
   optional?: boolean;
   error?: string;
+  hint?: string;
   children: ReactNode;
 }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>
+      <Text style={type.label}>
         {label}
         {required ? <Text style={styles.required}> *</Text> : null}
-        {optional ? <Text style={styles.optional}> (optional)</Text> : null}
+        {optional ? ' (optional)' : null}
       </Text>
       {children}
       {error ? (
         <Text accessibilityRole="alert" style={type.error}>
           {error}
         </Text>
+      ) : hint ? (
+        <Text style={type.muted}>{hint}</Text>
       ) : null}
     </View>
   );
@@ -37,46 +41,58 @@ export function FormField({
 
 export function FormInput({
   prefix,
-  segmented = false,
   inSheet = false,
   multiline,
   style,
+  onFocus,
+  onBlur,
   ...props
 }: TextInputProps & {
   prefix?: string;
-  segmented?: boolean;
   /** Inside a bottom sheet, use its input so the sheet moves with the keyboard. */
   inSheet?: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
   const Input = inSheet ? BottomSheetTextInput : TextInput;
   return (
-    <View style={[styles.box, multiline && styles.multiline]}>
-      {prefix ? (
-        <View style={segmented ? styles.segment : undefined}>
-          <Text style={styles.prefix}>{prefix}</Text>
-        </View>
-      ) : null}
+    <View
+      // Fading a view that can collapse moves its input to another parent. On Android that crashes a
+      // release build when the screen closes in the same moment, such as after signing in.
+      collapsable={false}
+      style={[
+        styles.box,
+        multiline && styles.multiline,
+        focused && styles.focused,
+        props.editable === false && styles.disabled,
+      ]}
+    >
+      {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
       <Input
         placeholderTextColor={colors.mutedForeground}
         multiline={multiline}
         {...props}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
         style={[styles.text, multiline && styles.multilineText, style]}
       />
     </View>
   );
 }
 
+/** A field that opens a picker. */
 export function SelectRow({
   label,
   value,
   placeholder,
   icon: Icon,
-  segmented = false,
   chevron = 'right',
-  chosen = false,
   disabled = false,
-  readOnly = false,
-  trailing,
   onPress,
   onClear,
 }: {
@@ -84,57 +100,38 @@ export function SelectRow({
   value?: string;
   placeholder: string;
   icon?: LucideIcon;
-  segmented?: boolean;
   chevron?: 'right' | 'down' | 'none';
-  chosen?: boolean;
   disabled?: boolean;
-  readOnly?: boolean;
-  /** Replaces the chevron, for rows that open something other than a picker. */
-  trailing?: LucideIcon;
   onPress: () => void;
   onClear?: () => void;
 }) {
-  const Chevron = trailing ?? (chevron === 'down' ? ChevronDown : ChevronRight);
-  const tint = disabled ? colors.mutedForeground : colors.foreground;
+  const Chevron = chevron === 'down' ? ChevronDown : ChevronRight;
   return (
-    <View style={[styles.box, chosen && styles.chosen, disabled && styles.disabled]}>
+    <View collapsable={false} style={[styles.box, styles.selectBox, disabled && styles.disabled]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${value ?? 'not set'}`}
-        accessibilityState={{ disabled: disabled || readOnly }}
-        disabled={disabled || readOnly}
+        accessibilityState={{ disabled }}
+        android_ripple={ripple}
+        disabled={disabled}
         onPress={onPress}
         style={styles.press}
       >
-        {Icon ? (
-          <View style={segmented ? styles.segment : undefined}>
-            <Icon size={18} color={tint} />
-          </View>
-        ) : null}
-        <Text style={[value ? styles.value : styles.placeholder, disabled && styles.disabledText]} numberOfLines={1}>
+        {Icon ? <Icon size={20} color={colors.mutedForeground} /> : null}
+        <Text style={value ? styles.value : styles.placeholder} numberOfLines={1}>
           {value ?? placeholder}
         </Text>
+        {chevron !== 'none' && !(onClear && value) ? <Chevron size={20} color={colors.mutedForeground} /> : null}
       </Pressable>
-      {onClear && value && !readOnly ? (
+      {onClear && value ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Clear ${label.toLocaleLowerCase()}`}
-          hitSlop={12}
           disabled={disabled}
           onPress={onClear}
+          style={styles.clear}
         >
-          <X size={18} color={colors.foreground} />
-        </Pressable>
-      ) : null}
-      {chevron !== 'none' && !readOnly ? (
-        <Pressable
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          disabled={disabled}
-          onPress={onPress}
-          hitSlop={8}
-        >
-          <Chevron size={18} color={tint} />
+          <X size={20} color={colors.mutedForeground} />
         </Pressable>
       ) : null}
     </View>
@@ -143,36 +140,34 @@ export function SelectRow({
 
 const styles = StyleSheet.create({
   field: { gap: 6 },
-  label: { fontFamily: fonts.semibold, fontSize: 14, color: colors.secondaryForeground },
   required: { color: colors.destructiveInk },
-  optional: { fontFamily: fonts.regular },
   box: {
-    minHeight: minTarget + 4,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    gap: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.field,
     borderRadius: radii.md,
     backgroundColor: colors.card,
   },
-  multiline: { minHeight: 88, alignItems: 'flex-start' },
-  prefix: { fontFamily: fonts.semibold, fontSize: 17, color: colors.foreground },
-  segment: {
-    alignSelf: 'stretch',
-    justifyContent: 'center',
-    paddingRight: 12,
-    marginVertical: -1,
-    borderRightWidth: 1.5,
-    borderRightColor: colors.border,
-  },
-  text: { flex: 1, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 16, color: colors.foreground },
+  focused: { borderWidth: 2, paddingHorizontal: 13, borderColor: colors.border },
+  selectBox: { paddingHorizontal: 0, overflow: 'hidden' },
+  multiline: { minHeight: 96, alignItems: 'flex-start' },
+  prefix: { fontFamily: fonts.semibold, fontSize: 18, color: colors.foreground },
+  text: { flex: 1, paddingVertical: 11, fontFamily: fonts.regular, fontSize: 16, color: colors.foreground },
   multilineText: { textAlignVertical: 'top' },
-  press: { flex: 1, minHeight: minTarget, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  value: { flex: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.foreground },
-  placeholder: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.mutedForeground },
-  chosen: { backgroundColor: colors.paperMint },
-  disabled: { backgroundColor: colors.muted, borderColor: colors.input },
-  disabledText: { color: colors.mutedForeground },
+  press: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+  },
+  clear: { minWidth: minTarget, minHeight: minTarget, alignItems: 'center', justifyContent: 'center' },
+  value: { flex: 1, fontFamily: fonts.medium, fontSize: 16, color: colors.foreground },
+  placeholder: { flex: 1, fontFamily: fonts.regular, fontSize: 16, color: colors.mutedForeground },
+  disabled: { opacity: 0.5 },
 });

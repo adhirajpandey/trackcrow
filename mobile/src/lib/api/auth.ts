@@ -5,12 +5,12 @@ export type GoogleSession = { token: string; user: { name: string; email: string
 /** Reads the Google web client ID the server verifies ID tokens against. */
 export async function fetchGoogleClientId(apiUrl: string): Promise<string> {
   const response = await send(`${normalizeApiUrl(apiUrl)}/api/mobile/auth/google`, {});
-  if (response.status === 404) throw new ApiError('This server does not support Google sign-in.', 404);
-  if (response.status === 503) throw new ApiError('Google sign-in is not configured on this server.', 503);
+  if (response.status === 404) throw new ApiError('This server doesn’t support Google sign-in. Use an access token.', 404);
+  if (response.status === 503) throw new ApiError('Google sign-in isn’t set up on this server. Use an access token.', 503);
   if (!response.ok) throw await responseError(response);
   const { webClientId } = await readJson<{ webClientId?: unknown }>(response);
   if (typeof webClientId !== 'string' || !webClientId) {
-    throw new ApiError('TrackCrow returned an unreadable response.', response.status);
+    throw new ApiError('TrackCrow sent a reply this app couldn’t read. Try again.', response.status);
   }
   return webClientId;
 }
@@ -23,12 +23,12 @@ export async function exchangeGoogleIdToken(apiUrl: string, idToken: string): Pr
     body: JSON.stringify({ idToken }),
   });
   if (response.status === 401) {
-    throw new ApiError('TrackCrow could not verify this Google account. Use a verified Google account.', 401);
+    throw new ApiError('TrackCrow couldn’t verify this Google account. Try another one.', 401);
   }
   if (!response.ok) throw await responseError(response);
   const session = await readJson<Partial<GoogleSession>>(response);
   if (typeof session.token !== 'string' || typeof session.user?.email !== 'string') {
-    throw new ApiError('TrackCrow returned an unreadable response.', response.status);
+    throw new ApiError('TrackCrow sent a reply this app couldn’t read. Try again.', response.status);
   }
   return { token: session.token, user: { name: session.user.name ?? '', email: session.user.email } };
 }

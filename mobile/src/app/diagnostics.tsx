@@ -1,11 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { openAppInfo } from '../lib/android-setup';
 import { FormField, FormInput } from '../components/form-controls';
-import { TransactionPage } from '../components/transactions/shared';
-import { Button, InfoNote, Panel, type } from '../components/ui';
+import { StackScreen } from '../components/screen';
+import { locationLabels } from '../components/payment-location';
+import { formatTransactionTime } from '../lib/format';
+import { importStatus } from '../lib/import-status';
+import { useSetupMode } from '../lib/onboarding';
+import { Button, DetailRow, Group, InfoNote, ListRow, Panel, type } from '../components/ui';
+import { ChevronRight } from 'lucide-react-native';
+import { colors } from '../theme';
+import { useBankNames } from '../lib/use-bank-names';
 import { useToast } from '../components/toast-host';
 import { useCredentials } from '../lib/credentials';
 import { DEFAULT_API_URL, normalizeApiUrl } from '../lib/api/client';
@@ -13,7 +21,6 @@ import { sendDiagnosticReport, type DiagnosticReport } from '../lib/api/diagnost
 import { debugLog } from '../lib/debug-log';
 import { usePaymentLocation, useSmsIngestion } from '../lib/sms-ingestion';
 import { validateSmsConfig } from '../lib/sms-config';
-import { colors, fonts } from '../theme';
 
 export default function DiagnosticsScreen() {
   const { state } = useCredentials();
@@ -27,6 +34,7 @@ export default function DiagnosticsScreen() {
   const [preview, setPreview] = useState<DiagnosticReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const page = useRef<ScrollView>(null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -92,45 +100,51 @@ export default function DiagnosticsScreen() {
       toast({ message: 'Diagnostic report sent.' });
       setPreview(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not send report. Try again.');
+      setError(caught instanceof Error ? caught.message : 'Couldn’t send the report. Try again.');
     } finally {
       setBusy(false);
     }
   }
-  const details: [string, string, boolean?][] = [
+  const setup = useSetupMode(apiUrl);
+  const status = importStatus(sms, Boolean(credentials), setup.mode === 'sms', useBankNames(apiUrl));
+  const details: [string, string][] = [
     ['App version', `${appVersion} (${versionCode})`],
-    ['Device', `Android ${device.androidVersion} · ${device.model}`],
-    ['SMS permission', sms.permission, sms.permission !== 'granted'],
-    ['SMS import', sms.enabled ? 'On' : 'Off · manual tracking'],
-    ['SMS config', String(config.version)],
-    ['Last config fetch', config.lastFetch ? new Date(config.lastFetch).toLocaleString() : 'Not recorded'],
-    ['Payment location', location.state, location.state === 'needs_background' || location.state === 'blocked'],
-    ['Pending queue', String(sms.pending)],
-    ['Last import', sms.lastImportAt ? new Date(sms.lastImportAt).toLocaleString() : 'No imports yet'],
+    ['Device', `Android ${device.androidVersion}, ${device.model}`],
+    [
+      'SMS permission',
+      sms.permission === 'granted' ? 'Allowed' : sms.permission === 'never_ask_again' ? 'Blocked' : 'Denied',
+    ],
+    ['Bank SMS', status.label],
+    ['Bank list version', String(config.version)],
+    ['Bank list checked', config.lastFetch ? formatTransactionTime(new Date(config.lastFetch).toISOString()) : 'Not recorded'],
+    ['Payment location', locationLabels[location.state]],
+    ['Waiting to be saved', String(sms.pending)],
+    ['Last tracked', sms.lastImportAt ? formatTransactionTime(new Date(sms.lastImportAt).toISOString()) : 'Nothing yet'],
     ['Account', credentials ? 'Signed in' : 'Signed out'],
   ];
   return (
-    <TransactionPage title="Diagnostics" heading="Diagnostics" fallback="/(tabs)/more">
-      <Panel style={styles.phone}>
-        <Text style={type.heading}>This phone</Text>
-        <View style={styles.details}>
-          {details.map(([label, value, warn]) => (
-            <View key={label} style={styles.detail}>
-              <Text style={[type.muted, styles.detailLabel]}>{label}</Text>
-              <Text style={[styles.detailValue, warn && styles.warn]}>{value}</Text>
-            </View>
-          ))}
-        </View>
-        <Button label="Open app settings" variant="secondary" onPress={() => void Linking.openSettings()} />
-      </Panel>
+    <StackScreen title="Diagnostics" fallback="/(tabs)/more" scrollRef={page}>
+      <Text style={type.heading}>{status.message}</Text>
+      <Group>
+        {details.map(([label, value]) => (
+          <DetailRow key={label} label={label} value={value} />
+        ))}
+      </Group>
+      <Button
+        label="Open App info"
+        variant="secondary"
+        onPress={() =>
+          void openAppInfo().catch(() => toast({ message: 'Couldn’t open Android settings.' }))
+        }
+      />
       <InfoNote>
-        Only Send report uploads this preview. Logs contain fixed diagnostic values. Your optional note is
-        included exactly as shown; avoid personal or financial details.
+        Nothing is sent until you tap Send report. The logs hold app events only, never SMS text or sign-in
+        details. Your note is sent as written, so leave out personal and bank details.
       </InfoNote>
-      <FormField label="Optional note">
+      <FormField label="Note" optional>
         <FormInput
           accessibilityLabel="Optional note"
-          placeholder="Add a note (optional)"
+          placeholder="What happened?"
           value={note}
           multiline
           maxLength={4000}
@@ -141,35 +155,50 @@ export default function DiagnosticsScreen() {
           }}
         />
       </FormField>
-      <Button label="Preview report" disabled={busy} onPress={() => void buildPreview()} />
-      {preview ? (
-        <Panel style={styles.preview}>
-          <Text selectable style={type.body}>
-            {JSON.stringify(preview, null, 2)}
-          </Text>
-        </Panel>
-      ) : null}
+      <Button
+        label="Preview report"
+        variant={preview ? 'secondary' : 'primary'}
+        disabled={busy}
+        onPress={() => void buildPreview()}
+      />
       {error ? (
         <Text accessibilityRole="alert" style={type.error}>
           {error}
         </Text>
       ) : null}
-      {!credentials ? <Text style={type.muted}>Sign in in Settings to send a report.</Text> : null}
-      <Button
-        label={busy ? 'Sending…' : 'Send report'}
-        disabled={busy || !credentials || !preview}
-        onPress={() => void sendReport()}
-      />
-    </TransactionPage>
+      {preview ? (
+        // The report is added below the button, usually off screen, so the page moves down to it.
+        <View
+          style={styles.report}
+          onLayout={({ nativeEvent }) => page.current?.scrollTo({ y: nativeEvent.layout.y - 12, animated: true })}
+        >
+          {credentials ? (
+            <Button
+              label={busy ? 'Sending…' : 'Send report'}
+              disabled={busy}
+              onPress={() => void sendReport()}
+            />
+          ) : (
+            <Button label="Sign in to send a report" onPress={() => router.push('/settings')} />
+          )}
+          <Text style={type.muted}>Press and hold the preview to copy it.</Text>
+          <Panel style={{ padding: 12 }}>
+            <Text selectable style={type.body}>
+              {JSON.stringify(preview, null, 2)}
+            </Text>
+          </Panel>
+        </View>
+      ) : null}
+      <Group>
+        <ListRow
+          title="Advanced connection"
+          subtitle="For people who run their own TrackCrow server"
+          trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
+          onPress={() => router.push({ pathname: '/settings', params: { advanced: '1' } })}
+        />
+      </Group>
+    </StackScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  phone: { padding: 16, gap: 12 },
-  details: { gap: 8 },
-  detail: { flexDirection: 'row', gap: 12 },
-  detailLabel: { width: 128 },
-  detailValue: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.foreground },
-  warn: { color: colors.destructiveInk },
-  preview: { padding: 12 },
-});
+const styles = StyleSheet.create({ report: { gap: 16 } });

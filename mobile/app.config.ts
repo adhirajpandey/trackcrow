@@ -1,15 +1,26 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-// APP_VARIANT=development builds TrackCrow Dev, a development client that installs beside the
-// release app. Without it, the config is the production app defined in app.json.
-const variant = process.env.APP_VARIANT || 'production';
-if (variant !== 'production' && variant !== 'development') {
-  throw new Error(`Unknown APP_VARIANT "${variant}". Use "development" or leave it unset.`);
-}
-
 export default ({ config }: ConfigContext): ExpoConfig => {
+  const variant = process.env.APP_VARIANT || 'production';
+  if (variant !== 'production' && variant !== 'development') {
+    throw new Error(`Unknown APP_VARIANT "${variant}".`);
+  }
   const base = config as ExpoConfig;
-  if (variant === 'production') return base;
+  if (variant === 'production') return {
+    ...base,
+    android: {
+      ...base.android,
+      // Added by libraries for features this app doesn't use. People see this list before they install.
+      blockedPermissions: [
+        ...(base.android?.blockedPermissions ?? []),
+        'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.USE_BIOMETRIC',
+        'android.permission.USE_FINGERPRINT',
+      ],
+    },
+  };
   return {
     ...base,
     name: 'TrackCrow Dev',

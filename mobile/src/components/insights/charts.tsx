@@ -1,230 +1,321 @@
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
 import type { CategorySpend } from '../../lib/api/dashboard';
-import { formatCurrency, formatPercent } from '../../lib/format';
-import type { DayRange, Granularity, TrendBucket } from '../../lib/insights-ranges';
-import { dayLabel } from '../../lib/transaction-dates';
-import { colors, fonts, radii } from '../../theme';
-import { Panel, type } from '../ui';
+import { formatCurrency } from '../../lib/format';
+import {
+  chartAxisTicks,
+  chartBucketTitle,
+  chartScale,
+  formatCompactCurrency,
+  formatWholePercent,
+  paymentCountLabel,
+  placeCapLabels,
+  scaledBarHeight,
+} from '../../lib/insights-copy';
+import type { Granularity, TrendBucket } from '../../lib/insights-ranges';
+import { categoryVisual, colors, fonts, radii } from '../../theme';
+import { CategoryMark } from '../category-mark';
+import { Group, HeaderIconButton, ListRow, MARK_INSET, Panel, ripple, type } from '../ui';
 
-export function CategoryBars({
-  spending,
-  onSelect,
-}: {
-  spending: CategorySpend[];
-  onSelect: (category: string) => void;
-}) {
-  const sorted = [...spending].sort((a, b) => b.totalSpend - a.totalSpend);
-  const total = sorted.reduce((sum, row) => sum + row.totalSpend, 0);
-  return (
-    <Panel style={{ padding: 14, gap: 8 }}>
-      {sorted.map((row) => (
-        <Pressable
-          key={row.category}
-          accessibilityRole="button"
-          accessibilityLabel={`${row.category}, ${formatCurrency(row.totalSpend)}, ${formatPercent(row.totalSpend, total)} of spending, ${row.transactionCount} transactions. ${row.category === 'Uncategorized' ? 'Open review queue' : 'Open filtered Transactions'}.`}
-          onPress={() => onSelect(row.category)}
-          style={{ minHeight: 64, gap: 6, paddingVertical: 8 }}
-        >
-          <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
-            <Text style={[type.body, { flex: 1 }]}>{row.category}</Text>
-            <Text style={type.number}>
-              {formatCurrency(row.totalSpend)} · {formatPercent(row.totalSpend, total)}
-            </Text>
-          </View>
-          <View style={{ height: 12, backgroundColor: colors.muted, borderRadius: 6, overflow: 'hidden' }}>
-            <View
-              style={{
-                height: 12,
-                width: `${total ? (row.totalSpend / total) * 100 : 0}%`,
-                backgroundColor: row.category === 'Uncategorized' ? colors.accent : colors.primary,
-              }}
-            />
-          </View>
-        </Pressable>
-      ))}
-    </Panel>
-  );
-}
-
-const AXIS = 150;
-const HEADROOM = 52;
-const LABEL_WIDTH = 34;
-
-function compactAmount(value: number) {
-  if (value >= 100_000) return `${+(value / 100_000).toFixed(1)}L`;
-  if (value >= 1_000) return `${+(value / 1_000).toFixed(1)}K`;
-  return String(Math.round(value));
-}
-
-function niceStep(maximum: number) {
-  const raw = maximum / 3;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  return [1, 2, 2.5, 5, 10].map((factor) => factor * power).find((step) => step >= raw) ?? raw;
-}
-
-export function bucketLabel(bucket: TrendBucket, granularity: Granularity, short = false) {
-  const [year, month, day] = bucket.startDate.split('-').map(Number);
-  if (granularity === 'month') return short ? monthNames[month - 1] : `${monthNames[month - 1]} ${year}`;
-  if (short) return `${day} ${monthNames[month - 1]}`;
-  return granularity === 'week' && bucket.endDate !== bucket.startDate
-    ? `${dayLabel(bucket.startDate).slice(0, -5)} – ${dayLabel(bucket.endDate)}`
-    : dayLabel(bucket.startDate);
-}
-
-const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const CHART_HEIGHT = 136;
+const BAR_MAX_HEIGHT = 128;
+const MAX_FIT_BARS = 32;
+const SCROLL_SLOT_WIDTH = 22;
 
 export function SpendingChart({
   buckets,
   granularity,
-  average,
+  onSelectBucket,
 }: {
   buckets: TrendBucket[];
   granularity: Granularity;
-  average: number;
+  onSelectBucket: (bucket: TrendBucket) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const maximum = Math.max(0, ...buckets.map((bucket) => bucket.totalSpend));
-  const peak = buckets.findIndex((bucket) => bucket.totalSpend === maximum);
+  const fontScale = Math.max(1, useWindowDimensions().fontScale);
+  const scale = chartScale(buckets.map((bucket) => bucket.totalSpend));
+  const peakIndex =
+    scale.max > 0
+      ? buckets.findIndex((bucket) => bucket.totalSpend === scale.max)
+      : Math.max(0, buckets.length - 1);
   const [chosen, setChosen] = useState<number | null>(null);
-  const selected = chosen ?? peak;
-  const step = maximum > 0 ? niceStep(maximum) : 1;
-  const top = Math.max(step, Math.ceil(maximum / step) * step);
-  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step).reverse();
-  const plot = Math.max(0, width - LABEL_WIDTH);
-  const slot = Math.max(plot / Math.max(1, buckets.length), 44);
-  const inner = slot * buckets.length;
+  const selected = chosen !== null && chosen < buckets.length ? chosen : peakIndex;
   const bucket = buckets[selected];
-  return (
-    <Panel style={styles.chart}>
-      <Text style={type.muted}>Daily average: {formatCurrency(average)}</Text>
-      <View style={styles.chartBody} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-        <View style={[styles.axis, { height: AXIS, marginTop: HEADROOM }]}>
-          {ticks.map((tick) => (
-            <Text key={tick} style={styles.tick}>
-              {compactAmount(tick)}
+
+  const scrollable = buckets.length > MAX_FIT_BARS;
+  const slot = width > 0 ? (scrollable ? SCROLL_SLOT_WIDTH : width / Math.max(1, buckets.length)) : 0;
+  const innerWidth = scrollable ? slot * buckets.length : width;
+  const barWidth = Math.max(4, Math.min(20, Math.floor(slot * 0.58)));
+  const ticks = chartAxisTicks(buckets, granularity);
+  const capLabels = scale.capped
+    ? placeCapLabels(
+        scale.cappedIndices.map((index) => {
+          const label = formatCompactCurrency(buckets[index].totalSpend);
+          return {
+            index,
+            label,
+            weight: index === selected ? Infinity : buckets[index].totalSpend,
+            center: (index + 0.5) * slot,
+            width: Math.ceil((label.length * 7.8 + 8) * fontScale),
+          };
+        }),
+        innerWidth,
+      )
+    : [];
+  const capLabelHeight = Math.ceil(18 * fontScale);
+
+  const plotContent = width > 0 ? (
+    <View style={{ width: innerWidth }}>
+      {scale.capped ? (
+        <View
+          style={[styles.capLabels, { height: capLabelHeight }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {capLabels.map((item) => (
+            <Text
+              key={item.index}
+              numberOfLines={1}
+              style={[
+                type.caption,
+                styles.capLabel,
+                item.index === selected && styles.capLabelSelected,
+                { left: item.left, width: item.width },
+              ]}
+            >
+              {item.label}
             </Text>
           ))}
         </View>
-        {width ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: plot }}>
-            <View style={{ width: inner }}>
-              <View style={[styles.plot, { height: AXIS + HEADROOM }]}>
-                {ticks.map((tick) => (
-                  <View key={tick} style={[styles.grid, { bottom: (tick / top) * AXIS }]} />
-                ))}
-                {buckets.map((item, index) => (
-                  <Pressable
-                    key={item.period}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: index === selected }}
-                    accessibilityLabel={`${bucketLabel(item, granularity)}, ${formatCurrency(item.totalSpend)}, ${item.transactionCount} transactions`}
-                    onPress={() => setChosen(index)}
-                    style={[styles.slot, { width: slot }]}
-                  >
-                    <View
-                      style={[
-                        styles.bar,
-                        {
-                          height: (item.totalSpend / top) * AXIS,
-                          backgroundColor: index === selected && maximum > 0 ? colors.accent : colors.primary,
-                        },
-                      ]}
-                    />
-                  </Pressable>
-                ))}
-                {bucket && maximum > 0 ? (
-                  <View
+      ) : null}
+      <View style={styles.plot}>
+        {buckets.map((item, index) => {
+          const isSelected = index === selected;
+          const scaled = scale.bars[index];
+          const hasSpend = scaled.value > 0;
+          const height = scaledBarHeight(scaled, BAR_MAX_HEIGHT);
+          const radius = Math.min(4, barWidth / 2, height / 2);
+          const fill = isSelected
+            ? colors.foreground
+            : hasSpend
+              ? colors.active
+              : colors.well;
+          return (
+            <Pressable
+              key={item.period}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`${chartBucketTitle(item, granularity)}, ${formatCurrency(item.totalSpend)}, ${paymentCountLabel(item.transactionCount)}`}
+              onPress={() => setChosen(index)}
+              style={[styles.slot, { width: slot }]}
+            >
+              <View
+                style={{
+                  width: barWidth,
+                  height,
+                  backgroundColor: fill,
+                  borderTopLeftRadius: radius,
+                  borderTopRightRadius: radius,
+                }}
+              >
+                {scaled.capped ? (
+                  <Svg
+                    width={barWidth + 2}
+                    height={10}
+                    style={styles.barBreak}
                     pointerEvents="none"
-                    style={[
-                      styles.tooltip,
-                      {
-                        left: Math.min(Math.max(0, selected * slot + slot / 2 - 60), inner - 120),
-                        bottom: (bucket.totalSpend / top) * AXIS + 6,
-                      },
-                    ]}
                   >
-                    <Text style={styles.tooltipAmount}>{formatCurrency(bucket.totalSpend)}</Text>
-                    <Text style={styles.tooltipCount}>
-                      {bucket.transactionCount} {bucket.transactionCount === 1 ? 'transaction' : 'transactions'}
-                    </Text>
-                  </View>
+                    <Polygon
+                      points={`0,6 ${barWidth + 2},0 ${barWidth + 2},4 0,10`}
+                      fill={colors.background}
+                    />
+                  </Svg>
                 ) : null}
               </View>
-              <View style={styles.labels}>
-                {buckets.map((item) => (
-                  <Text key={item.period} style={[styles.dateLabel, { width: slot }]} numberOfLines={1}>
-                    {bucketLabel(item, granularity, true)}
-                  </Text>
-                ))}
-              </View>
-            </View>
-          </ScrollView>
-        ) : null}
+            </Pressable>
+          );
+        })}
       </View>
-    </Panel>
+      <View style={styles.axis} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {ticks.map((tick) => {
+          const isFirst = tick.index === 0;
+          const isLast = tick.index === buckets.length - 1;
+          const center = (tick.index + 0.5) * slot;
+          const alignStyle =
+            isFirst && !isLast
+              ? styles.axisFirst
+              : isLast && !isFirst
+                ? styles.axisLast
+                : { left: Math.max(0, Math.min(innerWidth - 56, center - 28)), width: 56, textAlign: 'center' as const };
+          return (
+            <Text key={`${tick.index}:${tick.label}`} numberOfLines={1} style={[type.caption, styles.axisLabel, alignStyle]}>
+              {tick.label}
+            </Text>
+          );
+        })}
+      </View>
+    </View>
+  ) : null;
+
+  return (
+    <View style={styles.chartWrap}>
+      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        {scrollable ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {plotContent}
+          </ScrollView>
+        ) : (
+          plotContent
+        )}
+      </View>
+      {bucket ? (
+        <Panel tone="paper" style={styles.detail}>
+          {/* The bars are narrower than a finger, so the days can also be stepped through. */}
+          <HeaderIconButton
+            icon={ChevronLeft}
+            label={`Previous ${granularity}`}
+            disabled={selected === 0}
+            onPress={() => setChosen(selected - 1)}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${chartBucketTitle(bucket, granularity)}, ${formatCurrency(bucket.totalSpend)}, ${paymentCountLabel(bucket.transactionCount)}${bucket.transactionCount > 0 ? '. Open these payments' : ''}`}
+            accessibilityState={{ disabled: bucket.transactionCount === 0 }}
+            android_ripple={bucket.transactionCount > 0 ? ripple : undefined}
+            disabled={bucket.transactionCount === 0}
+            onPress={() => onSelectBucket(bucket)}
+            style={styles.detailRow}
+          >
+            <View style={styles.detailTitle}>
+              <Text style={type.strong}>{chartBucketTitle(bucket, granularity)}</Text>
+              <Text style={type.muted}>{paymentCountLabel(bucket.transactionCount)}</Text>
+            </View>
+            <View style={styles.detailMeta}>
+              <Text style={type.number}>{formatCurrency(bucket.totalSpend)}</Text>
+              {bucket.transactionCount > 0 ? <Text style={type.link}>See</Text> : null}
+            </View>
+          </Pressable>
+          <HeaderIconButton
+            icon={ChevronRight}
+            label={`Next ${granularity}`}
+            disabled={selected === buckets.length - 1}
+            onPress={() => setChosen(selected + 1)}
+          />
+        </Panel>
+      ) : null}
+    </View>
   );
 }
 
-export function SpendingBreakdown({
-  buckets,
-  granularity,
+/** "₹820 more", or nothing when there is no earlier period to compare with. */
+function change(row: CategorySpend, previous: CategorySpend[] | undefined) {
+  if (!previous?.length || row.category === 'Uncategorized') return null;
+  const difference = Math.round(row.totalSpend - (previous.find(({ category }) => category === row.category)?.totalSpend ?? 0));
+  return difference ? `${formatCurrency(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'}` : 'the same';
+}
+
+export function CategoryBreakdown({
+  spending,
+  previous,
   onSelect,
 }: {
-  buckets: TrendBucket[];
-  granularity: Granularity;
-  onSelect: (range: DayRange) => void;
+  spending: CategorySpend[];
+  /** The same categories in the period before. */
+  previous?: CategorySpend[];
+  onSelect: (category: string) => void;
 }) {
-  const rows = buckets.filter((bucket) => bucket.transactionCount > 0);
+  const sorted = [...spending].sort((a, b) => b.totalSpend - a.totalSpend);
+  const total = sorted.reduce((sum, row) => sum + row.totalSpend, 0);
+  const segments = sorted.filter((row) => row.totalSpend > 0);
   return (
-    <Panel style={styles.breakdown}>
-      {rows.map((bucket, index) => (
-        <Pressable
-          key={bucket.period}
-          accessibilityRole="button"
-          accessibilityLabel={`${bucketLabel(bucket, granularity)}, ${formatCurrency(bucket.totalSpend)}, ${bucket.transactionCount} transactions. Open filtered Transactions.`}
-          onPress={() => onSelect(bucket)}
-          style={({ pressed }) => [styles.breakdownRow, index > 0 && styles.divider, pressed && styles.pressed]}
+    <View style={styles.categories}>
+      {segments.length > 0 ? (
+        <View
+          style={styles.stackedTrack}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <Text style={[type.body, styles.flex]}>{bucketLabel(bucket, granularity)}</Text>
-          <Text style={type.muted}>
-            {formatCurrency(bucket.totalSpend)} · {bucket.transactionCount}{' '}
-            {bucket.transactionCount === 1 ? 'transaction' : 'transactions'}
-          </Text>
-          <ChevronRight size={18} color={colors.foreground} />
-        </Pressable>
-      ))}
-    </Panel>
+          {segments.map((row) => (
+            <View
+              key={row.category}
+              style={[
+                styles.stackedSegment,
+                { flex: row.totalSpend, backgroundColor: categoryVisual(row.category).bar },
+              ]}
+            />
+          ))}
+        </View>
+      ) : null}
+      <Group inset={MARK_INSET}>
+        {sorted.map((row) => {
+          const isUncategorized = row.category === 'Uncategorized';
+          const label = isUncategorized ? 'To file' : row.category;
+          const pct = formatWholePercent(row.totalSpend, total);
+          const count = paymentCountLabel(row.transactionCount);
+          return (
+            <ListRow
+              key={row.category}
+              leading={<CategoryMark category={isUncategorized ? null : row.category} />}
+              title={label}
+              subtitle={[count, change(row, previous)].filter(Boolean).join(', ')}
+              value={formatCurrency(row.totalSpend)}
+              valueNote={pct}
+              accessibilityLabel={`${label}, ${formatCurrency(row.totalSpend)}, ${pct}, ${[count, change(row, previous)].filter(Boolean).join(', ')}. ${isUncategorized ? 'Open payments to file' : `Open ${label} payments`}`}
+              onPress={() => onSelect(row.category)}
+            />
+          );
+        })}
+      </Group>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  chart: { padding: 14, gap: 12 },
-  chartBody: { flexDirection: 'row' },
-  axis: { width: LABEL_WIDTH, justifyContent: 'space-between', marginBottom: 22 },
-  tick: { fontFamily: fonts.regular, fontSize: 11, color: colors.mutedForeground, marginTop: -7 },
-  plot: { flexDirection: 'row', alignItems: 'flex-end', borderBottomWidth: 2, borderColor: colors.border },
-  grid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.secondary },
-  slot: { height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
-  bar: { width: '62%', borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  tooltip: {
+  chartWrap: { gap: 12 },
+  capLabels: { position: 'relative', marginBottom: 2 },
+  capLabel: {
     position: 'absolute',
-    width: 120,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    backgroundColor: colors.card,
+    bottom: 0,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    color: colors.mutedForeground,
   },
-  tooltipAmount: { fontFamily: fonts.bold, fontSize: 14, color: colors.foreground },
-  tooltipCount: { fontFamily: fonts.regular, fontSize: 12, color: colors.mutedForeground },
-  labels: { flexDirection: 'row', height: 22, alignItems: 'flex-end' },
-  dateLabel: { fontFamily: fonts.regular, fontSize: 11, color: colors.mutedForeground, textAlign: 'center' },
-  breakdown: { paddingHorizontal: 14, paddingVertical: 4 },
-  breakdownRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  divider: { borderTopWidth: 1, borderColor: colors.secondary },
-  pressed: { opacity: 0.6 },
-  flex: { flex: 1 },
+  capLabelSelected: { fontFamily: fonts.semibold, color: colors.foreground },
+  plot: {
+    height: CHART_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderBottomWidth: 1,
+    borderColor: colors.line,
+  },
+  slot: { height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
+  barBreak: { position: 'absolute', top: 12, left: -1 },
+  axis: { position: 'relative', height: 22, marginTop: 4 },
+  axisLabel: { position: 'absolute', top: 0, fontVariant: ['tabular-nums'] },
+  axisFirst: { left: 0 },
+  axisLast: { right: 0 },
+  detail: { flexDirection: 'row', alignItems: 'center' },
+  detailRow: {
+    flex: 1,
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 12,
+  },
+  detailTitle: { flexShrink: 1 },
+  detailMeta: { alignItems: 'flex-end' },
+  categories: { gap: 12 },
+  stackedTrack: {
+    height: 12,
+    flexDirection: 'row',
+    gap: 2,
+    borderRadius: radii.sm,
+    overflow: 'hidden',
+  },
+  stackedSegment: { height: '100%' },
 });

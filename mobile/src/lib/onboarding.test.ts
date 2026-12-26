@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSmsPermission, type SmsPermission } from './sms-permission';
-import { canImportSms, canImportStoredSms, createOnboarding, shouldSkipOnboarding } from './onboarding';
+import {
+  canImportSms,
+  canImportStoredSms,
+  createOnboarding,
+  privacyPolicyUrl,
+  sanitizeSetupHistory,
+  setupProgress,
+  setupStep,
+  shouldSkipOnboarding,
+  stepBack,
+} from './onboarding';
 test('completion and manual mode are isolated per normalized server URL', async () => {
   const data = new Map<string, string>();
   const setup = createOnboarding(async () => ({
@@ -18,6 +28,11 @@ test('completion and manual mode are isolated per normalized server URL', async 
   assert.equal(await setup.read('https://other.example.com'), null);
   await setup.clear('https://example.com');
   assert.equal(shouldSkipOnboarding(await setup.read('https://example.com'), true, true, true), false);
+  assert.equal(setup.canCancel('https://other.example.com'), false);
+  assert.equal(setup.canCancel('https://example.com/'), true);
+  await setup.cancel('https://example.com');
+  assert.deepEqual(await setup.read('https://example.com'), { complete: true, mode: 'manual' });
+  assert.equal(setup.canCancel('https://example.com'), false);
 });
 test('upgrade skips only signed-in users with existing SMS setup; fresh and incomplete setup opens', () => {
   assert.equal(shouldSkipOnboarding(null, true, true, false), true);
@@ -61,13 +76,16 @@ test('onboarding checks permission without prompting and explicitly retries a bl
   assert.equal(await permission.check(), 'granted');
 });
 
-
 test('only absent setup can use the granted-permission upgrade exception', async () => {
   let raw: string | null = null;
   const setup = createOnboarding(async () => ({
     getItem: async () => raw,
-    setItem: async (_key, value) => { raw = value; },
-    removeItem: async () => { raw = null; },
+    setItem: async (_key, value) => {
+      raw = value;
+    },
+    removeItem: async () => {
+      raw = null;
+    },
   }));
   assert.equal(await setup.read('https://example.com'), null);
   assert.equal(canImportStoredSms(null, 'granted'), true);
@@ -82,4 +100,72 @@ test('only absent setup can use the granted-permission upgrade exception', async
   assert.equal(canImportStoredSms({ complete: true, mode: 'sms' }, 'granted'), true);
   assert.equal(canImportStoredSms({ complete: true, mode: 'sms' }, 'denied'), false);
   assert.equal(canImportStoredSms({ complete: false, mode: 'manual' }, 'granted'), false);
+});
+
+test('setup skips welcome after sign-in and only offers naming for unnamed accounts', () => {
+  assert.equal(setupStep([], false), 'welcome');
+  assert.equal(setupStep([], true), 'sms');
+  assert.equal(setupStep(['accounts'], true, []), 'done');
+  assert.equal(setupStep(['accounts'], true, [{ name: 'Savings' }]), 'done');
+  assert.equal(setupStep(['accounts'], true, [{ name: 'Savings' }, { name: '  ' }]), 'accounts');
+});
+
+test('Back after skipping account naming returns to the last actual step', () => {
+  for (const previous of ['unsupported', 'permission', 'location'] as const) {
+    assert.equal(setupStep([previous, 'accounts'], true, []), 'done');
+    assert.equal(setupStep([previous], true, []), previous);
+  }
+  assert.equal(setupStep(['accounts'], true, undefined), 'accounts');
+  assert.equal(setupStep(['location'], false), 'welcome');
+});
+
+test('incomplete setup saves its step history so reopening returns to the same step', async () => {
+  const data = new Map<string, string>();
+  const setup = createOnboarding(async () => ({
+    getItem: async (k) => data.get(k) ?? null,
+    setItem: async (k, v) => {
+      data.set(k, v);
+    },
+    removeItem: async (k) => {
+      data.delete(k);
+    },
+  }));
+  await setup.save('https://example.com', { complete: false, mode: 'sms', history: ['location'] });
+  assert.deepEqual(await setup.read('https://example.com'), {
+    complete: false,
+    mode: 'sms',
+    history: ['location'],
+  });
+  // Completing setup clears the in-progress history.
+  await setup.save('https://example.com', { complete: true, mode: 'sms', history: ['location', 'done'] });
+  assert.deepEqual(await setup.read('https://example.com'), { complete: true, mode: 'sms' });
+});
+
+test('sanitizeSetupHistory drops invalid steps and duplicates', () => {
+  assert.deepEqual(sanitizeSetupHistory(['welcome', 'location', 'location', 'bogus', 'accounts']), [
+    'location',
+    'accounts',
+  ]);
+  assert.deepEqual(sanitizeSetupHistory('not-an-array'), []);
+});
+
+test('stepBack skips steps that auto-resolve to the current step', () => {
+  assert.deepEqual(stepBack(['location', 'accounts', 'done'], [{ name: 'Savings' }]), ['location']);
+  assert.deepEqual(stepBack(['location', 'accounts', 'done'], [{ name: '' }]), ['location', 'accounts']);
+  assert.deepEqual(stepBack(['accounts'], []), []);
+  assert.deepEqual(stepBack(['unsupported'], []), []);
+  assert.deepEqual(stepBack([]), []);
+});
+
+test('the privacy link follows the server', () => {
+  assert.equal(privacyPolicyUrl('https://example.com/'), 'https://example.com/privacy');
+});
+
+test('setup keeps one step count while the bar moves forward on every screen', () => {
+  const path = (['welcome', 'sms', 'location', 'accounts', 'done'] as const).map((step) => setupProgress(step));
+  assert.deepEqual(
+    path.map((item) => item.label),
+    ['Step 1 of 3', 'Step 2 of 3', 'Step 2 of 3', 'Step 3 of 3', 'Step 3 of 3'],
+  );
+  for (let i = 1; i < path.length; i++) assert.ok(path[i].percent > path[i - 1].percent);
 });

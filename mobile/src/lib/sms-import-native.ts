@@ -3,37 +3,20 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { onboarding, canImportStoredSms } from './onboarding';
 import { requireNativeModule } from 'expo';
 import { readStoredCredentials } from './credential-store';
+import { hasForegroundLocation, locate, requestForegroundLocation } from './current-location';
 import { createSmsImporter, type IncomingSms } from './sms-import';
 import { createPaymentLocation } from './payment-location';
 
 const QUEUE_KEY = 'trackcrow.smsImports.v1';
 const LOCATION_KEY = 'trackcrow.paymentLocation.v1';
-// A last known fix up to ten minutes old, else one quick fix capped at three seconds.
-const LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
-const LOCATION_TIMEOUT_MS = 3000;
+
 const native = requireNativeModule<{
   sessionFingerprint(apiUrl: string, token: string): string;
-  lastLocation?(maxAgeMs: number, timeoutMs: number): Promise<string | null>;
 }>('TrackCrowSms');
-const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, ACCESS_BACKGROUND_LOCATION } = PermissionsAndroid.PERMISSIONS;
+const { ACCESS_BACKGROUND_LOCATION } = PermissionsAndroid.PERMISSIONS;
 
 async function readLocationEnabled() {
   return (await AsyncStorage.getItem(LOCATION_KEY)) === 'on';
-}
-
-async function locate(): Promise<string | null> {
-  if (!native.lastLocation) return null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      native.lastLocation(LOCATION_MAX_AGE_MS, LOCATION_TIMEOUT_MS),
-      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), LOCATION_TIMEOUT_MS + 1000); }),
-    ]);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export const smsImporter = createSmsImporter({
@@ -62,7 +45,9 @@ export const smsImporter = createSmsImporter({
         headers: { Authorization: `Bearer ${credentials.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      return response.status;
+      // A new payment is the only answer that is a 201 with an id.
+      const created: unknown = response.status === 201 ? (await response.json().catch(() => null))?.uuid : null;
+      return { status: response.status, created: typeof created === 'string' ? created : null };
     } finally {
       clearTimeout(timeout);
     }
@@ -73,20 +58,12 @@ export const paymentLocation = createPaymentLocation({
   readEnabled: readLocationEnabled,
   writeEnabled: (enabled) => AsyncStorage.setItem(LOCATION_KEY, enabled ? 'on' : 'off'),
   checkAccess: async () => {
-    const [fine, coarse] = await Promise.all([
-      PermissionsAndroid.check(ACCESS_FINE_LOCATION),
-      PermissionsAndroid.check(ACCESS_COARSE_LOCATION),
-    ]);
-    const foreground = fine || coarse;
+    const foreground = await hasForegroundLocation();
     // Before Android 10, foreground location also covers background use.
     const background = foreground && (Number(Platform.Version) < 29 || (await PermissionsAndroid.check(ACCESS_BACKGROUND_LOCATION)));
     return { foreground, background };
   },
-  requestForeground: async () => {
-    // Asks for precise; Android 12+ lets the user pick approximate, which still counts.
-    const result = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
-    return Object.values(result).includes(PermissionsAndroid.RESULTS.GRANTED);
-  },
+  requestForeground: requestForegroundLocation,
   requestBackground: async () => {
     if (Number(Platform.Version) < 29) return 'granted';
     // Android 11+ opens the app's location permission screen instead of a dialog.

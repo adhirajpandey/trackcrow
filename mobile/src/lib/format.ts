@@ -1,5 +1,7 @@
 // Mirrors the web app's IST and rupee formatting. Implemented without Intl so
 // output does not depend on the device's ICU data.
+import { clockTime } from './clock';
+
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -40,27 +42,46 @@ function groupIndian(value: number) {
   return `${head},${digits.slice(-3)}`;
 }
 
+/** `2,250`, for counts that can pass a thousand. */
+export const formatCount = groupIndian;
+
 /** `₹1,25,000` — whole rupees with Indian digit grouping, like the web dashboard. */
 export function formatCurrency(value: number) {
   return `${value < 0 ? '-' : ''}₹${groupIndian(value)}`;
 }
 
-function pad(value: number) {
-  return value.toString().padStart(2, '0');
-}
 
-/** `Today, 14:05`, `Yesterday, 09:30`, `24 Sep, 14:05`, or `24 Sep 2025, 14:05` in IST. */
+/** `Today, 14:05`, or `Today, 2:05 pm` on a 12-hour phone, `Yesterday, 09:30`, `24 Sep, 14:05`, or `24 Sep 2025, 14:05` in IST. */
 export function formatTransactionTime(timestamp: string, now = new Date()) {
   const parts = istParts(new Date(timestamp));
   const today = istParts(now);
   const yesterday = istParts(new Date(now.getTime() - DAY_MS));
-  const time = `${pad(parts.hours)}:${pad(parts.minutes)}`;
+  const time = clockTime(parts.hours, parts.minutes);
   const sameDay = (other: IstDay) =>
     other.year === parts.year && other.monthIndex === parts.monthIndex && other.day === parts.day;
   if (sameDay(today)) return `Today, ${time}`;
   if (sameDay(yesterday)) return `Yesterday, ${time}`;
   const year = parts.year === today.year ? '' : ` ${parts.year}`;
   return `${parts.day} ${SHORT_MONTHS[parts.monthIndex]}${year}, ${time}`;
+}
+
+export type PaymentMeta = 'category' | 'date' | 'time';
+
+/** Day groups need only the clock. A recipient's own list puts the full date and time in the title. */
+export function paymentRowDetail(
+  path: string | null,
+  dateTime: string,
+  meta: PaymentMeta,
+  hideRecipient: boolean,
+  remarks?: string | null,
+) {
+  const [day, clock] = dateTime.split(', ');
+  const when = hideRecipient ? null : meta === 'category' ? clock : meta === 'date' ? day : dateTime;
+  return {
+    category: path ?? 'To file',
+    when: when ? `, ${when}` : '',
+    note: remarks?.trim() ? `, ${remarks.trim()}` : '',
+  };
 }
 
 export type MonthToDate = {

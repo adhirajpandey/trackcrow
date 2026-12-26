@@ -1,30 +1,34 @@
 import type { Transaction } from './api/transactions';
 import { istDateKey } from './transaction-dates';
 export type LedgerItem =
-  | { kind: 'day'; key: string; day: string; total: number; count: number }
-  | { kind: 'transaction'; key: string; transaction: Transaction };
-/** Preserve server order (including amount sort) and group contiguous day runs. */
-export function groupTransactionDays(transactions: Transaction[]): LedgerItem[] {
-  const seen = new Set<string>();
-  const rows = transactions.filter((row) => {
-    if (seen.has(row.uuid)) return false;
-    seen.add(row.uuid);
-    return true;
+  /** `total` is null while the day may still have payments on the next page. */
+  | { kind: 'day'; key: string; day: string; total: number | null }
+  | { kind: 'transaction'; key: string; transaction: Transaction; first: boolean; last: boolean };
+
+/**
+ * Turns loaded pages into list items. By time, payments sit under their day. By amount, days would
+ * alternate, so the list is one run without headers.
+ */
+export function ledgerItems(
+  transactions: Transaction[],
+  { byDay = true, hasMore = false }: { byDay?: boolean; hasMore?: boolean } = {},
+): LedgerItem[] {
+  const rows = [...new Map(transactions.map((row) => [row.uuid, row])).values()];
+  const days = rows.map((row) => (byDay ? istDateKey(row.timestamp) : ''));
+  const totals = new Map<string, number>();
+  rows.forEach((row, index) => totals.set(days[index], (totals.get(days[index]) ?? 0) + row.amount));
+  return rows.flatMap((transaction, index): LedgerItem[] => {
+    const day = days[index];
+    const first = day !== days[index - 1];
+    const item: LedgerItem = {
+      kind: 'transaction',
+      key: transaction.uuid,
+      transaction,
+      first,
+      last: day !== days[index + 1],
+    };
+    if (!byDay || !first) return [item];
+    const open = hasMore && day === days.at(-1);
+    return [{ kind: 'day', key: `day:${day}`, day, total: open ? null : totals.get(day)! }, item];
   });
-  const totals = new Map<string, { total: number; count: number }>();
-  for (const row of rows) {
-    const day = istDateKey(row.timestamp);
-    const current = totals.get(day) ?? { total: 0, count: 0 };
-    totals.set(day, { total: current.total + row.amount, count: current.count + 1 });
-  }
-  const items: LedgerItem[] = [];
-  let previous: string | undefined;
-  for (const row of rows) {
-    const day = istDateKey(row.timestamp);
-    if (day !== previous)
-      items.push({ kind: 'day', key: `day:${day}:${row.uuid}`, day, ...totals.get(day)! });
-    items.push({ kind: 'transaction', key: row.uuid, transaction: row });
-    previous = day;
-  }
-  return items;
 }

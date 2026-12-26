@@ -1,10 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Sheet } from '../sheet';
-import { ArrowRight } from 'lucide-react-native';
-import { Button, Checkbox, Chip, InfoNote, InlineError, Panel, type } from '../ui';
+import { Button, Checkbox, InlineError, ripple, type } from '../ui';
 import { useToast } from '../toast-host';
 import { ApiError, getJson, type Credentials } from '../../lib/api/client';
 import { fetchRecipientDetail } from '../../lib/api/recipients';
@@ -17,6 +15,8 @@ export type RulePromptSelection = {
   categoryUuid: string;
   category: string;
   subcategoryUuid?: string | null;
+  /** "Food, Lunch" when a subcategory is part of the choice. */
+  path?: string;
 };
 export function RulePrompt({
   credentials: c,
@@ -101,13 +101,13 @@ export function RulePrompt({
         }
         pending.shift();
         setRemainingIds([...pending]);
-        setProgress(`${filed} filed · ${pending.length} left`);
+        setProgress(`${filed} filed, ${pending.length} to go`);
       }
       return filed;
     },
     onSuccess: (filed) => {
       toast({
-        message: filed ? `Rule saved. Filed ${filed} transactions.` : 'Rule saved for future imports.',
+        message: filed ? `Rule saved, and ${filed} ${filed === 1 ? 'payment' : 'payments'} filed.` : `Rule saved for ${txn.recipientDisplayName}.`,
       });
       setOpen(false);
     },
@@ -119,117 +119,85 @@ export function RulePrompt({
     },
     onSettled: () => invalidate(),
   });
+  const destination = selection.path ?? selection.category;
   return (
     <>
       <Sheet
+        size="fit"
         open={open}
-        title="Automate classification"
+        title={`Always file under ${destination}?`}
         onClose={() => {
           if (!save.isPending) onClose();
         }}
       >
-        <BottomSheetScrollView contentContainerStyle={{ gap: 12, paddingBottom: 16 }}>
-          <Text style={type.heading}>
-            Always file {txn.recipientDisplayName} under {selection.category}?
+        <Text style={type.body}>
+          New bank messages for {txn.recipientDisplayName} will be filed under {destination} automatically.
+          {existing ? ' This replaces the rule you have for them.' : ''}
+        </Text>
+        {context.isError ? (
+          <InlineError message={errorMessage(context.error)} onRetry={() => void context.refetch()} />
+        ) : null}
+        {count > 0 ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: alsoFile, disabled: save.isPending || ruleSaved }}
+            disabled={save.isPending || ruleSaved}
+            android_ripple={ripple}
+            onPress={() => {
+              setAlsoFile(!alsoFile);
+              setRemainingIds(null);
+            }}
+            style={styles.also}
+          >
+            <Checkbox checked={alsoFile} />
+            <Text style={[type.body, styles.flex]}>
+              Also file the {count} {count === 1 ? 'payment' : 'payments'} to {txn.recipientDisplayName} still
+              without a category
+            </Text>
+          </Pressable>
+        ) : null}
+        {save.isError ? (
+          <Text accessibilityRole="alert" style={type.error}>
+            {ruleSaved ? 'The rule is saved, but some payments weren’t filed. ' : ''}
+            {errorMessage(save.error)}
           </Text>
-          <Panel tone="mint" style={{ padding: 14, gap: 8 }}>
-            <Text style={type.muted}>If recipient is {txn.recipientDisplayName}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ArrowRight size={16} color={colors.foreground} />
-              <Chip label={selection.category} tone="paper" />
-            </View>
-          </Panel>
-          {existing ? (
-            <InfoNote>This recipient already has a rule. Saving replaces its action with this category.</InfoNote>
-          ) : (
-            <Text style={type.muted}>Future imports from this recipient will use {selection.category}.</Text>
-          )}
-          {context.isError ? (
-            <InlineError message={errorMessage(context.error)} onRetry={() => void context.refetch()} />
-          ) : null}
-          {count > 0 ? (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: alsoFile, disabled: save.isPending || ruleSaved }}
-              disabled={save.isPending || ruleSaved}
-              onPress={() => {
-                setAlsoFile(!alsoFile);
-                setRemainingIds(null);
-              }}
-              style={{
-                minHeight: 52,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                paddingHorizontal: 12,
-                borderWidth: 1.5,
-                borderColor: colors.border,
-                borderRadius: radii.md,
-                backgroundColor: alsoFile ? colors.paperMint : colors.card,
-              }}
-            >
-              <Checkbox checked={alsoFile} />
-              <Text style={[type.body, { flex: 1 }]}>
-                Also file {count} uncategorized {count === 1 ? 'transaction' : 'transactions'} from{' '}
-                {txn.recipientDisplayName}
-              </Text>
-            </Pressable>
-          ) : null}
-          {progress ? (
-            <Text accessibilityLiveRegion="polite" style={type.muted}>
-              {progress}
-            </Text>
-          ) : null}
-          {save.isError ? (
-            <Text accessibilityRole="alert" style={type.error}>
-              {ruleSaved ? 'Rule saved. Some entries remain; retry to continue. ' : ''}
-              {errorMessage(save.error)}
-            </Text>
-          ) : null}
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-          <Button
-            label="Not now"
-            variant="secondary"
-            disabled={save.isPending}
-            style={{ flex: 1 }}
-            onPress={() => setOpen(false)}
-          />
-          <Button
-            style={{ flex: 2 }}
-            label={
-              save.isPending
-                ? 'Saving…'
-                : ruleSaved
-                  ? 'Retry remaining entries'
-                  : existing
-                    ? 'Replace rule'
-                    : 'Create rule'
-            }
-            disabled={save.isPending || !context.data}
-            onPress={() => save.mutate()}
-          />
-          </View>
-        </BottomSheetScrollView>
+        ) : null}
+        <Button
+          label={save.isPending ? 'Saving…' : ruleSaved ? 'File the rest' : existing ? 'Replace rule' : 'Create rule'}
+          disabled={save.isPending || !context.data}
+          onPress={() => save.mutate()}
+        />
+        <Button label="Not now" variant="quiet" disabled={save.isPending} onPress={() => setOpen(false)} />
       </Sheet>
-      <Modal visible={save.isPending} transparent onRequestClose={() => undefined}>
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'center',
-            padding: 24,
-            backgroundColor: `${colors.foreground}80`,
-          }}
-        >
-          <Panel raised tone="mint" style={{ padding: 20, gap: 12 }}>
+      <Modal visible={save.isPending} transparent statusBarTranslucent onRequestClose={() => undefined}>
+        <View style={styles.overlay}>
+          <View style={styles.dialog}>
             <Text accessibilityRole="header" style={type.heading}>
-              Saving rule and classification…
+              Saving the rule
             </Text>
-            <Text accessibilityLiveRegion="polite" style={type.body}>
-              {progress || 'Preparing the rule…'}
+            <Text accessibilityLiveRegion="polite" style={type.muted}>
+              {progress || 'This takes a moment.'}
             </Text>
-          </Panel>
+          </View>
         </View>
       </Modal>
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  also: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radii.lg,
+    backgroundColor: colors.card,
+    overflow: 'hidden',
+  },
+  overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.scrim },
+  dialog: { padding: 24, gap: 4, borderRadius: 24, backgroundColor: colors.background },
+});

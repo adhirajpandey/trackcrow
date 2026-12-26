@@ -28,9 +28,76 @@ test('month-to-date comparison clamps February in leap and non-leap years', () =
     );
   }
 });
-test('other comparisons have equal inclusive day counts without overlap', () => {
+test('last-month compares whole calendar months instead of equal day counts', () => {
+  // November (30 days) compares with all of October (1 to 31), not 2 to 31 October.
+  assert.deepEqual(
+    previousInsightRange('last-month', { startDate: '2026-11-01', endDate: '2026-11-30' }),
+    { startDate: '2026-10-01', endDate: '2026-10-31' },
+  );
+  // March (31 days) compares with all of February, without spilling into January.
+  assert.deepEqual(
+    previousInsightRange('last-month', { startDate: '2026-03-01', endDate: '2026-03-31' }),
+    { startDate: '2026-02-01', endDate: '2026-02-28' },
+  );
+  assert.deepEqual(
+    previousInsightRange('last-month', { startDate: '2024-03-01', endDate: '2024-03-31' }),
+    { startDate: '2024-02-01', endDate: '2024-02-29' },
+  );
+  // February (29 days) compares with all of January, not 3 to 31 January.
+  assert.deepEqual(
+    previousInsightRange('last-month', { startDate: '2024-02-01', endDate: '2024-02-29' }),
+    { startDate: '2024-01-01', endDate: '2024-01-31' },
+  );
+  // January crosses back into whole December of the previous year.
+  assert.deepEqual(
+    previousInsightRange('last-month', { startDate: '2026-01-01', endDate: '2026-01-31' }),
+    { startDate: '2025-12-01', endDate: '2025-12-31' },
+  );
+});
+test('last-3, last-6 and last-12 months shift by calendar months so month starts stay aligned', () => {
+  // Equal day counts would skip 1 to 6 July (often rent day) or spill into an extra month on month ends.
+  assert.deepEqual(
+    previousInsightRange('last-3-months', { startDate: '2026-10-01', endDate: '2026-12-25' }),
+    { startDate: '2026-07-01', endDate: '2026-09-25' },
+  );
+  assert.deepEqual(
+    previousInsightRange('last-3-months', { startDate: '2026-03-01', endDate: '2026-05-31' }),
+    { startDate: '2025-12-01', endDate: '2026-02-28' },
+  );
+  assert.deepEqual(
+    previousInsightRange('last-6-months', { startDate: '2026-07-01', endDate: '2026-12-25' }),
+    { startDate: '2026-01-01', endDate: '2026-06-25' },
+  );
+  assert.deepEqual(
+    previousInsightRange('last-12-months', { startDate: '2025-09-01', endDate: '2026-08-15' }),
+    { startDate: '2024-09-01', endDate: '2025-08-15' },
+  );
+  assert.deepEqual(
+    previousInsightRange('last-12-months', { startDate: '2023-03-01', endDate: '2024-02-29' }),
+    { startDate: '2022-03-01', endDate: '2023-02-28' },
+  );
+});
+test('this-year compares the same year-to-date in the previous year instead of the tail of last year', () => {
+  assert.deepEqual(
+    previousInsightRange('this-year', { startDate: '2026-01-01', endDate: '2026-03-15' }),
+    { startDate: '2025-01-01', endDate: '2025-03-15' },
+  );
+  assert.deepEqual(
+    previousInsightRange('this-year', { startDate: '2024-01-01', endDate: '2024-02-29' }),
+    { startDate: '2023-01-01', endDate: '2023-02-28' },
+  );
+  assert.deepEqual(
+    previousInsightRange('this-year', { startDate: '2025-01-01', endDate: '2025-12-31' }),
+    { startDate: '2024-01-01', endDate: '2024-12-31' },
+  );
+  assert.deepEqual(
+    previousInsightRange('this-year', { startDate: '2024-01-01', endDate: '2024-12-31' }),
+    { startDate: '2023-01-01', endDate: '2023-12-31' },
+  );
+});
+test('custom comparisons keep equal inclusive day counts without overlap', () => {
   const range = { startDate: '2024-02-01', endDate: '2024-02-29' };
-  const previous = previousInsightRange('last-month', range);
+  const previous = previousInsightRange('custom', range);
   assert.equal(previous.endDate, '2024-01-31');
   assert.equal(rangeDays(previous), 29);
   assert.equal(previous.startDate, '2024-01-03');

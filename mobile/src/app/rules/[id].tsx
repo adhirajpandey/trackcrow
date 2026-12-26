@@ -1,32 +1,44 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronRight, Search } from 'lucide-react-native';
-import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ChevronRight, EllipsisVertical, Trash2 } from 'lucide-react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Modal, StyleSheet, Text, View } from 'react-native';
+import { CategoryMark } from '../../components/category-mark';
 import { CategorySheet } from '../../components/category-sheet';
+import { ChoiceChip } from '../../components/choice-chip';
 import { ConfirmDialog } from '../../components/confirm-dialog';
-import { FormField, FormInput, SelectRow } from '../../components/form-controls';
 import { useInvalidateRecipientsAndRules } from '../../components/recipients/shared';
+import { StackScreen } from '../../components/screen';
 import { SelectSheet } from '../../components/select-sheet';
 import { StickySaveBar } from '../../components/sticky-save-bar';
+import { TextEditSheet } from '../../components/text-edit-sheet';
 import { useToast } from '../../components/toast-host';
 import { RecipientPicker } from '../../components/transactions/recipient-picker';
-import { TransactionPage, TransactionSession, errorMessage } from '../../components/transactions/shared';
-import { Button, Chip, InlineError, Panel, Skeleton, type } from '../../components/ui';
-import { ApiError, type Credentials } from '../../lib/api/client';
+import { TransactionSession, errorMessage } from '../../components/transactions/shared';
+import {
+  DetailRow,
+  Group,
+  HeaderIconButton,
+  InfoNote,
+  InlineError,
+  ListRow,
+  MARK_INSET,
+  Panel,
+  Skeleton,
+  Toggle,
+  type,
+} from '../../components/ui';
 import { fetchCategories } from '../../lib/api/categories';
+import { ApiError, type Credentials } from '../../lib/api/client';
 import { fetchRecipientDetail } from '../../lib/api/recipients';
 import { createRule, deleteRule, fetchRule, updateRule, type Rule, type RuleInput } from '../../lib/api/rules';
+import { categoryPath } from '../../lib/category-visuals';
 import { queryKeys } from '../../lib/query-keys';
 import { draftFromRule, newRuleDraft, ruleDraftInput, type RuleDraft } from '../../lib/rule-draft';
-import { colors, fonts, minTarget, radii } from '../../theme';
+import { ruleSentence } from '../../lib/rule-summary';
+import { colors } from '../../theme';
 
 type Conflict = { uuid: string; name: string; input: RuleInput };
-
-const actions = [
-  { value: 'CATEGORIZE', label: 'Set category to', description: 'File matching imports under a category' },
-  { value: 'IGNORE', label: 'Ignore future SMS', description: 'Skip matching imports entirely' },
-];
 
 export default function RuleEditorScreen() {
   const params = useLocalSearchParams<{ id: string; recipientUuid?: string; enable?: string }>();
@@ -63,6 +75,8 @@ function Loader({
     queryKey: [...queryKeys.rules(c.apiUrl), 'detail', id],
     enabled: !isNew,
     queryFn: ({ signal }) => fetchRule(c, id, signal),
+    // The form copies this once, so it must never start from a rule kept from an earlier visit.
+    gcTime: 0,
   });
   const recipient = useQuery({
     queryKey: queryKeys.recipient(c.apiUrl, recipientUuid ?? ''),
@@ -71,9 +85,9 @@ function Loader({
   });
   const pending = isNew ? Boolean(recipientUuid) && recipient.isPending : rule.isPending;
   const failed = isNew ? recipient.isError : rule.isError;
-  if (pending || failed)
+  if (pending || failed) {
     return (
-      <TransactionPage title="Rules" heading={isNew ? 'Create rule' : 'Edit rule'}>
+      <StackScreen title={isNew ? 'New rule' : 'Edit rule'} close={isNew} fallback="/rules">
         {pending ? (
           <Skeleton height={240} />
         ) : (
@@ -82,8 +96,9 @@ function Loader({
             onRetry={() => void (isNew ? recipient.refetch() : rule.refetch())}
           />
         )}
-      </TransactionPage>
+      </StackScreen>
     );
+  }
   const draft = rule.data ? draftFromRule(rule.data) : newRuleDraft(recipient.data ?? null);
   return (
     <RuleForm
@@ -94,23 +109,45 @@ function Loader({
   );
 }
 
+function leaveEditor() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/rules');
+}
+
+function isDraftDirty(draft: RuleDraft, initial: RuleDraft) {
+  return (
+    draft.name !== initial.name ||
+    draft.recipient?.uuid !== initial.recipient?.uuid ||
+    draft.actionType !== initial.actionType ||
+    draft.categoryUuid !== initial.categoryUuid ||
+    draft.subcategoryUuid !== initial.subcategoryUuid ||
+    draft.isEnabled !== initial.isEnabled
+  );
+}
+
 function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials; rule?: Rule; initial: RuleDraft }) {
   const [draft, setDraft] = useState(initial);
-  const [picker, setPicker] = useState<'recipient' | 'action' | 'category' | null>(null);
+  const [picker, setPicker] = useState<'recipient' | 'category' | null>(null);
+  const [nameOpen, setNameOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [disabledExisting, setDisabledExisting] = useState(false);
   const toast = useToast();
   const invalidate = useInvalidateRecipientsAndRules(c.apiUrl);
+
   const categories = useQuery({
     queryKey: queryKeys.categories(c.apiUrl),
     queryFn: ({ signal }) => fetchCategories(c, signal),
   });
+
   // An empty name falls back to the recipient's name.
   const named = { ...draft, name: draft.name.trim() || (draft.recipient?.displayName.slice(0, 100) ?? '') };
   const input = ruleDraftInput(named, categories.data ?? []);
   const category = categories.data?.find((item) => item.uuid === draft.categoryUuid);
   const subcategory = category?.subcategories.find((item) => item.uuid === draft.subcategoryUuid);
+
   const save = useMutation({
     mutationFn: async ({ input, replaceUuid }: { input: RuleInput; replaceUuid?: string }) => {
       if (replaceUuid) {
@@ -119,9 +156,9 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
       }
       return rule ? updateRule(c, rule.uuid, input) : createRule(c, input);
     },
-    onSuccess: () => {
-      toast({ message: 'Rule saved for future imports.' });
-      router.back();
+    onSuccess: (saved) => {
+      toast({ message: saved.isEnabled ? 'Rule saved. New payments follow it.' : 'Rule saved. It’s paused for now.' });
+      leaveEditor();
     },
     onError: (error, variables) => {
       if (error instanceof ApiError && error.code === 'RULE_RECIPIENT_CONFLICT') {
@@ -139,23 +176,61 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
     },
     onSettled: () => invalidate(),
   });
+
   const remove = useMutation({
     mutationFn: () => deleteRule(c, rule!.uuid),
     onSuccess: async () => {
       await invalidate();
-      toast({ message: 'Rule deleted. Existing transactions will not change.' });
-      router.back();
+      toast({ message: 'Rule deleted. Payments you already have won’t change.' });
+      leaveEditor();
     },
+    onError: (error) => toast({ message: errorMessage(error) }),
   });
+
   const busy = save.isPending || remove.isPending;
+  const dirty = isDraftDirty(draft, initial);
+
+  const requestClose = useCallback(() => {
+    if (busy) return;
+    if (dirty) setDiscarding(true);
+    else leaveEditor();
+  }, [busy, dirty]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (picker || nameOpen || menuOpen || conflict || deleting || discarding) return false;
+      requestClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [picker, nameOpen, menuOpen, conflict, deleting, discarding, requestClose]);
+
   function change(patch: Partial<RuleDraft>) {
-    setDraft({ ...draft, ...patch });
+    setDraft((previous) => ({ ...previous, ...patch }));
     save.reset();
   }
+  // The server paused a broken rule, so giving it an action again also turns it back on.
+  const repaired = rule?.actionStatus === 'NEEDS_REPAIR' ? { isEnabled: true } : {};
+
+  const categoryLabel = category ? categoryPath(category.name, subcategory?.name) : null;
+  const broken = rule?.actionStatus === 'NEEDS_REPAIR' && draft.actionType === 'CATEGORIZE' && !category;
+
   return (
-    <TransactionPage
-      title="Rules"
-      heading={rule ? 'Edit rule' : 'Create rule'}
+    <StackScreen
+      title={rule ? 'Edit rule' : 'New rule'}
+      close={!rule}
+      fallback="/rules"
+      onBack={requestClose}
+      actions={
+        rule ? (
+          <HeaderIconButton
+            icon={EllipsisVertical}
+            label="More actions"
+            disabled={busy}
+            onPress={() => setMenuOpen(true)}
+          />
+        ) : undefined
+      }
       footer={
         <StickySaveBar
           label="Save rule"
@@ -164,129 +239,118 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           onSave={() => {
             if (input) save.mutate({ input });
           }}
-          secondary={{ label: 'Cancel', disabled: busy, onPress: () => router.back() }}
         />
       }
     >
-      <Text style={type.muted}>Automatically categorize similar transactions</Text>
-      {rule?.actionStatus === 'NEEDS_REPAIR' ? (
+      {rule && broken ? (
         <Panel tone="review" style={styles.notice}>
-          <Text style={type.body}>Needs repair: choose a valid category or Ignore before saving.</Text>
+          <Text style={type.body}>
+            {ruleSentence(rule)}. Choose a category or ignore new payments before saving.
+          </Text>
         </Panel>
       ) : null}
-      <Panel tone="mint" style={styles.section}>
-        <View>
-          <Text style={type.heading}>If this matches</Text>
-          <Text style={type.muted}>Define when this rule should apply</Text>
-        </View>
-        <SelectRow
-          label="Recipient"
-          icon={Search}
-          chevron="down"
-          value={draft.recipient?.displayName}
-          placeholder="Choose recipient"
-          disabled={busy}
-          onPress={() => setPicker('recipient')}
-        />
-        <Text style={type.muted}>Matches transactions from this recipient.</Text>
-      </Panel>
-      <Panel tone="mint" style={styles.section}>
-        <View>
-          <Text style={type.heading}>Then do this</Text>
-          <Text style={type.muted}>Set the category and other actions</Text>
-        </View>
-        <SelectRow
-          label="Action"
-          chevron="down"
-          value={actions.find((item) => item.value === draft.actionType)?.label}
-          placeholder="Choose action"
-          disabled={busy}
-          onPress={() => setPicker('action')}
-        />
-        {draft.actionType === 'CATEGORIZE' ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Category, ${category ? `${category.name}${subcategory ? `, ${subcategory.name}` : ''}` : 'not set'}`}
-            disabled={busy || categories.isPending}
-            onPress={() => setPicker('category')}
-            style={styles.category}
-          >
-            {category ? (
-              <View style={styles.categoryValue}>
-                <Chip label={category.name} tone="mint" />
-                {subcategory ? (
-                  <>
-                    <ChevronRight size={14} color={colors.mutedForeground} />
-                    <Text style={styles.subcategory} numberOfLines={1}>
-                      {subcategory.name}
-                    </Text>
-                  </>
-                ) : null}
-              </View>
-            ) : (
-              <Text style={styles.placeholder}>{categories.isPending ? 'Loading categories…' : 'Choose category'}</Text>
-            )}
-            <ChevronRight size={18} color={colors.foreground} />
-          </Pressable>
-        ) : (
-          <Text style={type.body}>
-            Enabled Ignore rules skip future SMS imports from this recipient. Existing transactions will not change.
-          </Text>
-        )}
-        {categories.isError ? (
-          <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
-        ) : null}
-        {draft.actionType === 'CATEGORIZE' && draft.categoryUuid && !category && categories.isSuccess ? (
-          <Text style={type.error}>The saved category is unavailable. Choose a category.</Text>
-        ) : null}
-        {draft.actionType === 'CATEGORIZE' && draft.subcategoryUuid && !subcategory && category ? (
-          <Text style={type.error}>The saved subcategory is unavailable. Choose a subcategory or None.</Text>
-        ) : null}
-        <View style={styles.toggle}>
-          <View style={styles.flex}>
-            <Text style={styles.toggleLabel}>Rule enabled</Text>
-            <Text style={type.muted}>Apply this rule to future imports</Text>
-          </View>
-          <Switch
-            accessibilityLabel="Rule enabled"
-            value={draft.isEnabled}
+
+      <View style={styles.sentenceBlock}>
+        <Text style={type.label}>When a payment is to</Text>
+        <Group>
+          <ListRow
+            title={draft.recipient?.displayName ?? 'Choose a recipient'}
+            titleColor={draft.recipient ? undefined : colors.primaryInk}
+            subtitle={draft.recipient ? undefined : 'Required'}
+            trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
+            accessibilityLabel={draft.recipient ? `When a payment is to ${draft.recipient.displayName}. Change recipient` : 'When a payment is to. Choose a recipient, required'}
             disabled={busy}
-            trackColor={{ true: colors.primary, false: colors.muted }}
-            thumbColor={colors.card}
-            onValueChange={(isEnabled) => change({ isEnabled })}
+            onPress={() => setPicker('recipient')}
+          />
+        </Group>
+      </View>
+
+      <View style={styles.sentenceBlock}>
+        <View style={styles.chips}>
+          <ChoiceChip
+            label="File it under"
+            selected={draft.actionType === 'CATEGORIZE'}
+            disabled={busy}
+            onPress={() => change({ actionType: 'CATEGORIZE' })}
+          />
+          <ChoiceChip
+            label="Ignore it"
+            selected={draft.actionType === 'IGNORE'}
+            disabled={busy}
+            onPress={() => change({ actionType: 'IGNORE', ...repaired })}
           />
         </View>
-      </Panel>
-      <FormField label="Rule name" optional>
-        <FormInput
-          accessibilityLabel="Rule name"
-          placeholder={draft.recipient ? `e.g. ${draft.recipient.displayName}` : 'e.g. Amazon Shopping'}
-          value={draft.name}
-          maxLength={100}
-          editable={!busy}
-          onChangeText={(name) => change({ name })}
+
+        {draft.actionType === 'CATEGORIZE' ? (
+          <>
+            <Group inset={MARK_INSET}>
+              <ListRow
+                leading={<CategoryMark category={category?.name ?? null} />}
+                title={
+                  categoryLabel ?? (categories.isPending ? 'Loading categories…' : 'Choose a category')
+                }
+                titleColor={categoryLabel ? undefined : colors.primaryInk}
+                subtitle={categoryLabel ? undefined : 'Required'}
+                trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
+                accessibilityLabel={categoryLabel ? `File it under ${categoryLabel}. Change category` : 'File it under. Choose a category, required'}
+                disabled={busy || categories.isPending}
+                onPress={() => setPicker('category')}
+              />
+            </Group>
+            {categories.isError ? (
+              <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
+            ) : null}
+            {draft.categoryUuid && !category && categories.isSuccess ? (
+              <Text accessibilityRole="alert" style={type.error}>
+                The saved category is unavailable. Choose a category.
+              </Text>
+            ) : null}
+            {draft.subcategoryUuid && !subcategory && category ? (
+              <Text accessibilityRole="alert" style={type.error}>
+                The saved subcategory is unavailable. Choose a category or subcategory.
+              </Text>
+            ) : null}
+          </>
+        ) : (
+          <InfoNote>
+            New bank messages for this recipient won’t be added.
+          </InfoNote>
+        )}
+      </View>
+
+      <Group>
+        <ListRow
+          title={draft.isEnabled ? 'Rule is on' : 'Rule is paused'}
+          subtitle="Applies to future bank messages"
+          trailing={
+            <Toggle
+              accessibilityLabel="Use this rule"
+              value={draft.isEnabled}
+              disabled={busy}
+              onValueChange={(isEnabled) => change({ isEnabled })}
+            />
+          }
         />
-      </FormField>
-      <Text style={type.muted}>Rules apply to future imports. Existing transactions will not change.</Text>
+        <DetailRow
+          label="Name"
+          value={draft.name.trim() || null}
+          placeholder={draft.recipient ? draft.recipient.displayName : 'Optional'}
+          disabled={busy}
+          onPress={() => setNameOpen(true)}
+        />
+      </Group>
+
+      <InfoNote>Payments you already have won’t change.</InfoNote>
+
       {save.isError ? (
         <Text accessibilityRole="alert" style={type.error}>
           {disabledExisting
-            ? 'The previous rule was disabled, but this rule was not saved. Retry saving or re-enable the previous rule. '
+            ? 'The previous rule was paused, but this one wasn’t saved. Try saving again, or turn the previous rule back on. '
             : ''}
           {errorMessage(save.error)}
         </Text>
       ) : null}
-      {rule ? (
-        <Panel tone="blush" style={styles.notice}>
-          <Text style={type.heading}>Danger zone</Text>
-          <Button label="Delete rule" variant="destructive" disabled={busy} onPress={() => setDeleting(true)} />
-          {remove.isError ? (
-            <Text accessibilityRole="alert" style={type.error}>
-              {errorMessage(remove.error)}
-            </Text>
-          ) : null}
-        </Panel>
-      ) : null}
+
       {picker === 'recipient' ? (
         <RecipientPicker
           credentials={c}
@@ -294,29 +358,52 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           onSelect={(recipient) => change({ recipient })}
         />
       ) : null}
-      <SelectSheet
-        open={picker === 'action'}
-        title="Then do this"
-        searchable={false}
-        options={actions}
-        selected={draft.actionType}
-        onClose={() => setPicker(null)}
-        onSelect={(value) => change({ actionType: value as RuleDraft['actionType'] })}
-      />
+
       <CategorySheet
         open={picker === 'category'}
         categories={categories.data ?? []}
         selected={draft.categoryUuid}
         selectedSubcategory={draft.subcategoryUuid}
         onClose={() => setPicker(null)}
-        onSelect={(categoryUuid, subcategoryUuid) => change({ categoryUuid, subcategoryUuid })}
+        onSelect={(categoryUuid, subcategoryUuid) => change({ categoryUuid, subcategoryUuid, ...repaired })}
       />
+
+      <TextEditSheet
+        open={nameOpen}
+        title="Rule name"
+        value={draft.name}
+        placeholder={draft.recipient ? draft.recipient.displayName : 'Uses the recipient’s name'}
+        maxLength={100}
+        doneLabel="Done"
+        validate={(value) => (value.trim().length > 100 ? 'Keep the name under 100 characters.' : undefined)}
+        onDone={(name) => change({ name })}
+        onClose={() => setNameOpen(false)}
+      />
+
+      <SelectSheet
+        open={menuOpen}
+        title="Rule actions"
+        options={[
+          {
+            value: 'delete',
+            label: 'Delete rule',
+            description: 'Payments you already have won’t change',
+            icon: Trash2,
+            destructive: true,
+          },
+        ]}
+        onClose={() => setMenuOpen(false)}
+        onSelect={(action) => {
+          if (action === 'delete') setDeleting(true);
+        }}
+      />
+
       <ConfirmDialog
         open={Boolean(conflict)}
         title="Replace existing rule?"
         message={
           conflict
-            ? `Disable "${conflict.name}" and save this rule for the recipient? Existing transactions will not change.`
+            ? `Pause “${conflict.name}” and use this rule instead? Payments you already have won’t change.`
             : ''
         }
         confirmLabel="Replace rule"
@@ -329,47 +416,52 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           if (conflict) save.mutate({ input: conflict.input, replaceUuid: conflict.uuid });
         }}
       />
+
       <ConfirmDialog
         open={deleting}
         title="Delete rule?"
-        message="Existing transactions will not change."
+        message="Payments you already have won’t change."
         confirmLabel="Delete rule"
         destructive
         busy={remove.isPending}
         onClose={() => setDeleting(false)}
         onConfirm={() => remove.mutate()}
       />
-      <Modal visible={busy && !conflict && !deleting} transparent onRequestClose={() => undefined}>
+
+      <ConfirmDialog
+        open={discarding}
+        title="Discard changes?"
+        message="Your changes to this rule won’t be saved."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        destructive
+        onClose={() => setDiscarding(false)}
+        onConfirm={() => {
+          setDiscarding(false);
+          leaveEditor();
+        }}
+      />
+
+      <Modal visible={busy && !conflict && !deleting} transparent statusBarTranslucent onRequestClose={() => undefined}>
         <View style={styles.overlay}>
-          <Panel raised style={styles.saving}>
+          <Panel tone="paper" style={styles.saving}>
             <Text style={type.body}>Saving rule…</Text>
           </Panel>
         </View>
       </Modal>
-    </TransactionPage>
+    </StackScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  notice: { padding: 12, gap: 12 },
-  section: { padding: 14, gap: 10 },
-  category: {
-    minHeight: minTarget + 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
+  notice: { padding: 14 },
+  sentenceBlock: { gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  overlay: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: colors.scrim,
   },
-  categoryValue: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  subcategory: { flexShrink: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.foreground },
-  placeholder: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.mutedForeground },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 },
-  toggleLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.foreground },
-  flex: { flex: 1 },
-  overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: `${colors.foreground}80` },
   saving: { padding: 20 },
 });

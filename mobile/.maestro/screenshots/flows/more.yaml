@@ -10,10 +10,10 @@ appId: app.trackcrow.mobile.dev
 
 - tapOn: Categories
 - extendedWaitUntil:
-    visible: Add category
+    visible: New category
     timeout: 10000
 - extendedWaitUntil:
-    visible: Add subcategory
+    visible: Groceries
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 14-categories
@@ -27,19 +27,22 @@ appId: app.trackcrow.mobile.dev
 - takeScreenshot: 15-accounts
 - tapOn: Back
 
-- tapOn: Settings
+- scrollUntilVisible:
+    element: Advanced
+- tapOn: Advanced
 - extendedWaitUntil:
-    visible: An access token
+    visible: Server URL
     timeout: 10000
-- assertVisible: SMS import
 - waitForAnimationToEnd
-- takeScreenshot: 16-settings
-- back
+- takeScreenshot: 16-connection
+- tapOn: Back
 
+- scrollUntilVisible:
+    element: Diagnostics
 - tapOn: Diagnostics
 - extendedWaitUntil:
-    visible: This phone
+    visible: App version
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 17-diagnostics
-- back
+- tapOn: Back

@@ -11,6 +11,7 @@ TrackCrow is a Next.js expense tracking app that turns SMS transaction messages 
 - A dashboard with a spending calendar and a per-recipient view, where uncategorized transactions can be categorized in place
 - User-owned categories, subcategories, and resolved recipients
 - Scoped personal API tokens and six stateless MCP tools
+- An Android app that imports new bank SMS and files, adds, and edits payments
 
 ## Quick Setup
 
@@ -58,7 +59,9 @@ Active project docs live directly under `docs/`:
 | `docs/architecture.md` | runtime structure, route surfaces, and boundaries | app structure or ownership changes |
 | `docs/api.md` | current `/api/*` contract | request or response behavior changes |
 | `docs/data-model.md` | Prisma-backed entities and invariants | schema or ownership rules change |
+| `docs/android.md` | Android app behavior, builds, and releases | the Android app or its build changes |
+| `docs/state-machines.md` | workflow states and recovery rules | a multi-step workflow changes |
 | `docs/development.md` | setup, commands, and contributor workflow | local workflow or tooling changes |
 | `docs/roadmap.md` | completed work, active work, and next priorities | product status or priorities change |
 
-Historical plans, reviews, and superseded specs live in `docs/archive/`. Design direction for the product UI remains in [DESIGN.md](./DESIGN.md).
+Superseded plans and reviews are deleted; Git history keeps them. Design direction for the product UI remains in [DESIGN.md](./DESIGN.md).

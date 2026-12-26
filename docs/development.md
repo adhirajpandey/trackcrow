@@ -14,6 +14,7 @@ Copy `.env.example` to `.env`. It holds local values for every variable below, p
 
 The code currently reads these variables directly:
 
+- `PRIVACY_ENTITY` and `PRIVACY_CONTACT_EMAIL` for the public policy. Without them the page says the operator and contact are missing.
 - `DATABASE_URL`
 - `NEXTAUTH_SECRET`
 - `NEXTAUTH_URL`, matching the public origin used for Google sign-in
@@ -239,7 +240,7 @@ Apply `20260915_track_accounts` during a coordinated write pause after taking a 
 - Update `docs/architecture.md` when route surfaces, module boundaries, or data flow changes.
 - Update `docs/development.md` when setup, scripts, or contributor workflow changes.
 - Update `docs/roadmap.md` when priorities or product status change.
-- Move superseded plans and reviews into `docs/archive/` instead of extending live docs with historical context.
+- Delete superseded plans and reviews; Git history keeps them.
 
 ## Android development app
 

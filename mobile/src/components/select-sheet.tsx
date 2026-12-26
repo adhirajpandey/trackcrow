@@ -1,12 +1,19 @@
-import { BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
-import { ChevronRight, type LucideIcon } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, minTarget, radii } from '../theme';
-import { EmptyState } from './empty-state';
+import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import { Check, type LucideIcon } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { colors } from '../theme';
+import { SearchField } from './search-field';
 import { Sheet } from './sheet';
-import { type } from './ui';
-export type SelectOption = { value: string; label: string; description?: string; icon?: LucideIcon };
+import { Group, ListRow, type } from './ui';
+
+export type SelectOption = {
+  value: string;
+  label: string;
+  description?: string;
+  icon?: LucideIcon;
+  destructive?: boolean;
+};
 export type SelectSheetProps = {
   open: boolean;
   title: string;
@@ -14,96 +21,86 @@ export type SelectSheetProps = {
   selected?: string | null;
   onSelect: (value: string) => void;
   onClose: () => void;
-  beforeOptions?: ReactNode;
+  /** Off by default: short lists don't need it, and longer ones turn it on themselves. */
   searchable?: boolean;
-  chevrons?: boolean;
 };
-export function SelectSheet({
-  open,
-  title,
-  options,
-  selected,
-  onSelect,
-  onClose,
-  beforeOptions,
-  searchable = true,
-  chevrons = false,
-}: SelectSheetProps) {
+
+/** Lists longer than this get a search field and a fixed-height sheet. */
+const SEARCH_FROM = 9;
+
+/** One choice from a list, or a menu of actions. Choosing closes the sheet, then applies. */
+export function SelectSheet({ open, title, options, selected, onSelect, onClose, searchable }: SelectSheetProps) {
   const [search, setSearch] = useState('');
+  const [closing, setClosing] = useState(false);
+  const chosen = useRef<string | null>(null);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setClosing(false);
+      setSearch('');
+    }
+  }
+  const long = searchable ?? options.length >= SEARCH_FROM;
+  const needle = search.trim().toLocaleLowerCase();
   const visible = options.filter((option) =>
-    `${option.label} ${option.description ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    `${option.label} ${option.description ?? ''}`.toLocaleLowerCase().includes(needle),
   );
-  function close() {
-    setSearch('');
-    onClose();
-  }
-  function select(value: string) {
-    onSelect(value);
-    close();
-  }
-  return (
-    <Sheet open={open} title={title} onClose={close}>
-      {searchable ? (
-        <BottomSheetTextInput
-          accessibilityLabel={`Search ${title}`}
-          placeholder="Search"
-          placeholderTextColor={colors.mutedForeground}
-          value={search}
-          onChangeText={setSearch}
-          style={styles.search}
+  const list = visible.length ? (
+    <Group inset={options.some((option) => option.icon) ? 52 : 16}>
+      {visible.map((option) => (
+        <ListRow
+          key={option.value}
+          leading={
+            option.icon ? (
+              <option.icon size={22} color={option.destructive ? colors.destructiveInk : colors.foreground} />
+            ) : undefined
+          }
+          title={option.label}
+          titleColor={option.destructive ? colors.destructiveInk : undefined}
+          subtitle={option.description}
+          accessibilityLabel={`${option.label}${option.description ? `. ${option.description}` : ''}${selected === option.value ? ', selected' : ''}`}
+          trailing={selected === option.value ? <Check size={20} color={colors.primaryInk} strokeWidth={2.5} /> : null}
+          onPress={() => {
+            chosen.current = option.value;
+            setClosing(true);
+          }}
         />
-      ) : null}
-      <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.options}>
-        {!search.trim() ? beforeOptions : null}
-        {visible.length ? (
-          visible.map((option) => (
-            <Pressable
-              key={option.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: selected === option.value }}
-              onPress={() => select(option.value)}
-              style={[styles.option, selected === option.value && styles.selected]}
-            >
-              {option.icon ? <option.icon size={20} color={colors.foreground} /> : null}
-              <View style={styles.label}>
-                <Text style={chevrons ? styles.actionLabel : type.body}>{option.label}</Text>
-                {option.description ? <Text style={type.muted}>{option.description}</Text> : null}
-              </View>
-              {selected === option.value ? <Text style={type.body}>✓</Text> : null}
-              {chevrons ? <ChevronRight size={18} color={colors.foreground} /> : null}
-            </Pressable>
-          ))
-        ) : (
-          <EmptyState title="No matches" message="Try a different search." />
-        )}
-      </BottomSheetScrollView>
+      ))}
+    </Group>
+  ) : (
+    <Text style={type.muted}>Nothing matches “{search.trim()}”.</Text>
+  );
+  return (
+    <Sheet
+      open={open && !closing}
+      title={title}
+      size={long ? 'tall' : 'fit'}
+      onClose={() => {
+        const value = chosen.current;
+        chosen.current = null;
+        onClose();
+        if (value !== null) onSelect(value);
+      }}
+    >
+      {long ? (
+        <>
+          <SearchField
+            inSheet
+            label={`Search ${title.toLocaleLowerCase()}`}
+            placeholder="Search"
+            value={search}
+            onChangeText={setSearch}
+            autoCapitalize="none"
+          />
+          <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
+            {list}
+          </BottomSheetScrollView>
+        </>
+      ) : (
+        <View>{list}</View>
+      )}
     </Sheet>
   );
 }
-const styles = StyleSheet.create({
-  search: {
-    minHeight: minTarget + 4,
-    padding: 12,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    fontFamily: fonts.regular,
-    fontSize: 15,
-    color: colors.foreground,
-    backgroundColor: colors.card,
-  },
-  options: { gap: 6, paddingBottom: 16 },
-  option: {
-    minHeight: minTarget,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    gap: 8,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-  },
-  selected: { backgroundColor: colors.paperMint },
-  label: { flex: 1 },
-  actionLabel: { fontFamily: fonts.semibold, fontSize: 15, color: colors.foreground },
-});
+const styles = StyleSheet.create({ list: { paddingBottom: 16 } });

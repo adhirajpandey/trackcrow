@@ -74,7 +74,7 @@ export function SmsIngestionProvider({ children }: { children: ReactNode }) {
   }, [signedIn, sessionToken, sessionApiUrl, mode, state.status]);
 
   const grant = useCallback(async () => {
-    if (!sessionApiUrl) throw new Error('Sign in before enabling SMS import.');
+    if (!sessionApiUrl) throw new Error('Sign in first to track payments automatically.');
     // Only an explicit onboarding action can prompt, including retry after restricted settings.
     await smsPermission.request(false, true);
     const result = await smsPermission.check();

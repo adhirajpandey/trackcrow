@@ -14,7 +14,7 @@ appId: app.trackcrow.mobile.dev
     element: Juniper Grocers
 - tapOn: Juniper Grocers
 - extendedWaitUntil:
-    visible: Total paid
+    visible: \d+ payments since .*
     timeout: 15000
 - assertVisible: Weekly groceries and household refills.
 - waitForAnimationToEnd
@@ -24,23 +24,23 @@ appId: app.trackcrow.mobile.dev
 
 - tapOn: Rules
 - extendedWaitUntil:
-    visible: Automatically categorize your transactions
+    visible: New rule
     timeout: 15000
-- assertVisible: Juniper groceries
+- assertVisible: File under Essentials, Groceries
 - waitForAnimationToEnd
 - takeScreenshot: 10-rules
 
 - scrollUntilVisible:
-    element: Juniper groceries
-- tapOn: Juniper groceries
+    element: Juniper Grocers.*Open rule editor
+- tapOn: Juniper Grocers.*Open rule editor
 - extendedWaitUntil:
     visible: Edit rule
     timeout: 5000
-- assertVisible: Rule name
+- assertVisible: Juniper groceries
 - waitForAnimationToEnd
 - takeScreenshot: 11-rule-editor
 - tapOn: Back
 - extendedWaitUntil:
-    visible: Automatically categorize your transactions
+    visible: New rule
     timeout: 5000
 - tapOn: Back

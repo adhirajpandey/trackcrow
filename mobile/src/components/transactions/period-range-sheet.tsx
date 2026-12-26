@@ -1,4 +1,3 @@
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
 import { Calendar } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
@@ -36,17 +35,19 @@ export function PeriodRangeSheet({
   }
   return (
     <Sheet
+      size="fit"
       open={open}
-      title="Custom period"
+      title="Choose dates"
       onClose={() => (chosen.current ? onApply(...chosen.current) : onClose())}
       footer={
-        <View style={styles.footer}>
-          <Button label="All time" variant="secondary" style={styles.flex} onPress={() => choose(['', ''])} />
-          <Button label="Apply period" disabled={!valid} style={styles.wide} onPress={() => choose([start, end])} />
-        </View>
+        <Button
+          label={valid ? `Show ${days} ${days === 1 ? 'day' : 'days'}` : 'Show payments'}
+          disabled={!valid}
+          onPress={() => choose([start, end])}
+        />
       }
     >
-      <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <View style={styles.content}>
         <FormField label="From">
           <SelectRow
             label="Start date"
@@ -67,21 +68,16 @@ export function PeriodRangeSheet({
             onPress={() => pick('end')}
           />
         </FormField>
-        {valid ? (
-          <Text style={type.muted}>
-            {days} {days === 1 ? 'day' : 'days'} · dates are in IST
+        {valid ? null : (
+          <Text accessibilityRole="alert" style={type.error}>
+            The first day can’t be after the last one.
           </Text>
-        ) : (
-          <Text style={type.error}>Choose a start date on or before the end date.</Text>
         )}
-      </BottomSheetScrollView>
+      </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14, paddingBottom: 120 },
-  footer: { flexDirection: 'row', gap: 10 },
-  flex: { flex: 1 },
-  wide: { flex: 2 },
+  content: { gap: 14, paddingBottom: 8 },
 });

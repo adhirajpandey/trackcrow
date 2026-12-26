@@ -1,189 +1,89 @@
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { ChevronRight } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import type { Category } from '../lib/api/categories';
-import { colors, fonts, minTarget, radii } from '../theme';
-import { EmptyState } from './empty-state';
-import { SearchField } from './search-field';
+import { colors } from '../theme';
+import { NameForm } from './categories/name-sheet';
+import { CategoryChooser, useNewCategory, type CategoryPair } from './category-chooser';
 import { Sheet } from './sheet';
-import { Button, Radio, type } from './ui';
+import { Button } from './ui';
 
-type Selection = { categoryUuid: string; subcategoryUuid: string | null };
-
+/** Category and subcategory in one step: a tap closes the sheet, then applies the pair. */
 export function CategorySheet({
   open,
+  title = 'Category',
   categories,
-  recentCategoryUuids = [],
   selected,
   selectedSubcategory,
   onSelect,
+  onClear,
   onClose,
 }: {
   open: boolean;
+  title?: string;
   categories: Category[];
-  recentCategoryUuids?: string[];
   selected?: string | null;
   selectedSubcategory?: string | null;
   onSelect: (categoryUuid: string, subcategoryUuid: string | null) => void;
+  /** Offers "Remove category" while one is set. */
+  onClear?: () => void;
   onClose: () => void;
 }) {
-  const [step, setStep] = useState<Category | null>(null);
-  const [search, setSearch] = useState('');
-  const [subcategory, setSubcategory] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
-  const chosen = useRef<Selection | null>(null);
+  const chosen = useRef<CategoryPair | 'clear' | null>(null);
+  /** What to start the new name with, while one is being typed. */
+  const [naming, setNaming] = useState<string | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setClosing(false);
-      setStep(null);
-      setSearch('');
+      setNaming(null);
     }
   }
-  const recent = [...new Set(recentCategoryUuids)]
-    .map((id) => categories.find((category) => category.uuid === id))
-    .filter((category): category is Category => Boolean(category));
-  function finish(selection: Selection) {
-    chosen.current = selection;
+  function finish(value: CategoryPair | 'clear') {
+    chosen.current = value;
     setClosing(true);
   }
-  function openCategory(category: Category) {
-    if (!category.subcategories.length) {
-      finish({ categoryUuid: category.uuid, subcategoryUuid: null });
-      return;
-    }
-    setStep(category);
-    setSearch('');
-    setSubcategory(category.uuid === selected ? (selectedSubcategory ?? null) : null);
-  }
-  const needle = search.trim().toLocaleLowerCase();
-  const matches = <T extends { name: string }>(items: T[]) =>
-    items.filter((item) => item.name.toLocaleLowerCase().includes(needle));
-  const visibleSubcategories = step ? matches([{ uuid: '', name: 'No subcategory' }, ...step.subcategories]) : [];
-  const visibleCategories = matches(categories);
+  const create = useNewCategory(categories, finish);
   return (
     <Sheet
       open={open && !closing}
-      title={step ? step.name : 'Select category'}
-      onBack={
-        step
-          ? () => {
-              setStep(null);
-              setSearch('');
-            }
-          : undefined
-      }
+      title={naming === null ? title : 'New category'}
+      onBack={naming === null ? undefined : () => setNaming(null)}
       onClose={() => {
-        const selection = chosen.current;
+        const value = chosen.current;
         chosen.current = null;
-        if (selection) onSelect(selection.categoryUuid, selection.subcategoryUuid);
         onClose();
+        if (value === 'clear') onClear?.();
+        else if (value) onSelect(value.categoryUuid, value.subcategoryUuid);
       }}
-      footer={
-        step ? (
-          <Button
-            label="Select subcategory"
-            onPress={() => finish({ categoryUuid: step.uuid, subcategoryUuid: subcategory || null })}
-          />
-        ) : undefined
-      }
     >
-      {step ? <Text style={styles.subtitle}>Select subcategory</Text> : null}
-      <SearchField
-        inSheet
-        key={step ? 'subcategories' : 'categories'}
-        label={step ? 'Search subcategories' : 'Search categories'}
-        placeholder={step ? 'Search subcategories' : 'Search categories'}
-        value={search}
-        onChangeText={setSearch}
-        autoCapitalize="none"
-      />
-      <BottomSheetScrollView
-        keyboardShouldPersistTaps="handled"
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, step && styles.withFooter]}
-      >
-        {!step && !needle && recent.length ? (
-          <>
-            <Text style={type.label}>Recent</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recent}>
-              {recent.map((category) => (
-                <Button
-                  key={category.uuid}
-                  label={category.name}
-                  variant="secondary"
-                  onPress={() => openCategory(category)}
-                />
-              ))}
-            </ScrollView>
-          </>
-        ) : null}
-        <Text style={type.label}>
-          {needle ? 'Search results' : step ? 'Subcategories' : 'All categories'}
-        </Text>
-        {step && !visibleSubcategories.length ? (
-          <EmptyState title="No matches" message="Try a different search." />
-        ) : step ? (
-          visibleSubcategories.map((item) => {
-            const checked = (subcategory ?? '') === item.uuid;
-            return (
-              <Pressable
-                key={item.uuid || 'none'}
-                accessibilityRole="radio"
-                accessibilityLabel={item.name}
-                accessibilityState={{ checked }}
-                onPress={() => setSubcategory(item.uuid || null)}
-                style={[styles.row, checked && styles.selected]}
-              >
-                <Text style={styles.rowText}>{item.name}</Text>
-                <Radio checked={checked} />
-              </Pressable>
-            );
-          })
-        ) : visibleCategories.length ? (
-          visibleCategories.map((category) => (
-            <Pressable
-              key={category.uuid}
-              accessibilityRole="button"
-              accessibilityLabel={
-                category.subcategories.length ? `${category.name}, choose a subcategory` : category.name
-              }
-              accessibilityState={{ selected: category.uuid === selected }}
-              onPress={() => openCategory(category)}
-              style={[styles.row, category.uuid === selected && styles.selected]}
-            >
-              <Text style={styles.rowText}>{category.name}</Text>
-              <ChevronRight size={18} color={colors.foreground} />
-            </Pressable>
-          ))
-        ) : (
-          <EmptyState title="No matches" message="Try a different search." />
-        )}
-      </BottomSheetScrollView>
+      {naming === null ? (
+        <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+          <CategoryChooser
+            inSheet
+            onNew={setNaming}
+            categories={categories}
+            selected={{ categoryUuid: selected, subcategoryUuid: selectedSubcategory }}
+            disabled={closing}
+            onSelect={finish}
+          />
+          {selected && onClear ? (
+            <Button
+              label="Remove category"
+              variant="quiet"
+              textStyle={{ color: colors.destructiveInk }}
+              disabled={closing}
+              onPress={() => finish('clear')}
+            />
+          ) : null}
+        </BottomSheetScrollView>
+      ) : (
+        <NameForm initialName={naming} maxLength={100} onSave={create} />
+      )}
     </Sheet>
   );
 }
 
-const styles = StyleSheet.create({
-  subtitle: { fontFamily: fonts.bold, fontSize: 17, color: colors.foreground, marginTop: -4 },
-  scroll: { flex: 1 },
-  content: { gap: 6, paddingBottom: 16 },
-  withFooter: { paddingBottom: 96 },
-  recent: { gap: 8, paddingBottom: 6 },
-  row: {
-    minHeight: minTarget,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 14,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-  },
-  selected: { backgroundColor: colors.paperMint },
-  rowText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.foreground },
-});
+const styles = StyleSheet.create({ content: { gap: 16, paddingTop: 4, paddingBottom: 24 } });

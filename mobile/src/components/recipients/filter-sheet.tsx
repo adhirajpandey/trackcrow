@@ -1,35 +1,28 @@
-import { BottomSheetScrollView, BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { RecipientFilters } from '../../lib/api/recipients';
-import { emptyRecipientBounds, parseRecipientBounds, type RecipientBounds } from '../../lib/recipient-filters';
-import { colors, fonts, radii } from '../../theme';
+import {
+  defaultRecipientOptions,
+  parseRecipientBounds,
+  type RecipientBounds,
+  type RecipientListOptions,
+} from '../../lib/recipient-filters';
 import { ChoiceChip } from '../choice-chip';
+import { FormField, FormInput } from '../form-controls';
 import { Sheet } from '../sheet';
 import { Button, type } from '../ui';
 
-export type RecipientListOptions = {
-  bounds: RecipientBounds;
-  sortBy: NonNullable<RecipientFilters['sortBy']>;
-  sortOrder: 'asc' | 'desc';
-};
-
-export const defaultRecipientOptions: RecipientListOptions = {
-  bounds: { ...emptyRecipientBounds },
-  sortBy: 'displayName',
-  sortOrder: 'asc',
-};
-
 const sorts = [
   ['displayName', 'Name'],
-  ['transactionCount', 'Count'],
+  ['transactionCount', 'Payments'],
   ['totalAmount', 'Total paid'],
 ] as const;
 
-const orders = [
-  ['asc', 'Ascending'],
-  ['desc', 'Descending'],
-] as const;
+const orders = {
+  displayName: [['asc', 'A to Z'], ['desc', 'Z to A']],
+  transactionCount: [['desc', 'Most first'], ['asc', 'Fewest first']],
+  totalAmount: [['desc', 'Highest first'], ['asc', 'Lowest first']],
+} as const;
 
 export function RecipientFilterSheet({
   value,
@@ -41,34 +34,36 @@ export function RecipientFilterSheet({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(value);
-  // Apply closes the sheet with its own animation first; the filters apply once it is dismissed.
-  // Unmounting a presented sheet leaves it stuck on screen.
+  // Apply closes the sheet with its own animation first; filters apply once dismissed.
   const [open, setOpen] = useState(true);
   const applied = useRef<RecipientListOptions | null>(null);
   const parsed = parseRecipientBounds(draft.bounds);
   const setBound = (key: keyof RecipientBounds, text: string) =>
     setDraft({ ...draft, bounds: { ...draft.bounds, [key]: text } });
+
   return (
     <Sheet
       open={open}
-      title="Recipient filters"
+      title="Filter recipients"
       onClose={() => (applied.current ? onApply(applied.current) : onClose())}
       footer={
-        <>
+        <View style={styles.footer}>
           <Button
             label="Clear all"
             variant="secondary"
-            onPress={() => setDraft({ ...defaultRecipientOptions, bounds: { ...emptyRecipientBounds } })}
+            style={styles.flex}
+            onPress={() => setDraft(defaultRecipientOptions)}
           />
           <Button
             label="Apply filters"
             disabled={Boolean(parsed.error)}
+            style={styles.wide}
             onPress={() => {
               applied.current = draft;
               setOpen(false);
             }}
           />
-        </>
+        </View>
       }
     >
       <BottomSheetScrollView
@@ -76,119 +71,114 @@ export function RecipientFilterSheet({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
-        <Text style={type.label}>Transaction count</Text>
-        <View style={styles.row}>
-          <BoundField
-            label="Minimum"
-            placeholder="e.g. 1"
-            keyboardType="number-pad"
-            value={draft.bounds.minTransactionCount}
-            onChangeText={(text) => setBound('minTransactionCount', text)}
-          />
-          <BoundField
-            label="Maximum"
-            placeholder="e.g. 10"
-            keyboardType="number-pad"
-            value={draft.bounds.maxTransactionCount}
-            onChangeText={(text) => setBound('maxTransactionCount', text)}
-          />
+        <View style={styles.group}>
+          <Text style={type.label}>Payment count</Text>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <FormField label="Minimum">
+                <FormInput
+                  inSheet
+                  accessibilityLabel="Minimum payment count"
+                  placeholder="e.g. 1"
+                  keyboardType="number-pad"
+                  value={draft.bounds.minTransactionCount}
+                  onChangeText={(text) => setBound('minTransactionCount', text)}
+                />
+              </FormField>
+            </View>
+            <View style={styles.flex}>
+              <FormField label="Maximum">
+                <FormInput
+                  inSheet
+                  accessibilityLabel="Maximum payment count"
+                  placeholder="e.g. 10"
+                  keyboardType="number-pad"
+                  value={draft.bounds.maxTransactionCount}
+                  onChangeText={(text) => setBound('maxTransactionCount', text)}
+                />
+              </FormField>
+            </View>
+          </View>
         </View>
-        <Text style={type.label}>Total paid (₹)</Text>
-        <View style={styles.row}>
-          <BoundField
-            label="Minimum"
-            placeholder="e.g. 100"
-            prefix="₹"
-            keyboardType="decimal-pad"
-            value={draft.bounds.minTotalAmount}
-            onChangeText={(text) => setBound('minTotalAmount', text)}
-          />
-          <BoundField
-            label="Maximum"
-            placeholder="e.g. 10,000"
-            prefix="₹"
-            keyboardType="decimal-pad"
-            value={draft.bounds.maxTotalAmount}
-            onChangeText={(text) => setBound('maxTotalAmount', text)}
-          />
+
+        <View style={styles.group}>
+          <Text style={type.label}>Total paid</Text>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <FormField label="Minimum">
+                <FormInput
+                  inSheet
+                  accessibilityLabel="Minimum total paid"
+                  placeholder="e.g. 100"
+                  prefix="₹"
+                  keyboardType="decimal-pad"
+                  value={draft.bounds.minTotalAmount}
+                  onChangeText={(text) => setBound('minTotalAmount', text)}
+                />
+              </FormField>
+            </View>
+            <View style={styles.flex}>
+              <FormField label="Maximum">
+                <FormInput
+                  inSheet
+                  accessibilityLabel="Maximum total paid"
+                  placeholder="e.g. 10000"
+                  prefix="₹"
+                  keyboardType="decimal-pad"
+                  value={draft.bounds.maxTotalAmount}
+                  onChangeText={(text) => setBound('maxTotalAmount', text)}
+                />
+              </FormField>
+            </View>
+          </View>
         </View>
+
         {parsed.error ? (
           <Text accessibilityRole="alert" style={type.error}>
             {parsed.error}
           </Text>
         ) : null}
-        <Text style={type.label}>Sort by</Text>
-        <View style={styles.row}>
-          {sorts.map(([sortBy, label]) => (
-            <ChoiceChip
-              key={sortBy}
-              label={label}
-              selected={draft.sortBy === sortBy}
-              onPress={() => setDraft({ ...draft, sortBy })}
-            />
-          ))}
+
+        <View style={styles.group}>
+          <Text style={type.label}>Sort by</Text>
+          <View style={styles.chips}>
+            {sorts.map(([sortBy, label]) => (
+              <ChoiceChip
+                key={sortBy}
+                label={label}
+                selected={draft.sortBy === sortBy}
+                // Each field starts in its natural order: names from A, counts and totals from the top.
+                onPress={() => setDraft({ ...draft, sortBy, sortOrder: orders[sortBy][0][0] })}
+              />
+            ))}
+          </View>
         </View>
-        <Text style={type.label}>Sort order</Text>
-        <View style={styles.row}>
-          {orders.map(([sortOrder, label]) => (
-            <ChoiceChip
-              key={sortOrder}
-              label={label}
-              selected={draft.sortOrder === sortOrder}
-              onPress={() => setDraft({ ...draft, sortOrder })}
-            />
-          ))}
+
+        <View style={styles.group}>
+          <Text style={type.label}>Order</Text>
+          <View style={styles.chips}>
+            {orders[draft.sortBy].map(([sortOrder, label]) => (
+              <ChoiceChip
+                key={sortOrder}
+                label={label}
+                selected={draft.sortOrder === sortOrder}
+                onPress={() => setDraft({ ...draft, sortOrder })}
+              />
+            ))}
+          </View>
         </View>
       </BottomSheetScrollView>
     </Sheet>
   );
 }
 
-function BoundField({
-  label,
-  prefix,
-  ...props
-}: {
-  label: string;
-  prefix?: string;
-  placeholder: string;
-  keyboardType: 'number-pad' | 'decimal-pad';
-  value: string;
-  onChangeText: (text: string) => void;
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <View style={styles.inputRow}>
-        {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
-        <BottomSheetTextInput
-          accessibilityLabel={label}
-          placeholderTextColor={colors.mutedForeground}
-          style={styles.input}
-          {...props}
-        />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  // Room for the pinned Clear all and Apply filters buttons.
-  content: { gap: 10, paddingBottom: 150 },
-  row: { flexDirection: 'row', gap: 8 },
-  field: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 4,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-  },
-  fieldLabel: { fontFamily: fonts.medium, fontSize: 12, color: colors.secondaryForeground },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  prefix: { fontFamily: fonts.semibold, fontSize: 15, color: colors.foreground },
-  input: { flex: 1, paddingHorizontal: 0, paddingVertical: 4, fontFamily: fonts.regular, fontSize: 15, color: colors.foreground },
+  content: { gap: 16, paddingBottom: 120 },
+  group: { gap: 8 },
+  row: { flexDirection: 'row', gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  footer: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  wide: { flex: 2 },
 });

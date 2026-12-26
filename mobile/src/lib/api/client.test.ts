@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { ApiError, getJson, postJson, patchJson, deleteJson, subscribeUnauthorized, type Credentials } from './client';
+import {
+  ApiError,
+  FALLBACK_ERROR_MESSAGE,
+  OFFLINE_CONNECTION_MESSAGE,
+  OFFLINE_MESSAGE,
+  TIMEOUT_CONNECTION_MESSAGE,
+  TIMEOUT_MESSAGE,
+  deleteJson,
+  formatApiError,
+  getJson,
+  isNetworkError,
+  isTimeoutError,
+  normalizeApiUrl,
+  patchJson,
+  postJson,
+  send,
+  subscribeUnauthorized,
+  type Credentials,
+} from './client';
 import { fetchTransactions, createTransaction, categorizeTransaction } from './transactions';
 import { addRecipientAlias } from './recipients';
 import { fetchPeriodSpending } from './dashboard';
@@ -136,4 +154,101 @@ test('mutations use individual existing endpoints and never retry an uncertain c
     { status: null },
   );
   assert.equal(calls, 1);
+});
+
+test('connection failures use plain words without server URL by default', async () => {
+  globalThis.fetch = async () => {
+    throw new TypeError('Network request failed');
+  };
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(isNetworkError(error));
+    assert.equal(isTimeoutError(error), false);
+    assert.equal(error.message, OFFLINE_MESSAGE);
+    assert.doesNotMatch(error.message, /server URL/i);
+    assert.equal(formatApiError(error), OFFLINE_MESSAGE);
+    assert.equal(formatApiError(error, { serverUrlHint: true }), OFFLINE_CONNECTION_MESSAGE);
+    return true;
+  });
+});
+
+test('timeouts report a plain timeout error distinct from offline failures', async () => {
+  globalThis.fetch = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    });
+  await assert.rejects(send('https://example.com/api/me', {}, undefined, 5), (error: unknown) => {
+    assert.ok(isTimeoutError(error));
+    assert.equal(isNetworkError(error), false);
+    assert.equal(error.message, TIMEOUT_MESSAGE);
+    assert.equal(formatApiError(error), TIMEOUT_MESSAGE);
+    assert.equal(formatApiError(error, { serverUrlHint: true }), TIMEOUT_CONNECTION_MESSAGE);
+    return true;
+  });
+});
+
+test('401, 429, 5xx, unreadable replies, and non-JSON errors use plain messages', async () => {
+  globalThis.fetch = async () => Response.json({ message: 'Unauthorized' }, { status: 401 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, 'Your sign-in expired. Sign in again.');
+    assert.equal(formatApiError(error, { serverUrlHint: true }), 'Your sign-in expired. Sign in again.');
+    return true;
+  });
+
+  globalThis.fetch = async () => new Response('Rate limited', { status: 429 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, 'Too many requests. Wait a moment and try again.');
+    return true;
+  });
+
+  globalThis.fetch = async () => Response.json({ message: 'Internal Server Error' }, { status: 500 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, 'TrackCrow is having trouble right now. Try again in a moment.');
+    assert.doesNotMatch(error.message, /HTTP/i);
+    return true;
+  });
+
+  globalThis.fetch = async () => new Response('Bad Gateway', { status: 502 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, 'TrackCrow is having trouble right now. Try again in a moment.');
+    return true;
+  });
+
+  globalThis.fetch = async () => new Response('Unavailable', { status: 503 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, 'TrackCrow is unavailable right now. Try again in a moment.');
+    return true;
+  });
+
+  globalThis.fetch = async () => new Response('not json', { status: 200 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, 'TrackCrow sent a reply this app couldn’t read. Try again.');
+    return true;
+  });
+
+  globalThis.fetch = async () => new Response('', { status: 400 });
+  await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, FALLBACK_ERROR_MESSAGE);
+    assert.doesNotMatch(error.message, /HTTP/i);
+    return true;
+  });
+
+  assert.equal(formatApiError(null), FALLBACK_ERROR_MESSAGE);
+  assert.equal(formatApiError(new Error('   ')), FALLBACK_ERROR_MESSAGE);
+});
+
+test('release connections require HTTPS outside loopback', () => {
+  for (const host of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]']) {
+    assert.equal(normalizeApiUrl(`http://${host}:3000/`), `http://${host}:3000`);
+  }
+  for (const host of ['192.168.1.1', '10.0.2.2', 'localhost.example', '127.0.0.1.example', 'server.example']) {
+    assert.throws(() => normalizeApiUrl(`http://${host}`), /Use an https:/);
+    assert.equal(normalizeApiUrl(`https://${host}`), `https://${host}`);
+  }
 });

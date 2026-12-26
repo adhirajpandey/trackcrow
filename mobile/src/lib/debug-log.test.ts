@@ -123,3 +123,9 @@ test('persists the fixed local SMS discard event without message attributes', as
   assert.deepEqual(await log.read(), [{ ts: 123, level: 'info', event: 'sms.filter.discarded', attrs: undefined }]);
   assert.deepEqual(JSON.parse(saved), [{ ts: 123, level: 'info', event: 'sms.filter.discarded' }]);
 });
+
+test('a screen failure records only the event and level', async () => {
+  const log = createDebugLog(async () => ({ getItem: async () => null, setItem: async () => {} }), () => 1);
+  log.write('screen.error', { message: 'private', stack: 'private', amount: 500, payee: 'private', token: 'private' }, 'error');
+  assert.deepEqual(await log.read(), [{ ts: 1, level: 'error', event: 'screen.error', attrs: undefined }]);
+});

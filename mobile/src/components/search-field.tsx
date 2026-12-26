@@ -20,7 +20,7 @@ export function SearchField({
   const Input = inSheet ? BottomSheetTextInput : TextInput;
   return (
     <View style={styles.field}>
-      <Search size={18} color={colors.secondaryForeground} strokeWidth={2.25} />
+      <Search size={20} color={colors.mutedForeground} />
       <Input
         accessibilityLabel={label}
         placeholderTextColor={colors.mutedForeground}
@@ -33,10 +33,10 @@ export function SearchField({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Clear ${label.toLocaleLowerCase()}`}
-          hitSlop={12}
           onPress={() => onChangeText('')}
+          style={styles.clear}
         >
-          <CircleX size={20} color={colors.foreground} fill={colors.foreground} stroke={colors.card} />
+          <CircleX size={20} color={colors.mutedForeground} fill={colors.mutedForeground} stroke={colors.card} />
         </Pressable>
       ) : null}
     </View>
@@ -45,15 +45,15 @@ export function SearchField({
 
 const styles = StyleSheet.create({
   field: {
-    minHeight: minTarget + 4,
+    minHeight: minTarget,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    borderWidth: 2,
-    borderColor: colors.border,
+    gap: 10,
+    paddingHorizontal: 14,
     borderRadius: radii.md,
     backgroundColor: colors.card,
   },
-  input: { flex: 1, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 15, color: colors.foreground },
+  // As tall as the field and wider than the icon, so a thumb finds it. The margin takes the field's padding back.
+  clear: { alignSelf: 'stretch', minWidth: minTarget, marginRight: -14, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 16, color: colors.foreground },
 });
