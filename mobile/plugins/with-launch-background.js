@@ -41,12 +41,14 @@ module.exports = function withLaunchBackground(config, { light, dark }) {
   });
   config = withAndroidStyles(config, (result) => {
     // The launch theme paints the window behind the icon, and MainActivity then switches to AppTheme.
-    for (const name of ['Theme.App.SplashScreen', 'AppTheme']) {
-      const style = result.modResults.resources.style.find((item) => item.$.name === name);
-      if (!style) throw new Error(`with-launch-background: ${name} is missing`);
+    for (const theme of ['Theme.App.SplashScreen', 'AppTheme']) {
+      const style = result.modResults.resources.style.find((item) => item.$.name === theme);
+      if (!style) throw new Error(`with-launch-background: ${theme} is missing`);
+      // Android fills the app's card in the recent-apps view with colorBackground.
+      const attributes = ['android:windowBackground', 'android:colorBackground'];
       style.item = [
-        ...(style.item || []).filter((item) => item.$.name !== 'android:windowBackground'),
-        { $: { name: 'android:windowBackground' }, _: `@color/${NAME}` },
+        ...(style.item || []).filter((item) => !attributes.includes(item.$.name)),
+        ...attributes.map((name) => ({ $: { name }, _: `@color/${NAME}` })),
       ];
     }
     return result;
