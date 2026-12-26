@@ -11,6 +11,7 @@ export function DeckFinish({
   onContinue,
   onRevisit,
   onDone,
+  onOverview,
 }: {
   filed: number;
   skipped: number;
@@ -20,13 +21,17 @@ export function DeckFinish({
   onContinue: () => void;
   onRevisit: () => void;
   onDone: () => void;
+  onOverview?: () => void;
 }) {
+  const empty = !batch && !left && !filed && !skipped;
   const title = batch ? `${filed} filed` : left ? 'That’s everything for now' : filed ? 'All filed' : 'Nothing to file';
   const message = batch
     ? `${left} ${left === 1 ? 'payment is' : 'payments are'} left. They’ll wait here for you.`
     : skipped
       ? `${filed ? `${filed} filed and ` : ''}${skipped} skipped. Skipped payments are still to file.`
-      : 'Every payment has a category. New ones will show up on Overview.';
+      : empty
+        ? 'Payments without a category will show up here.'
+        : 'Every payment has a category. New ones will show up on Overview.';
   return (
     <View style={styles.finish}>
       <View style={styles.crow}>
@@ -39,7 +44,11 @@ export function DeckFinish({
       <View style={styles.actions}>
         {batch ? <Button label="Keep going" onPress={onContinue} /> : null}
         {!batch && skipped ? <Button label="Go through skipped" variant="secondary" onPress={onRevisit} /> : null}
-        <Button label={batch ? 'Done for now' : 'Done'} variant={batch ? 'quiet' : 'primary'} onPress={onDone} />
+        <Button
+          label={batch ? 'Done for now' : empty && onOverview ? 'Open Overview' : 'Done'}
+          variant={batch ? 'quiet' : 'primary'}
+          onPress={empty && onOverview ? onOverview : onDone}
+        />
       </View>
     </View>
   );

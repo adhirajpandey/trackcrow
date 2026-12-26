@@ -109,13 +109,13 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
   );
 
   const onlyToFile = filters.category?.length === 1 && filters.category[0] === 'Uncategorized';
-  const narrowed = Boolean(
+  const hasFilters = Boolean(
     filters.category?.length ||
       filters.subcategory?.length ||
       filters.classificationSource?.length ||
-      filters.recipientUuid ||
-      filters.q,
+      filters.recipientUuid,
   );
+  const narrowed = hasFilters || Boolean(filters.q);
   // The server can add up a period, but not a filtered list. A sum only shows when it is the whole truth.
   const range = filters.startDate && filters.endDate ? dateRange(filters.startDate, filters.endDate) : null;
   const summary = useQuery({
@@ -310,9 +310,15 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
           ) : query.isError ? null : (
             <NoPayments
               filtered={narrowed || Boolean(range)}
+              onlySearch={Boolean(filters.q) && !hasFilters && !range}
               onlyToFile={onlyToFile}
+              onClearSearch={() => {
+                setSearchDraft({ routeQuery: '', value: '' });
+                apply({ ...filters, q: '' });
+              }}
               onClear={() => {
                 setSearching(false);
+                setSearchDraft({ routeQuery: '', value: '' });
                 apply({ sortBy: filters.sortBy, sortOrder: filters.sortOrder });
               }}
             />
@@ -381,11 +387,15 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
 
 function NoPayments({
   filtered,
+  onlySearch,
   onlyToFile,
+  onClearSearch,
   onClear,
 }: {
   filtered: boolean;
+  onlySearch: boolean;
   onlyToFile: boolean;
+  onClearSearch: () => void;
   onClear: () => void;
 }) {
   const sms = useSmsIngestion();
@@ -396,6 +406,15 @@ function NoPayments({
         title="Nothing to file"
         message="Every payment here has a category."
         action={{ label: 'Show all payments', onPress: onClear }}
+      />
+    );
+  if (onlySearch)
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="No payments match"
+        message="Try another name, note or reference."
+        action={{ label: 'Clear search', onPress: onClearSearch }}
       />
     );
   if (filtered)
@@ -413,9 +432,14 @@ function NoPayments({
       title="No payments yet"
       message={
         sms.enabled && !sms.authError
-          ? 'New bank payments show up here by themselves. Tap + to add one yourself.'
-          : 'Tap + to add your first expense.'
+          ? 'Payments you add or import from bank SMS will appear here.'
+          : 'Payments you add will appear here.'
       }
+      action={{
+        label: 'Add an expense',
+        variant: 'primary',
+        onPress: () => router.push('/transactions/new'),
+      }}
     />
   );
 }

@@ -1,5 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { SearchX, WandSparkles } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChoiceChip } from '../../components/choice-chip';
@@ -171,23 +172,26 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
           query.isSuccess ? (
             <View style={styles.padded}>
               <EmptyState
+                icon={hasFilters ? SearchX : WandSparkles}
                 title={hasFilters ? 'No matching rules' : 'No rules yet'}
                 message={
-                  hasFilters
+                  status
                     ? 'Try another search or show all rules.'
-                    : 'Make a rule to file or ignore future payments automatically.'
+                    : hasFilters
+                      ? 'Try another name or clear your search.'
+                      : 'Rules file or ignore future payments from a recipient automatically.'
                 }
                 action={
                   hasFilters
                     ? {
-                        label: 'Clear filters',
+                        label: status ? 'Clear filters' : 'Clear search',
                         onPress: () => {
                           setSearch('');
                           setQuery('');
                           setStatus(undefined);
                         },
                       }
-                    : { label: 'New rule', onPress: () => openRule('new') }
+                    : { label: 'New rule', variant: 'primary', onPress: () => openRule('new') }
                 }
               />
             </View>

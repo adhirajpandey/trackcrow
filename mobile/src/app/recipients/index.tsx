@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { SlidersHorizontal } from 'lucide-react-native';
+import { SearchX, SlidersHorizontal, UsersRound } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
@@ -106,13 +106,24 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
           query.isSuccess ? (
             <View style={styles.padded}>
               <EmptyState
+                icon={hasActiveFilters ? SearchX : UsersRound}
                 title={hasActiveFilters ? 'No matching recipients' : 'No recipients yet'}
                 message={
-                  hasActiveFilters
+                  filtered
                     ? 'Try another search or clear your filters.'
-                    : 'People and shops you pay will appear here.'
+                    : hasActiveFilters
+                      ? 'Try another name, alias or note.'
+                      : 'People and shops appear here once you add an expense.'
                 }
-                action={hasActiveFilters ? { label: 'Clear filters', onPress: clearFilters } : undefined}
+                action={
+                  hasActiveFilters
+                    ? { label: filtered ? 'Clear filters' : 'Clear search', onPress: clearFilters }
+                    : {
+                        label: 'Add an expense',
+                        variant: 'primary',
+                        onPress: () => router.push('/transactions/new'),
+                      }
+                }
               />
             </View>
           ) : null

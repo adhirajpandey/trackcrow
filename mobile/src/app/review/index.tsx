@@ -22,6 +22,7 @@ import { decodeFilters } from '../../lib/transaction-filters';
 import { colors, radii, space } from '../../theme';
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+const openOverview = () => (router.canGoBack() ? router.dismissTo('/') : router.replace('/'));
 
 export default function ReviewScreen() {
   const { startDate, endDate } = decodeFilters(useLocalSearchParams());
@@ -135,6 +136,7 @@ function Review({
           onContinue={deck.nextBatch}
           onRevisit={deck.revisit}
           onDone={close}
+          onOverview={openOverview}
         />
       </StackScreen>
     );
