@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '../../lib/haptics';
 import { useState } from 'react';
 import { CategorySheet } from '../category-sheet';
 import { ConfirmDialog } from '../confirm-dialog';
@@ -60,7 +60,7 @@ export function useFiling(c: Credentials, categories: Category[]) {
       categorizeTransaction(c, txn.uuid, input),
     onSuccess: (result, { txn }) => {
       applyCategoryResult(client, c.apiUrl, result);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      haptic('filed');
       const path = categoryPath(result.category, result.subcategory);
       const { categoryUuid, category, subcategoryUuid } = result;
       toast({
@@ -79,7 +79,10 @@ export function useFiling(c: Credentials, categories: Category[]) {
           }),
       });
     },
-    onError: (error) => toast({ message: errorMessage(error) }),
+    onError: (error) => {
+      haptic('failed');
+      toast({ message: errorMessage(error) });
+    },
     onSettled: () => invalidate(),
   });
   return {

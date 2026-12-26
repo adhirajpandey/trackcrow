@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '../../lib/haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, type Credentials } from '../../lib/api/client';
 import { fetchRecipientDetail } from '../../lib/api/recipients';
@@ -217,7 +217,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     void Promise.all([saved, rule]).then(([failed, ruleId]) => {
       setState((old) => settleStep(old, step, failed, Boolean(ruleId)));
     });
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    haptic('filed');
   }
 
   const last = deck.steps.at(-1);

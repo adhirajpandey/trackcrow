@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '../../lib/haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { Search } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
@@ -126,8 +126,9 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   const save = useMutation({
     mutationFn: async ({ body, who }: { body: Omit<TransactionInput, 'recipientUuid'>; who: Payee }) =>
       createTransaction(c, { ...body, recipientUuid: await recipientFor(who) }),
+    onError: () => haptic('failed'),
     onSuccess: ({ uuid }, { body, who }) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      haptic('saved');
       toast({
         message: `Added ${typedCurrency(body.amount)} to ${who.displayName}.`,
         undo: async () => {
