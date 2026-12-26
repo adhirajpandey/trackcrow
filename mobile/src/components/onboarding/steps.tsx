@@ -1,27 +1,33 @@
-import { router } from 'expo-router';
-import { Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { SmsPermission } from '../../lib/sms-permission';
 import { Crow } from '../crow';
 import { PAYMENT_LOCATION_SUMMARY, usePaymentLocationSetup } from '../payment-location';
-import { Button, InfoNote, type } from '../ui';
+import { Button, InfoNote, TextLink, type } from '../ui';
 
 type Action = { busy: boolean; onContinue: () => void };
 
-export function Welcome({ busy, onContinue }: Action) {
+export function Welcome({
+  busy,
+  smsSupported,
+  onContinue,
+  onPrivacy,
+}: Action & { smsSupported: boolean; onPrivacy: () => void }) {
   return (
     <>
       <Crow />
       <Text style={type.title}>Welcome to TrackCrow</Text>
       <Text style={type.body}>
-        TrackCrow shows where your money goes by tracking expenses you add yourself or import from bank SMS.
+        {smsSupported
+          ? 'See where your money goes from expenses you add or new bank SMS.'
+          : 'Record your expenses and see where your money goes.'}
       </Text>
       <Button label="Sign in with Google" disabled={busy} onPress={onContinue} />
-      <Button
-        label="Use an access token instead"
-        variant="quiet"
-        disabled={busy}
-        onPress={() => router.push({ pathname: '/settings', params: { advanced: '1', setup: '1' } })}
-      />
+      <View style={styles.privacy}>
+        <Text style={type.muted}>
+          Your Google email and the expenses you track are saved to your account.
+        </Text>
+        <TextLink label="Privacy policy" accessibilityLabel="Privacy policy" onPress={onPrivacy} />
+      </View>
     </>
   );
 }
@@ -46,8 +52,8 @@ export function BankSms({
       <Text style={type.strong}>Supported banks</Text>
       <Text style={type.body}>{banks ?? 'Checking banks…'}</Text>
       <InfoNote>
-        Android asks for broad SMS access. TrackCrow filters out one-time passwords on this phone. The server
-        extracts payment details and discards the text.
+        Android asks for broad SMS access. TrackCrow skips one-time passwords on this phone, saves only the
+        payment details and discards the message text.
       </InfoNote>
       <Button label="Turn on bank SMS" disabled={busy || !banks} onPress={onContinue} />
       <Button label="I'll add expenses myself" variant="secondary" disabled={busy} onPress={onManual} />
@@ -83,8 +89,8 @@ export function PermissionHelp({
       </Text>
       {!granted && (rapid || blocked) ? (
         <InfoNote>
-          If no prompt appeared after installing an APK, Android may be blocking access. In App info, open the
-          three-dot menu, choose Allow restricted settings, then return and try again.
+          If no prompt appeared, Android may be blocking access. In App info, open the three-dot menu, choose
+          Allow restricted settings, then return and try again.
         </InfoNote>
       ) : null}
       {!granted && (blocked || rapid) ? (
@@ -142,16 +148,32 @@ export function PaymentLocationStep({
   );
 }
 
-export function Done({ busy, onContinue, automatic }: Action & { automatic: boolean }) {
+export function Done({
+  busy,
+  onContinue,
+  onAdd,
+  automatic,
+}: Action & { automatic: boolean; onAdd: () => void }) {
   return (
     <>
       <Text style={type.title}>You’re ready</Text>
       <Text style={type.body}>
         {automatic
-          ? 'New payments from supported bank SMS will appear in your ledger automatically.'
-          : 'Tap + to record your first expense.'}
+          ? 'New payments from supported bank SMS will appear on Overview automatically.'
+          : 'Add your first expense to see it counted on Overview.'}
       </Text>
-      <Button label="Open Overview" disabled={busy} onPress={onContinue} />
+      {automatic ? (
+        <Button label="Open Overview" disabled={busy} onPress={onContinue} />
+      ) : (
+        <>
+          <Button label="Add your first expense" disabled={busy} onPress={onAdd} />
+          <Button label="Look around first" variant="quiet" disabled={busy} onPress={onContinue} />
+        </>
+      )}
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  privacy: { alignItems: 'flex-start', gap: 4, paddingTop: 4 },
+});

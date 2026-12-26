@@ -1,6 +1,46 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_API_URL, normalizeApiUrl } from './api/client';
-export type SetupState = { complete: boolean; mode: 'manual' | 'sms' };
+
+export type SetupStep = 'welcome' | 'sms' | 'unsupported' | 'permission' | 'location' | 'accounts' | 'done';
+
+const SETUP_STEPS: ReadonlySet<string> = new Set<SetupStep>([
+  'welcome',
+  'sms',
+  'unsupported',
+  'permission',
+  'location',
+  'accounts',
+  'done',
+]);
+
+export type SetupState = {
+  complete: boolean;
+  mode: 'manual' | 'sms';
+  /** In-progress step stack saved while setup is incomplete, so reopening returns here. */
+  history?: SetupStep[];
+};
+
+export function supportsBankSms(extra?: Record<string, unknown> | null): boolean {
+  return extra?.bankSms !== false;
+}
+
+export function privacyPolicyUrl(apiUrl: string): string {
+  return `${normalizeApiUrl(apiUrl)}/privacy`;
+}
+
+export function sanitizeSetupHistory(value: unknown, smsSupported = true): SetupStep[] {
+  if (!Array.isArray(value)) return [];
+  const valid = value.filter(
+    (item): item is SetupStep => typeof item === 'string' && SETUP_STEPS.has(item) && item !== 'welcome',
+  );
+  const filtered = smsSupported ? valid : valid.filter((item) => item === 'done');
+  const deduped: SetupStep[] = [];
+  for (const step of filtered) {
+    if (deduped.at(-1) !== step) deduped.push(step);
+  }
+  return deduped.slice(-8);
+}
+
 type Storage = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -24,16 +64,24 @@ export function createOnboarding(storage: () => Promise<Storage>) {
       // Only an absent record qualifies for the legacy upgrade exception.
       try {
         const value = JSON.parse(raw);
-        return value && typeof value.complete === 'boolean' && ['manual', 'sms'].includes(value.mode)
-          ? value
-          : { complete: false, mode: 'manual' };
+        if (!value || typeof value.complete !== 'boolean' || !['manual', 'sms'].includes(value.mode)) {
+          return { complete: false, mode: 'manual' };
+        }
+        if (value.complete) return { complete: true, mode: value.mode };
+        const history = sanitizeSetupHistory(value.history);
+        return history.length ? { complete: false, mode: value.mode, history } : { complete: false, mode: value.mode };
       } catch {
         return { complete: false, mode: 'manual' };
       }
     },
     async save(url: string, value: SetupState) {
-      await (await storage()).setItem(key(url), JSON.stringify(value));
-      if (value.complete && restart?.key === key(url)) restart = null;
+      const next: SetupState = value.complete
+        ? { complete: true, mode: value.mode }
+        : value.history?.length
+          ? { complete: false, mode: value.mode, history: sanitizeSetupHistory(value.history) }
+          : { complete: false, mode: value.mode };
+      await (await storage()).setItem(key(url), JSON.stringify(next));
+      if (next.complete && restart?.key === key(url)) restart = null;
       listeners.forEach((listener) => listener());
     },
     async clear(url: string) {
@@ -102,11 +150,77 @@ export function canImportStoredSms(setup: SetupState | null, permission: string)
   return permission === 'granted' && (setup === null || canImportSms(setup.mode, permission));
 }
 
-export type SetupStep = 'welcome' | 'sms' | 'unsupported' | 'permission' | 'location' | 'accounts' | 'done';
-
-export function setupStep(history: SetupStep[], signedIn: boolean, accounts?: { name: string }[]): SetupStep {
+export function setupStep(
+  history: SetupStep[],
+  signedIn: boolean,
+  accounts?: { name: string }[],
+  smsSupported = true,
+): SetupStep {
   if (!signedIn) return 'welcome';
+  if (!smsSupported) return 'done';
   const step = history.at(-1) ?? 'sms';
   if (step === 'accounts' && accounts && accounts.every(({ name }) => name.trim())) return 'done';
   return step;
+}
+
+/** Pops back to the previous visible step, skipping steps that now auto-resolve to the current one. */
+export function stepBack(
+  history: SetupStep[],
+  accounts?: { name: string }[],
+  smsSupported = true,
+): SetupStep[] {
+  if (!history.length) return [];
+  const current = setupStep(history, true, accounts, smsSupported);
+  let next = history.slice(0, -1);
+  while (next.length && setupStep(next, true, accounts, smsSupported) === current) {
+    next = next.slice(0, -1);
+  }
+  return next;
+}
+
+export type SetupProgress = {
+  current: number;
+  total: number;
+  percent: number;
+  label: string;
+};
+
+export function setupProgress(
+  step: SetupStep,
+  {
+    smsSupported,
+    mode,
+    history,
+  }: { smsSupported: boolean; mode: SetupState['mode']; history: SetupStep[] },
+): SetupProgress {
+  if (!smsSupported) {
+    const current = step === 'welcome' ? 1 : 2;
+    return { current, total: 2, percent: current === 1 ? 50 : 100, label: `Step ${current} of 2` };
+  }
+  const hasLocation = history.includes('location') || mode === 'sms';
+  const shownAccounts = history.includes('accounts') && (step === 'accounts' || history.includes('done'));
+  let current: number;
+  let total: number;
+  if (step === 'welcome') {
+    current = 1;
+    total = 3;
+  } else if (step === 'sms' || step === 'unsupported' || step === 'permission') {
+    current = 2;
+    total = 3;
+  } else if (step === 'location') {
+    current = 3;
+    total = 4;
+  } else if (step === 'accounts') {
+    current = hasLocation ? 4 : 3;
+    total = current + 1;
+  } else {
+    total = 3 + (hasLocation ? 1 : 0) + (shownAccounts ? 1 : 0);
+    current = total;
+  }
+  return {
+    current,
+    total,
+    percent: Math.round((current / total) * 100),
+    label: `Step ${current} of ${total}`,
+  };
 }
