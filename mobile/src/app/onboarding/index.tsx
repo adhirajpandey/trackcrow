@@ -6,9 +6,9 @@ import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { AccountNames, BankRequest } from '../../components/onboarding/forms';
 import {
+  AutomaticPayments,
   Done,
   PaymentLocationStep,
-  PaymentSource,
   PermissionHelp,
   Welcome,
 } from '../../components/onboarding/steps';
@@ -19,6 +19,7 @@ import { Button, HeaderIconButton, InlineError, Skeleton, type } from '../../com
 import { fetchAccounts } from '../../lib/api/accounts';
 import { useCredentials } from '../../lib/credentials';
 import { debugLog } from '../../lib/debug-log';
+import { haptic } from '../../lib/haptics';
 import {
   DEFAULT_API_URL,
   onboarding,
@@ -186,6 +187,7 @@ export default function OnboardingScreen() {
     const start = Date.now();
     const result = await sms.grant();
     setRapid(Date.now() - start < 1000);
+    if (result === 'granted') haptic('saved');
     const nextMode: SetupState['mode'] = result === 'granted' ? 'sms' : 'manual';
     const destination: SetupStep = result === 'granted' ? 'location' : 'permission';
     const updated = step === destination ? history : [...history, destination];
@@ -248,7 +250,7 @@ export default function OnboardingScreen() {
         />
       ) : null}
       {ready && step === 'sms' ? (
-        <PaymentSource
+        <AutomaticPayments
           busy={busy}
           banks={banks.data}
           onContinue={() => {
@@ -273,7 +275,12 @@ export default function OnboardingScreen() {
         />
       ) : null}
       {ready && step === 'location' ? (
-        <PaymentLocationStep busy={busy} work={work} onContinue={() => next('accounts')} />
+        <PaymentLocationStep
+          busy={busy}
+          work={(action) => void work(action)}
+          onSettings={() => void work(() => Linking.openSettings())}
+          onContinue={() => next('accounts')}
+        />
       ) : null}
       {ready && step === 'accounts' && credentials ? (
         accounts.data ? (
@@ -304,6 +311,7 @@ export default function OnboardingScreen() {
           automatic={mode === 'sms'}
           onAdd={() => void work(() => finish('add'))}
           onPaste={() => void work(() => finish('paste'))}
+          onAutomatic={history.includes('unsupported') ? undefined : () => next('sms')}
           onContinue={() => void work(() => finish('overview'))}
         />
       ) : null}

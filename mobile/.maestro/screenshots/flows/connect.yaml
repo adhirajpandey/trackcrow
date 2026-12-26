@@ -5,7 +5,7 @@ appId: app.trackcrow.mobile.dev
 # The wrapper has already opened the project on Metro; the first bundle can take a while.
 # Overview, setup, or the sign-in prompt, depending on the app's saved state.
 - extendedWaitUntil:
-    visible: .* spent in .*|Your ledger is ready|A fresh month|Welcome to TrackCrow|Sign in
+    visible: .* spent in .*|Your ledger is ready|A fresh month|Your payments, written down for you|Sign in
     timeout: 180000
 - openLink: trackcrow-dev://settings?advanced=1
 # The dev client can open its tools menu over the app; close it.

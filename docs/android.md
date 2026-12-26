@@ -74,7 +74,9 @@ The exact native dependency pins are gesture-handler 2.32.0, bottom-sheet 5.2.14
 
 ## Onboarding and Diagnostics
 
-First run opens setup, one question per page with a progress bar: welcome and sign-in, how payments get in, an optional payment location step when SMS access was granted, account naming when an account has no name, and a first payment. **Automatically from bank SMS** asks Android for SMS access and shows what the app does with it first. **I’ll paste bank messages** and a denied permission both lead to manual mode, which never requests SMS access and offers pasting on empty screens. **My bank isn’t here** can send the bank name as a request. Closing setup keeps the current step.
+First run opens setup, one question per page with a progress bar. Welcome shows a sample bank message turning into a payment before it asks for sign-in. **Turn on automatic payments** is the main choice: the page says what is read, sent and kept, then Android asks for SMS access. If Android says no, the next page shows the taps that fix it, one step after the other, for a plain denial, a permanent one, or an install that Android restricts because it came from a file. It checks again when the person comes back and moves on by itself once access is on. Location works the same way: the app explains it, Android asks, and a sketch shows the all-the-time choice before the settings page opens.
+
+**I’ll add payments myself**, or staying with a denial, leads to manual mode, which never requests SMS access and offers pasting on empty screens. It can be changed from the last setup page, after a pasted payment, or in More. **My bank isn’t here** can send the bank name as a request. Account naming appears when an account has no name. Closing setup keeps the current step.
 
 Setup completion and manual or SMS mode are saved per server URL. Existing signed-in users with an SMS permission decision or granted permission skip setup on upgrade. **More → Run setup again** resets completion. The server URL and token fallback stay in **More → Advanced**.
 

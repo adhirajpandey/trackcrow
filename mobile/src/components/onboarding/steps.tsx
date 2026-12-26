@@ -1,109 +1,124 @@
-import { ChevronRight, ClipboardPaste, MessageSquareText, type LucideIcon } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { Check, Clock, MessageSquareText, ShieldCheck, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { alwaysLocationLabel, installedFromFile } from '../../lib/android-setup';
+import { haptic } from '../../lib/haptics';
+import { smsGuide, type SmsGuide } from '../../lib/sms-guide';
+import { usePaymentLocation } from '../../lib/sms-ingestion';
 import type { SmsPermission } from '../../lib/sms-permission';
-import { Crow } from '../crow';
-import { PAYMENT_LOCATION_SUMMARY, usePaymentLocationSetup } from '../payment-location';
-import { colors, radii } from '../../theme';
-import { Button, Group, InfoNote, ListRow, MARK_INSET, TextLink, type } from '../ui';
+import { colors } from '../../theme';
+import { locationLabels } from '../payment-location';
+import { Button, Group, ListRow, TextLink, type } from '../ui';
+import { PaymentExample } from './example';
+import { AppInfoSketch, ChoiceSketch, Granted, GuideSteps, RowSketch } from './guide';
 
 type Action = { busy: boolean; onContinue: () => void };
 
-export function Welcome({
-  busy,
-  onContinue,
-  onPrivacy,
-}: Action & { onPrivacy: () => void }) {
+/** Long enough to see the tick, short enough not to wait for it. */
+const TICK_MS = 900;
+
+/** Moves on by itself once access arrives while the step is open. Coming Back to a finished step stays put. */
+function useMoveOn(done: boolean, onContinue: () => void) {
+  const [before] = useState(done);
+  const moveOn = useEffectEvent(onContinue);
+  useEffect(() => {
+    if (!done || before) return;
+    haptic('saved');
+    const timer = setTimeout(moveOn, TICK_MS);
+    return () => clearTimeout(timer);
+  }, [before, done]);
+  return done && !before;
+}
+
+function Facts({ items }: { items: [LucideIcon, string][] }) {
+  return (
+    <View style={styles.facts}>
+      {items.map(([Icon, text]) => (
+        <View key={text} style={styles.fact}>
+          <Icon size={20} color={colors.primaryInk} style={styles.factIcon} />
+          <Text style={[type.body, styles.factText]}>{text}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function Welcome({ busy, onContinue, onPrivacy }: Action & { onPrivacy: () => void }) {
   return (
     <>
-      <Crow />
-      <Text style={type.title}>Welcome to TrackCrow</Text>
+      <Text style={type.title}>Your payments, written down for you</Text>
+      <PaymentExample />
       <Text style={type.body}>
-        See where your money goes from new bank SMS and expenses you add.
+        TrackCrow turns bank messages into expenses, so you can see where your money goes.
       </Text>
       <Button label="Sign in with Google" disabled={busy} onPress={onContinue} />
       <View style={styles.privacy}>
         <Text style={type.muted}>
           Your Google email and the expenses you track are saved to your account.
         </Text>
-        <TextLink label="Privacy policy" accessibilityLabel="Privacy policy" onPress={onPrivacy} />
+        <TextLink label="Privacy policy" onPress={onPrivacy} />
       </View>
     </>
   );
 }
 
-/** Both ways work fully, so neither is drawn as the lesser one. */
-export function PaymentSource({
+/** Says everything the access is used for, right before Android asks. Automatic is the way we recommend. */
+export function AutomaticPayments({
   banks,
   busy,
   onContinue,
   onManual,
   onRequest,
-}: Action & {
-  banks?: string;
-  onManual: () => void;
-  onRequest: () => void;
-}) {
+}: Action & { banks?: string; onManual: () => void; onRequest: () => void }) {
   return (
     <>
-      <Text style={type.title}>How should payments get in?</Text>
-      <Group inset={MARK_INSET}>
-        <SourceRow
-          icon={MessageSquareText}
-          title="Automatically from bank SMS"
-          detail={banks ? `New messages from ${banks}. Android will ask for SMS access.` : 'Checking banks…'}
-          disabled={busy || !banks}
-          onPress={onContinue}
-        />
-        <SourceRow
-          icon={ClipboardPaste}
-          title="I’ll paste bank messages"
-          detail="Copy a message and paste it in TrackCrow. There’s nothing to allow."
-          disabled={busy}
-          onPress={onManual}
-        />
-      </Group>
-      <Text style={type.muted}>
-        You can add an expense by hand either way, and change this later in More.
+      <Text style={type.title}>Let payments add themselves</Text>
+      <Text style={type.body}>
+        {banks
+          ? `When ${banks} texts you about a payment, TrackCrow adds it, even while the app is closed.`
+          : 'Checking which banks work…'}
       </Text>
-      <InfoNote>
-        TrackCrow looks only at new messages from these banks, even while it’s closed. It skips one-time
-        passwords on this phone, sends payment messages to your TrackCrow account to be read, and doesn’t
-        keep the text.
-      </InfoNote>
-      <Button label="My bank isn’t here" variant="quiet" disabled={busy} onPress={onRequest} />
+      <Facts
+        items={[
+          [MessageSquareText, 'Reads new messages from these banks only. Old messages and other chats stay unread.'],
+          [ShieldCheck, 'Skips one-time passwords on this phone. Payment messages go to your TrackCrow account to be read, and the text isn’t kept.'],
+          [Check, 'Android will ask to “send and view SMS messages”. Tap Allow. TrackCrow never sends any.'],
+        ]}
+      />
+      <Button label="Turn on automatic payments" disabled={busy || !banks} onPress={onContinue} />
+      <Button label="I’ll add payments myself" variant="quiet" disabled={busy} onPress={onManual} />
+      <View style={styles.centered}>
+        <TextLink label="My bank isn’t here" disabled={busy} onPress={onRequest} />
+      </View>
     </>
   );
 }
 
-function SourceRow({
-  icon: Icon,
-  title,
-  detail,
-  disabled,
-  onPress,
-}: {
-  icon: LucideIcon;
-  title: string;
-  detail: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <ListRow
-      leading={
-        <View style={styles.source}>
-          <Icon size={20} color={colors.foreground} />
-        </View>
-      }
-      title={title}
-      subtitle={<Text style={type.muted}>{detail}</Text>}
-      accessibilityLabel={`${title}. ${detail}`}
-      trailing={<ChevronRight size={20} color={colors.mutedForeground} />}
-      disabled={disabled}
-      onPress={onPress}
-    />
-  );
-}
+const guides: Record<SmsGuide, { title: string; text: string; steps: Parameters<typeof GuideSteps>[0]['steps'] }> = {
+  ask: {
+    title: 'SMS access is off',
+    text: 'Payments can’t add themselves without it. Android will ask once more.',
+    steps: [],
+  },
+  restricted: {
+    title: 'Android is holding SMS back',
+    text: 'It does this for apps that didn’t come from Google Play. You can allow it for TrackCrow if you trust where you got it.',
+    steps: [
+      { text: 'In App info, tap the menu at the top right.', sketch: <AppInfoSketch /> },
+      { text: 'Choose this.', sketch: <RowSketch label="Allow restricted settings" /> },
+      { text: 'Come back here. Android will then ask about SMS.' },
+    ],
+  },
+  settings: {
+    title: 'Turn on SMS in settings',
+    text: 'Android won’t ask again, so it takes three taps.',
+    steps: [
+      { text: 'In App info, tap Permissions.', sketch: <RowSketch label="Permissions" /> },
+      { text: 'Tap SMS.', sketch: <RowSketch label="SMS" /> },
+      { text: 'Choose Allow, then come back here.', sketch: <ChoiceSketch options={['Allow', 'Don’t allow']} pick="Allow" /> },
+    ],
+  },
+};
 
 export function PermissionHelp({
   permission,
@@ -112,45 +127,66 @@ export function PermissionHelp({
   onContinue,
   onManual,
   onSettings,
-}: Action & {
-  permission: SmsPermission;
-  rapid: boolean;
-  onManual: () => void;
-  onSettings: () => void;
-}) {
-  const blocked = permission === 'never_ask_again';
+}: Action & { permission: SmsPermission; rapid: boolean; onManual: () => void; onSettings: () => void }) {
+  const [fromFile] = useState(installedFromFile);
+  const [chosen, setChosen] = useState<SmsGuide | null>(null);
+  const [returned, setReturned] = useState(false);
+  const away = useRef(false);
+  const kind = chosen ?? smsGuide({ permission, instant: rapid, fromFile });
   const granted = permission === 'granted';
+  const moving = useMoveOn(granted, onContinue);
+  const comeBack = useEffectEvent(() => {
+    if (!away.current) return;
+    away.current = false;
+    setReturned(true);
+    // Allowing restricted settings only lets Android ask, so ask right away.
+    if (kind === 'restricted') onContinue();
+  });
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') comeBack();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  if (moving) return <Granted title="SMS access is on" />;
+  if (granted)
+    return (
+      <>
+        <Text style={type.title}>SMS access is on</Text>
+        <Button label="Continue" disabled={busy} onPress={onContinue} />
+      </>
+    );
+  const guide = guides[kind];
   return (
     <>
-      <Text style={type.title}>{granted ? 'SMS access is ready' : 'SMS access is off'}</Text>
-      <Text style={type.body}>
-        {granted
-          ? 'Continue to import new bank messages.'
-          : blocked
-            ? 'Android won’t ask again. Open app settings, choose Permissions, then allow SMS.'
-            : 'Android didn’t grant SMS access. Ask again and choose Allow to import new bank messages.'}
-      </Text>
-      {!granted && (rapid || blocked) ? (
-        <InfoNote>
-          If no prompt appeared, Android may be blocking access. In App info, open the three-dot menu, choose
-          Allow restricted settings, then return and try again.
-        </InfoNote>
+      <Text style={type.title}>{guide.title}</Text>
+      <Text style={type.body}>{guide.text}</Text>
+      {guide.steps.length ? <GuideSteps key={kind} steps={guide.steps} /> : null}
+      {returned && !busy ? (
+        <Text accessibilityRole="alert" style={type.error}>SMS access is still off. Try the steps again.</Text>
       ) : null}
-      {!granted && (blocked || rapid) ? (
+      {kind === 'ask' ? (
+        <Button label="Ask again" disabled={busy} onPress={onContinue} />
+      ) : (
         <Button
-          label="Open app settings"
-          variant={blocked ? 'primary' : 'quiet'}
+          label="Open App info"
           disabled={busy}
-          onPress={onSettings}
+          onPress={() => {
+            away.current = true;
+            setReturned(false);
+            onSettings();
+          }}
         />
-      ) : null}
-      <Button
-        label={granted ? 'Continue' : blocked ? 'Retry after changing settings' : 'Ask again'}
-        variant={!granted && blocked ? 'quiet' : 'primary'}
-        disabled={busy}
-        onPress={onContinue}
-      />
-      <Button label="Paste bank messages instead" variant="secondary" disabled={busy} onPress={onManual} />
+      )}
+      <Button label="Add payments myself" variant="quiet" disabled={busy} onPress={onManual} />
+      <View style={styles.centered}>
+        {kind === 'restricted' ? (
+          <TextLink label="I don’t see that choice" onPress={() => setChosen('settings')} />
+        ) : (
+          <TextLink label="Android said “Restricted setting”" onPress={() => setChosen('restricted')} />
+        )}
+      </View>
     </>
   );
 }
@@ -158,35 +194,88 @@ export function PermissionHelp({
 export function PaymentLocationStep({
   busy,
   onContinue,
+  onSettings,
   work,
-}: Action & { work: (action: () => Promise<void>) => void }) {
-  const setup = usePaymentLocationSetup(onContinue);
-  const enabled = setup.location.state === 'on';
+}: Action & { onSettings: () => void; work: (action: () => Promise<void>) => void }) {
+  const location = usePaymentLocation();
+  const [always] = useState(alwaysLocationLabel);
+  const on = location.state === 'on';
+  // The first reading arrives after the step opens, so "already on" isn't an answer given here.
+  const [asked, setAsked] = useState(false);
+  const moving = useMoveOn(on && asked, onContinue);
+  const skip = () =>
+    work(async () => {
+      if (location.enabled) await location.disable();
+      onContinue();
+    });
+
+  if (moving) return <Granted title="Location is on" />;
+  if (on)
+    return (
+      <>
+        <Text style={type.title}>Location is on</Text>
+        <Text style={type.body}>Each payment your bank texts you about keeps where it happened.</Text>
+        <Button label="Continue" disabled={busy} onPress={onContinue} />
+        <Button label="Turn off" variant="quiet" disabled={busy} onPress={skip} />
+      </>
+    );
+  if (location.state === 'needs_background')
+    return (
+      <>
+        <Text style={type.title}>One more tap for location</Text>
+        <Text style={type.body}>
+          Bank messages usually arrive while TrackCrow is closed. Android shares your location then only with this
+          choice.
+        </Text>
+        <GuideSteps
+          steps={[
+            {
+              text: 'On the next screen, choose this.',
+              sketch: <ChoiceSketch options={[always, 'Allow only while using the app', 'Don’t allow']} pick={always} />,
+            },
+            { text: 'Then go back to TrackCrow.' },
+          ]}
+        />
+        <Button
+          label="Open the setting"
+          disabled={busy}
+          onPress={() => {
+            setAsked(true);
+            work(async () => {
+              if (!(await location.requestBackground())) onSettings();
+            });
+          }}
+        />
+        <Button label="Continue without location" variant="quiet" disabled={busy} onPress={skip} />
+      </>
+    );
+  const blocked = location.state === 'blocked';
   return (
     <>
-      <Text style={type.title}>Remember where you paid?</Text>
-      <Text style={type.body}>{PAYMENT_LOCATION_SUMMARY}</Text>
-      <InfoNote>
-        For messages that arrive while TrackCrow is closed, choose “Allow all the time” in Android. You can
-        change this later in More.
-      </InfoNote>
+      <Text style={type.title}>{blocked ? 'Location is off' : 'Remember where you paid'}</Text>
+      <Text style={type.body}>
+        {blocked
+          ? 'To save where you paid, allow location for TrackCrow in App info, under Permissions.'
+          : 'TrackCrow can save your location with each payment your bank texts you about, even when the app is closed or not in use. It helps when you don’t recognise a name.'}
+      </Text>
+      {blocked ? null : (
+        <Facts
+          items={[
+            [Clock, 'Checked only when a payment message arrives, never in between.'],
+            [ShieldCheck, 'Saved with the payment in your account. Turn it off any time in More.'],
+          ]}
+        />
+      )}
       <Button
-        label={enabled ? 'Keep location on' : 'Turn on'}
-        disabled={busy || setup.busy}
-        onPress={enabled ? onContinue : () => work(setup.turnOn)}
+        label={blocked ? 'Open App info' : 'Turn on location'}
+        disabled={busy || !location.ready}
+        onPress={() => {
+          setAsked(true);
+          if (blocked) onSettings();
+          else work(async () => void (await location.enable()));
+        }}
       />
-      <Button
-        label={enabled ? 'Turn off' : 'Not now'}
-        variant="secondary"
-        disabled={busy || setup.busy}
-        onPress={() =>
-          work(async () => {
-            if (setup.location.enabled) await setup.location.disable();
-            onContinue();
-          })
-        }
-      />
-      {setup.dialog}
+      <Button label={blocked ? 'Continue without location' : 'Not now'} variant="quiet" disabled={busy} onPress={skip} />
     </>
   );
 }
@@ -196,15 +285,31 @@ export function Done({
   onContinue,
   onAdd,
   onPaste,
+  onAutomatic,
   automatic,
-}: Action & { automatic: boolean; onAdd: () => void; onPaste: () => void }) {
+}: Action & {
+  automatic: boolean;
+  onAdd: () => void;
+  onPaste: () => void;
+  /** Left out when their bank isn't supported yet. */
+  onAutomatic?: () => void;
+}) {
+  const location = usePaymentLocation();
   if (automatic)
     return (
       <>
         <Text style={type.title}>You’re ready</Text>
         <Text style={type.body}>
-          New payments from supported bank SMS will appear on Overview automatically.
+          Pay as you always do. The next payment your bank texts you about shows up here by itself.
         </Text>
+        <Group>
+          <ListRow title="Bank SMS" value="On" trailing={<Check size={20} color={colors.primaryInk} />} />
+          <ListRow
+            title="Location"
+            value={locationLabels[location.state]}
+            trailing={location.state === 'on' ? <Check size={20} color={colors.primaryInk} /> : undefined}
+          />
+        </Group>
         <Button label="Open Overview" disabled={busy} onPress={onContinue} />
       </>
     );
@@ -217,18 +322,20 @@ export function Done({
       <Button label="Paste a bank message" disabled={busy} onPress={onPaste} />
       <Button label="Add an expense by hand" variant="secondary" disabled={busy} onPress={onAdd} />
       <Button label="Look around first" variant="quiet" disabled={busy} onPress={onContinue} />
+      {onAutomatic ? (
+        <View style={styles.centered}>
+          <TextLink label="Turn on automatic payments instead" disabled={busy} onPress={onAutomatic} />
+        </View>
+      ) : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  source: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.well,
-  },
+  facts: { gap: 12 },
+  fact: { flexDirection: 'row', gap: 12 },
+  factIcon: { marginTop: 1 },
+  factText: { flex: 1 },
+  centered: { alignItems: 'center' },
   privacy: { alignItems: 'flex-start', gap: 4, paddingTop: 4 },
 });

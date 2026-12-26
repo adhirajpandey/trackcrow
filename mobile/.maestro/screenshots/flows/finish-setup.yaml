@@ -1,7 +1,7 @@
 # From setup's bank SMS step: choose manual mode, skip account names if asked, and open Overview.
 appId: app.trackcrow.mobile.dev
 ---
-- tapOn: I’ll paste bank messages.*
+- tapOn: I’ll add payments myself
 - extendedWaitUntil:
     visible: Look around first|Skip
     timeout: 10000

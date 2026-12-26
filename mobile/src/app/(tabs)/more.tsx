@@ -23,13 +23,14 @@ import { Linking, View } from 'react-native';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { ExpensePlaceRow } from '../../components/expense-place';
 import { PaymentLocationRow } from '../../components/payment-location';
+import { startSetup } from '../../components/onboarding/start-setup';
 import { TabScreen } from '../../components/screen';
 import { useRuleCount } from '../../components/rules/use-rule-count';
 import { useToast } from '../../components/toast-host';
 import { Chip, DetailRow, Group, ListRow, SectionHeader, Skeleton } from '../../components/ui';
 import { useCredentials } from '../../lib/credentials';
 import { importStatus } from '../../lib/import-status';
-import { DEFAULT_API_URL, onboarding, useSetupMode } from '../../lib/onboarding';
+import { DEFAULT_API_URL, useSetupMode } from '../../lib/onboarding';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { colors, space } from '../../theme';
 
@@ -113,8 +114,7 @@ export default function MoreScreen() {
   }
   async function restart() {
     try {
-      await onboarding.clear(apiUrl);
-      router.push('/onboarding');
+      await startSetup(apiUrl);
     } catch {
       toast({ message: 'Could not restart setup. Try again.' });
     }

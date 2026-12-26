@@ -28,6 +28,8 @@ import { formatTransactionTime } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { queryKeys } from '../../lib/query-keys';
 import { saveChoice } from '../../lib/review-deck';
+import { useSmsIngestion } from '../../lib/sms-ingestion';
+import { startSetup } from '../../components/onboarding/start-setup';
 import { clearShare, peekShare } from '../+native-intent';
 
 type Stage =
@@ -248,6 +250,7 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
   another: () => void;
 }) {
   const client = useQueryClient();
+  const sms = useSmsIngestion();
   const invalidate = useInvalidateLedger(c);
   const key = queryKeys.transaction(c.apiUrl, id);
   const undo = useMutation({
@@ -346,6 +349,12 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
           )}
         </>
       ) : null}
+      {txn && sms.ready && !sms.enabled ? (
+        <View style={styles.automatic}>
+          <Text style={type.muted}>TrackCrow can add this bank’s payments by itself.</Text>
+          <TextLink label="Turn on automatic payments" onPress={() => void startSetup(c.apiUrl).catch(() => undefined)} />
+        </View>
+      ) : null}
     </>
   );
 }
@@ -353,6 +362,7 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   input: { minHeight: 116, maxHeight: 210 },
+  automatic: { alignItems: 'flex-start', gap: 4, marginTop: 12 },
   facts: { paddingHorizontal: 16, paddingVertical: 8, gap: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, columnGap: 16, rowGap: 16 },
 });
