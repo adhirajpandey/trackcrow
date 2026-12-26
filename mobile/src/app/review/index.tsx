@@ -103,6 +103,16 @@ function Review({
       skipLabel={deck.skipLabel}
     />
   );
+  // Every loaded card is done, but some never loaded. Saying "all filed" here would be wrong.
+  if (!current && source.status === 'error' && deck.left > deck.skipped)
+    return (
+      <StackScreen title="Review" footer={deck.canUndo ? bar : undefined}>
+        <InlineError
+          message={`Some payments still to file didn’t load. ${errorMessage(source.error)}`}
+          onRetry={() => void source.load()}
+        />
+      </StackScreen>
+    );
   if (!current || progress.complete)
     return (
       <StackScreen scroll={false} footer={deck.canUndo ? bar : undefined}>
