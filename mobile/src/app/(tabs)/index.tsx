@@ -182,7 +182,7 @@ function Overview({ credentials: c, figures }: { credentials: Credentials; figur
       <ImportNotice apiUrl={c.apiUrl} />
       {offline ? (
         <View style={styles.offline}>
-          <Text style={[type.muted, styles.status]}>{`Can't connect. ${data.updated}`}</Text>
+          <Text style={[type.muted, styles.status]}>{`Can’t connect. ${data.updated}`}</Text>
           <TextLink
             label={retrying ? 'Trying again…' : 'Try again'}
             disabled={retrying}

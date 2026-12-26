@@ -290,7 +290,7 @@ test('categoryComparisonState blocks comparisons when over 10% of payments or mo
     target: 'current',
     unfiledCount: 76,
     totalCount: 103,
-    message: "76 of 103 payments are still to file, so categories can't be compared yet.",
+    message: "76 of 103 payments are still to file, so categories can’t be compared yet.",
     actionLabel: 'File them',
   });
 
@@ -304,7 +304,7 @@ test('categoryComparisonState blocks comparisons when over 10% of payments or mo
     target: 'current',
     unfiledCount: 1,
     totalCount: 20,
-    message: "₹42,000 of ₹50,000 is still to file, so categories can't be compared yet.",
+    message: "₹42,000 of ₹50,000 is still to file, so categories can’t be compared yet.",
     actionLabel: 'File it',
   });
 
@@ -320,7 +320,7 @@ test('categoryComparisonState blocks comparisons when over 10% of payments or mo
       target: 'previous',
       unfiledCount: 45,
       totalCount: 95,
-      message: "45 of 95 payments in October are still to file, so categories can't be compared yet.",
+      message: "45 of 95 payments in October are still to file, so categories can’t be compared yet.",
       actionLabel: 'File them',
     },
   );

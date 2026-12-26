@@ -359,12 +359,12 @@ function unfiledComparisonMessage(
   const scope = periodQualifier ? ` in ${periodQualifier}` : '';
   if (share.overCount) {
     if (share.unfiledCount === 1 && share.totalCount === 1) {
-      return `1 payment${scope} is still to file, so categories can't be compared yet.`;
+      return `1 payment${scope} is still to file, so categories can’t be compared yet.`;
     }
     const verb = share.unfiledCount === 1 ? 'is' : 'are';
-    return `${share.unfiledCount} of ${share.totalCount} payments${scope} ${verb} still to file, so categories can't be compared yet.`;
+    return `${share.unfiledCount} of ${share.totalCount} payments${scope} ${verb} still to file, so categories can’t be compared yet.`;
   }
-  return `${formatCurrency(share.unfiledSpend)} of ${formatCurrency(share.totalSpend)}${scope} is still to file, so categories can't be compared yet.`;
+  return `${formatCurrency(share.unfiledSpend)} of ${formatCurrency(share.totalSpend)}${scope} is still to file, so categories can’t be compared yet.`;
 }
 
 /**

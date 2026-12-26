@@ -36,9 +36,9 @@ export function normalizeApiUrl(value: string): string {
   return url.toString().replace(/\/+$/, '');
 }
 
-export const OFFLINE_MESSAGE = "Can't reach TrackCrow. Check your internet connection.";
+export const OFFLINE_MESSAGE = "Can’t reach TrackCrow. Check your internet connection.";
 export const OFFLINE_CONNECTION_MESSAGE =
-  "Can't reach TrackCrow. Check your internet connection and server URL.";
+  "Can’t reach TrackCrow. Check your internet connection and server URL.";
 export const TIMEOUT_MESSAGE = 'TrackCrow took too long to reply. Try again.';
 export const TIMEOUT_CONNECTION_MESSAGE =
   'TrackCrow took too long to reply. Check your connection and server URL.';
@@ -69,7 +69,7 @@ export function formatApiError(error: unknown, options?: { serverUrlHint?: boole
 
 function errorForStatus(status: number): ApiError {
   if (status === 401) return new ApiError('Your sign-in expired. Sign in again.', status);
-  if (status === 403) return new ApiError("This sign-in doesn't have permission for this action.", status);
+  if (status === 403) return new ApiError("This sign-in doesn’t have permission for this action.", status);
   if (status === 429) return new ApiError('Too many requests. Wait a moment and try again.', status);
   if (status === 503) return new ApiError('TrackCrow is unavailable right now. Try again in a moment.', status);
   if (status >= 500) return new ApiError('TrackCrow is having trouble right now. Try again in a moment.', status);

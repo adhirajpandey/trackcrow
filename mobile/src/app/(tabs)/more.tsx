@@ -37,7 +37,7 @@ import { colors, space } from '../../theme';
 const pages: [string, string, Href, LucideIcon][] = [
   ['Recipients', 'Names, aliases and payment history', '/recipients', UsersRound],
   ['Rules', 'File or ignore future payments', '/rules', WandSparkles],
-  ['Categories', 'Organize your spending', '/categories', Tags],
+  ['Categories', 'Organise your spending', '/categories', Tags],
   ['Accounts', 'Name the accounts you pay from', '/accounts', Landmark],
 ];
 
