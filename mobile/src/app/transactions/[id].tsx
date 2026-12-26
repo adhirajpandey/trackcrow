@@ -55,7 +55,7 @@ import {
 import { categoryPath } from '../../lib/category-visuals';
 import { typedCurrency } from '../../lib/expense-defaults';
 import { formatCurrency, formatTransactionTime } from '../../lib/format';
-import { mapsLinks } from '../../lib/maps-links';
+import { mapsLinks, openMap, placeLabel } from '../../lib/maps-links';
 import {
   changeMessage,
   filedLine,
@@ -239,11 +239,9 @@ function Payment({
     else setDialog('suggestion');
   }
   function openMaps() {
-    const [app, web] = mapsLinks(txn.locationRaw);
-    if (!app) return;
-    void Linking.openURL(app)
-      .catch(() => Linking.openURL(web))
-      .catch(() => toast({ message: 'Could not open Maps.' }));
+    void openMap(txn.locationRaw, (url) => Linking.openURL(url)).then((opened) => {
+      if (!opened) toast({ message: 'Could not open Maps.' });
+    });
   }
   function openRecipient() {
     router.push({ pathname: '/recipients/[id]', params: { id: txn.recipientUuid } });
@@ -387,7 +385,7 @@ function Payment({
         <DetailRow label="Note" value={txn.remarks} onPress={() => setField('remarks')} />
         <DetailRow
           label="Place"
-          value={txn.locationRaw}
+          value={placeLabel(txn.locationRaw)}
           icon={MapPin}
           onPress={() => (mapsLinks(txn.locationRaw).length ? setSheet('place') : setField('locationRaw'))}
         />
@@ -423,7 +421,7 @@ function Payment({
         open={sheet === 'place'}
         title="Place"
         options={[
-          { value: 'maps', label: 'Open in Maps', description: txn.locationRaw ?? undefined, icon: MapPin },
+          { value: 'maps', label: 'Open map', description: placeLabel(txn.locationRaw) ?? undefined, icon: MapPin },
           { value: 'edit', label: 'Change place', icon: Pencil },
         ]}
         onClose={() => setSheet(null)}

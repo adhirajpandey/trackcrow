@@ -1,11 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInRight, useReducedMotion } from 'react-native-reanimated';
 import type { Transaction } from '../../lib/api/transactions';
 import { typedCurrency } from '../../lib/expense-defaults';
 import { formatTransactionTime } from '../../lib/format';
-import { isPin } from '../../lib/maps-links';
+import { isPin, openMap } from '../../lib/maps-links';
 import { colors } from '../../theme';
 import { paymentTypes } from '../category-mark';
+import { useToast } from '../toast-host';
 import { Panel, TextLink, type } from '../ui';
 
 /** Everything that helps place a payment, before the choice of where to file it. */
@@ -31,7 +32,12 @@ export function DeckCard({
   onNote: () => void;
 }) {
   const reducedMotion = useReducedMotion();
-  const place = txn.locationRaw && !isPin(txn.locationRaw) ? txn.locationRaw : null;
+  const toast = useToast();
+  const pin = txn.locationRaw && isPin(txn.locationRaw);
+  const place = pin ? null : txn.locationRaw;
+  async function showPin() {
+    if (!(await openMap(txn.locationRaw, (url) => Linking.openURL(url)))) toast({ message: 'Could not open Maps.' });
+  }
   const method = paymentTypes[txn.type]?.label ?? txn.type;
   const paidWith = txn.accountName && txn.accountName !== method ? `${method} from ${txn.accountName}` : method;
   const lines = [
@@ -55,6 +61,11 @@ export function DeckCard({
             {[formatTransactionTime(txn.timestamp), paidWith, place && `near ${place}`].filter(Boolean).join(', ')}
           </Text>
         </View>
+        {pin ? (
+          <View style={styles.map}>
+            <TextLink label="Open map" accessibilityLabel="Open map for this payment" onPress={showPin} />
+          </View>
+        ) : null}
         <View style={styles.divider} />
         <View style={styles.context}>
           <View style={styles.flex}>
@@ -75,6 +86,7 @@ export function DeckCard({
 const styles = StyleSheet.create({
   card: { borderRadius: 20 },
   facts: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12 },
+  map: { paddingHorizontal: 20, minHeight: 48, justifyContent: 'center', alignItems: 'flex-start' },
   divider: { height: 1, marginHorizontal: 20, backgroundColor: colors.line },
   context: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 10 },
   flex: { flex: 1 },

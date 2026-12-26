@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mapsLinks } from './maps-links';
+import { mapsLinks, openMap, placeLabel } from './maps-links';
 
 test('coordinates open a pin in the maps app, then fall back to the web', () => {
   assert.deepEqual(mapsLinks('12.971599,77.594566'), [
@@ -18,4 +18,21 @@ test('typed places and out-of-range numbers search by text', () => {
 test('an empty location has no links', () => {
   assert.deepEqual(mapsLinks(null), []);
   assert.deepEqual(mapsLinks('  '), []);
+});
+
+test('place labels hide bare pins and preserve names and empty values', () => {
+  assert.equal(placeLabel(' -12.34, 56.78 '), 'Saved location');
+  assert.equal(placeLabel('Market Road'), 'Market Road');
+  assert.equal(placeLabel(null), null);
+});
+
+test('open map tries the web only after an app failure and keeps provider errors private', async () => {
+  const schemes: string[] = [];
+  const opened = await openMap('1,2', async (url) => {
+    schemes.push(url.split(':')[0]);
+    if (schemes.length === 1) throw new Error('No handler');
+  });
+  assert.equal(opened, true);
+  assert.deepEqual(schemes, ['geo', 'https']);
+  assert.equal(await openMap('1,2', async () => { throw new Error('Unavailable'); }), false);
 });
