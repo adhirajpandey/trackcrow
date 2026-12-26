@@ -416,17 +416,21 @@ export function InlineError({
   message,
   onRetry,
   actionLabel = 'Try again',
+  disabled = false,
+  style,
 }: {
   message: string;
   onRetry: () => void;
   actionLabel?: string;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Panel tone="blush" style={styles.inlineError}>
-      <Text accessibilityRole="alert" style={[type.error, styles.infoText]}>
+    <Panel tone="blush" style={[styles.inlineError, style]}>
+      <Text accessibilityRole="alert" style={[type.error, styles.inlineErrorText]}>
         {message}
       </Text>
-      <TextLink label={actionLabel} color={colors.destructiveInk} onPress={onRetry} />
+      <TextLink label={actionLabel} color={colors.destructiveInk} disabled={disabled} onPress={onRetry} />
     </Panel>
   );
 }
@@ -526,5 +530,14 @@ const styles = StyleSheet.create({
   },
   textLink: { minHeight: 32, justifyContent: 'center' },
   skeleton: { borderRadius: radii.lg, backgroundColor: colors.well, opacity: 0.7 },
-  inlineError: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  inlineError: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  inlineErrorText: { flexGrow: 1, flexShrink: 1, minWidth: 180 },
 });
