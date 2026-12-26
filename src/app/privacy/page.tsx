@@ -10,7 +10,8 @@ export default function PrivacyPage() {
     <main className="mx-auto max-w-2xl space-y-4 px-6 py-12 leading-7 [&_h2]:pt-4 [&_h2]:text-xl [&_h2]:font-bold">
       <BrandMark />
       <h1 className="text-3xl font-bold">TrackCrow privacy policy</h1>
-      <p className="rounded-lg border-2 bg-card p-4">Draft for legal review. {entity ? `This service is operated by ${entity}.` : "Operator details pending."} {contact ? <>For privacy questions, corrections or help deleting data, contact <a className="break-all underline" href={`mailto:${contact}`}>{contact}</a>.</> : "Privacy contact pending."}</p>
+      <p>Last updated 27 December 2026.</p>
+      <p className="rounded-lg border-2 bg-card p-4">{entity ? `TrackCrow is run by ${entity}.` : "The operator of this server hasn’t added their name yet."} {contact ? <>For privacy questions, corrections or help deleting your data, email <a className="break-all underline" href={`mailto:${contact}`}>{contact}</a>.</> : "There’s no privacy contact yet."}</p>
       <h2>Your account and spending</h2>
       <p>Google verifies your sign-in and supplies your email, name and profile picture link. You can also connect the phone with a personal access token. The phone keeps credentials in secure storage. TrackCrow uses account identifiers and sessions to control access.</p>
       <p>Your selected TrackCrow server receives your expenses, amounts, times, payment methods, accounts, references, recipients and aliases, categories, rules, notes and any places you enter or save. It uses these to sync your ledger, classify payments and show spending summaries. Searches and filters also go to that server.</p>
@@ -23,7 +24,7 @@ export default function PrivacyPage() {
       <h2>Who receives information</h2>
       <p>The service operator and its hosting providers process data to run the service. Choose a server you trust. Opening a place in Maps sends it to your map provider. Apps you authorize can access data within the permissions you grant. Revoke tokens and connections in web Settings.</p>
       <h2>Retention and deletion</h2>
-      <p>Ledger data, imports and submitted reports can remain until you delete your account. Deleting one payment can leave import details. Security and service logs may include identifiers and request details. Backup and log retention periods are pending review.</p>
+      <p>Ledger data, imports and submitted reports can remain until you delete your account. Deleting one payment can leave import details. Security and service logs may include identifiers and request details. Backups and logs don’t have a fixed deletion date yet, so copies can remain there after you delete a payment or your account. They’re there to restore the service and look into problems. Email the contact above to ask about yours.</p>
       <p>Choose More, then Delete account, or <Link className="underline" href="/delete-account">delete your account on the web</Link>. This removes your account data from the active database and ends access. Clear storage on other phones to remove local copies. Contact connected services about copies they already received.</p>
     </main>
   );
