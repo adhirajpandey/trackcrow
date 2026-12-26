@@ -29,3 +29,28 @@ export function parseRecipientBounds(draft: RecipientBounds): {
   }
   return { filters };
 }
+
+export type RecipientListOptions = {
+  bounds: RecipientBounds;
+  sortBy: NonNullable<RecipientFilters['sortBy']>;
+  sortOrder: 'asc' | 'desc';
+};
+
+export const defaultRecipientOptions: RecipientListOptions = {
+  bounds: emptyRecipientBounds,
+  sortBy: 'transactionCount',
+  sortOrder: 'desc',
+};
+
+export function recipientListFilters({ bounds, sortBy, sortOrder }: RecipientListOptions, search: string) {
+  const q = search.trim();
+  const { filters } = parseRecipientBounds(bounds);
+  const filtered = Object.keys(filters).length > 0 ||
+    sortBy !== defaultRecipientOptions.sortBy || sortOrder !== defaultRecipientOptions.sortOrder;
+
+  // Only browsing implies a minimum. A maximum of zero explicitly asks for unpaid recipients.
+  if (!q && filters.minTransactionCount === undefined && filters.maxTransactionCount !== 0) {
+    filters.minTransactionCount = 1;
+  }
+  return { filters: { q, sortBy, sortOrder, ...filters }, filtered };
+}

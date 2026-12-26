@@ -5,7 +5,7 @@ import { SlidersHorizontal } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
-import { RecipientFilterSheet, defaultRecipientOptions } from '../../components/recipients/filter-sheet';
+import { RecipientFilterSheet } from '../../components/recipients/filter-sheet';
 import { StackScreen } from '../../components/screen';
 import { SearchField } from '../../components/search-field';
 import { TransactionSession, errorMessage } from '../../components/transactions/shared';
@@ -15,7 +15,7 @@ import { fetchRecipients, type Recipient } from '../../lib/api/recipients';
 import { formatCurrency } from '../../lib/format';
 import { paymentCountLabel } from '../../lib/insights-copy';
 import { queryKeys } from '../../lib/query-keys';
-import { parseRecipientBounds } from '../../lib/recipient-filters';
+import { defaultRecipientOptions, recipientListFilters } from '../../lib/recipient-filters';
 import { colors, radii, space } from '../../theme';
 
 export default function RecipientsScreen() {
@@ -33,12 +33,8 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { bounds, sortBy, sortOrder } = options;
-  const filters = { q, sortBy, sortOrder, size: 30, ...parseRecipientBounds(bounds).filters };
-  const filtered =
-    Object.values(bounds).some(Boolean) ||
-    sortBy !== defaultRecipientOptions.sortBy ||
-    sortOrder !== defaultRecipientOptions.sortOrder;
+  const { filters: criteria, filtered } = recipientListFilters(options, q);
+  const filters = { ...criteria, size: 30 };
 
   const query = useInfiniteQuery({
     queryKey: queryKeys.recipients(c.apiUrl, filters),

@@ -1,24 +1,16 @@
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { RecipientFilters } from '../../lib/api/recipients';
-import { emptyRecipientBounds, parseRecipientBounds, type RecipientBounds } from '../../lib/recipient-filters';
+import {
+  defaultRecipientOptions,
+  parseRecipientBounds,
+  type RecipientBounds,
+  type RecipientListOptions,
+} from '../../lib/recipient-filters';
 import { ChoiceChip } from '../choice-chip';
 import { FormField, FormInput } from '../form-controls';
 import { Sheet } from '../sheet';
 import { Button, type } from '../ui';
-
-export type RecipientListOptions = {
-  bounds: RecipientBounds;
-  sortBy: NonNullable<RecipientFilters['sortBy']>;
-  sortOrder: 'asc' | 'desc';
-};
-
-export const defaultRecipientOptions: RecipientListOptions = {
-  bounds: { ...emptyRecipientBounds },
-  sortBy: 'displayName',
-  sortOrder: 'asc',
-};
 
 const sorts = [
   ['displayName', 'Name'],
@@ -59,7 +51,7 @@ export function RecipientFilterSheet({
             label="Clear all"
             variant="secondary"
             style={styles.flex}
-            onPress={() => setDraft({ ...defaultRecipientOptions, bounds: { ...emptyRecipientBounds } })}
+            onPress={() => setDraft(defaultRecipientOptions)}
           />
           <Button
             label="Apply filters"
