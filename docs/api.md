@@ -661,4 +661,5 @@ Returns `201` with `{ "uuid": "<report UUID>" }`. Both report kinds and all of a
 A browser uses its session. A bearer token also requires a Google `idToken` verified
 against the configured web client and the same email. Success returns 204 after
 deleting the ledger, grants, tokens and reports. Invalid confirmation returns 400,
-missing authentication 401, identity mismatch 403 and wrong content type 415.
+missing authentication 401, identity mismatch 403 and wrong content type 415. If
+the account can't be checked, it returns 500 or 503 and deletes nothing.
