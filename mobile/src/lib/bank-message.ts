@@ -1,5 +1,5 @@
 import { transactionDraft } from './transaction-draft';
-import { shouldDiscardSms } from './sms-filter';
+import { isCode } from './sms-filter';
 import { isDateKey, istDateKey, istDateTime, parseIstDateTime } from './transaction-dates';
 
 export const MESSAGE_LIMIT = 4000;
@@ -44,7 +44,7 @@ function readAmount(text: string) {
 export function readBankMessage(input: unknown, now = new Date()): BankMessage {
   const text = typeof input === 'string' && input.length <= MESSAGE_LIMIT ? input.trim() : '';
   const empty = { amount: null, reference: null, date: null, time: null, timestamp: now.toISOString() };
-  if (shouldDiscardSms(text)) return { ...empty, kind: 'code' };
+  if (isCode(text)) return { ...empty, kind: 'code' };
   if (!text || /\b(?:failed|declined|unsuccessful|scheduled|will be debited|request to pay)\b/i.test(text))
     return { ...empty, kind: 'not_a_payment' };
 

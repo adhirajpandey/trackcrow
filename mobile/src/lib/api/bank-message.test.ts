@@ -4,7 +4,7 @@ import { prepareBankImport } from '../bank-message';
 import type { Credentials } from './client';
 import { importBankMessage } from './bank-message';
 
-const c: Credentials = { apiUrl: 'http://192.0.2.1', method: 'token', token: 'test' };
+const c: Credentials = { apiUrl: 'https://192.0.2.1', method: 'token', token: 'test' };
 const original = globalThis.fetch;
 afterEach(() => { globalThis.fetch = original; });
 
