@@ -1,8 +1,11 @@
 import { Check, Info, type LucideIcon } from 'lucide-react-native';
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useEffect, type ReactNode } from 'react';
 import {
-  PixelRatio, Pressable, StyleSheet, Switch, Text, View, type StyleProp, type SwitchProps, type TextStyle, type ViewStyle,
+  PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
+import Animated, {
+  interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
+} from 'react-native-reanimated';
 
 import { colors, fonts, minTarget, radii, shadows } from '../theme';
 
@@ -300,16 +303,40 @@ export function Button({
 }
 
 /** A switch that stays visible on a card in both themes, on and off, with a full-size touch target. */
-export function Toggle(props: Omit<SwitchProps, 'trackColor' | 'thumbColor' | 'style'>) {
+export function Toggle({ value, disabled = false, onValueChange, accessibilityLabel, accessibilityHint }: {
+  value: boolean;
+  disabled?: boolean;
+  onValueChange: (value: boolean) => void;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+}) {
+  const still = useReducedMotion();
+  const on = useSharedValue(value ? 1 : 0);
+  useEffect(() => {
+    on.value = withTiming(value ? 1 : 0, { duration: still ? 0 : 160 });
+  }, [on, still, value]);
+  const track = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(on.value, [0, 1], [colors.well, colors.active]),
+    borderColor: interpolateColor(on.value, [0, 1], [colors.field, colors.active]),
+  }));
+  const knob = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(on.value, [0, 1], [colors.field, colors.thumb]),
+    transform: [{ translateX: on.value * 20 }, { scale: 0.75 + on.value * 0.25 }],
+  }));
   return (
-    <Switch
-      {...props}
+    <Pressable
       accessibilityRole="switch"
-      accessibilityState={{ checked: props.value, disabled: props.disabled }}
-      trackColor={{ true: colors.active, false: colors.field }}
-      thumbColor={colors.thumb}
-      style={styles.toggle}
-    />
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onValueChange(!value)}
+      style={[styles.toggle, disabled && styles.disabled]}
+    >
+      <Animated.View style={[styles.track, track]}>
+        <Animated.View style={[styles.knob, knob]} />
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -499,7 +526,9 @@ const styles = StyleSheet.create({
   info: { flexDirection: 'row', gap: 10 },
   infoIcon: { marginTop: 1 },
   infoText: { flex: 1 },
-  toggle: { height: minTarget },
+  toggle: { height: minTarget, justifyContent: 'center' },
+  track: { width: 48, height: 28, borderRadius: 14, borderWidth: 2, padding: 2 },
+  knob: { width: 20, height: 20, borderRadius: 10 },
   headerIcon: { width: minTarget, height: minTarget, alignItems: 'center', justifyContent: 'center' },
   headerDot: {
     position: 'absolute',

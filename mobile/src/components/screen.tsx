@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, space } from '../theme';
+import { colors, minTarget, space } from '../theme';
 import { HeaderIconButton, type } from './ui';
 
 // Insets come from the hook, not SafeAreaView: that one measures after the first frame, so a page would
@@ -152,7 +152,8 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     paddingTop: 8,
   },
-  actions: { flexDirection: 'row', alignItems: 'center' },
+  // The same height without an icon, so titles don't jump between tabs.
+  actions: { minHeight: minTarget, flexDirection: 'row', alignItems: 'center' },
   tabContent: { paddingHorizontal: space.screen, paddingBottom: 32 },
   stackHeader: {
     minHeight: 56,
