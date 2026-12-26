@@ -15,6 +15,8 @@ const samples = [
   ['ICICI Bank Acct XX00 debited for Rs. 1,20,000 on 21-Dec-26; UPI Ref: 000000000008', 120000, '000000000008', '2026-12-21'],
   ['Axis Bank: INR 135.00 debited from A/c XX00 on 12/12/2026. UPI/P2M/Shop UTR: 000000000009', 135, '000000000009', '2026-12-12'],
   ['Paid ₹70 to Shop via UPI. Transaction reference number: 000000000010', 70, '000000000010', null],
+  ['Dear UPI user A/C X0000 debited by 240.0 on date 05Dec26 trf to CR STORES Refno 000000000012', 240, '000000000012', '2026-12-05'],
+  ['Sent Rs.60 from A/c X0000 to CR Stores. UPI Ref 000000000013', 60, '000000000013', null],
   ['Avl Bal: Rs. 2,345. Spent INR 83.05 at Shop. RRN 000000000011', 83.05, '000000000011', null],
 ] as const;
 for (const [index, [text, amount, reference, date]] of samples.entries()) {
@@ -50,7 +52,7 @@ test('codes take priority over payment wording and never supply draft fields', (
 });
 
 test('incoming credits and refunds stay local', () => {
-  for (const text of ['Received ₹22', 'A/c credited INR 333', 'Refund of Rs.5', '₹30 refunded to card', '₹200 credited, sender debited'])
+  for (const text of ['Received ₹22', 'A/c credited INR 333', 'Refund of Rs.5', '₹30 refunded to card', '₹200 credited, sender debited', 'Rs 90 sent by Ravi, credited to your A/c'])
     assert.equal(readBankMessage(text, now).kind, 'money_in');
 });
 

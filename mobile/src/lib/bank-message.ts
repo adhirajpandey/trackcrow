@@ -17,7 +17,7 @@ export type BankMessage = {
 const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 function readDate(text: string) {
-  const found = /\b(\d{2})[-/](\d{2}|[a-z]{3})[-/](\d{4}|\d{2})\b(?:[,\s]+(?:at\s+)?(\d{2}:\d{2}(?::\d{2})?)\b)?/i.exec(text);
+  const found = /\b(\d{2})(?:[-/](?=\d{2}[-/]|[a-z]{3}[-/])|(?=[a-z]{3}\d))(\d{2}|[a-z]{3})[-/]?(\d{4}|\d{2})\b(?:[,\s]+(?:at\s+)?(\d{2}:\d{2}(?::\d{2})?)\b)?/i.exec(text);
   if (!found) return { date: null, time: null };
   const [, day, month, year, clock] = found;
   const number = month.length === 2 ? month : String(months.indexOf(month.toLowerCase()) + 1).padStart(2, '0');
@@ -35,7 +35,9 @@ function readAmount(text: string) {
     const amount = Number(match[1].replaceAll(',', ''));
     if (amount > 0 && Number.isSafeInteger(Math.round(amount * 100))) return amount;
   }
-  return null;
+  // State Bank writes "debited by 240.0" with no currency.
+  const bare = /\bdebited\s+(?:by|for|with)\s+(\d[\d,]*(?:\.\d{1,2})?)(?![\d.])/i.exec(text)?.[1];
+  return bare ? Number(bare.replaceAll(',', '')) || null : null;
 }
 
 // The server alone identifies the payee. These hints guard the upload and fill a manual draft.
@@ -50,9 +52,10 @@ export function readBankMessage(input: unknown, now = new Date()): BankMessage {
   const reference = /\b(?:(?:ref(?:erence)?|utr|rrn|txn|transaction)(?:\s*(?:no\.?|number|id))?|upi\s*[-:/](?:k-)?)\s*[:.#/-]?\s*(\d{6,24})\b/i.exec(text)?.[1] ?? null;
   const outgoing = /\b(?:debited|spent|sent|paid|transferred|withdrawn|dr)\b/i.test(text);
   const incoming = text.search(/\b(?:credited|received|refund(?:ed)?|reversed|cashback|cr)\b/i);
-  // A debit alert can describe the beneficiary's credit in the same sentence.
-  const debit = text.search(/\bdebited\b/i);
-  const moneyIn = incoming >= 0 && (debit < 0 || incoming < debit || /\b(?:refund(?:ed)?|reversed)\b/i.test(text));
+  // A payment can name the payee's credit later on, and a payee can be called "CR Stores".
+  const spent = text.search(/\b(?:debited|spent|sent|paid|withdrawn)\b/i);
+  const moneyIn = incoming >= 0 && (spent < 0 || incoming < spent ||
+    /\b(?:refund(?:ed)?|reversed|credited (?:to|in) (?:your|ur))\b/i.test(text));
   const kind = moneyIn ? 'money_in' : outgoing && (amount || reference) ? 'spend' : 'not_a_payment';
   const { date, time } = readDate(text);
   const instant = date && (time || date < istDateKey(now)) ? Date.parse(`${date}T${time ?? '12:00'}+05:30`) : now.getTime();
