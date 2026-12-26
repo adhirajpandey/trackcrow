@@ -1,9 +1,52 @@
 // The order and progress of Review, kept free of React so the rules are easy to test.
+import { ApiError } from './api/client';
+import { samePair, type FiledPair } from './filing-history';
+
+export async function saveChoice<T>(suggested: boolean, write: (asSuggestion: boolean) => Promise<T>) {
+  try {
+    return await write(suggested);
+  } catch (error) {
+    // The suggestion changed after it was shown. Retry the explicit choice once.
+    if (suggested && error instanceof ApiError && error.status === 409) return write(false);
+    throw error;
+  }
+}
+
+export async function ruleAfterSave(
+  saved: Promise<string[]>,
+  signal: AbortSignal,
+  makeRule: () => Promise<string | null>,
+) {
+  const failed = await saved;
+  return !failed.length && !signal.aborted ? makeRule() : null;
+}
+
+export type DeckPair = Omit<FiledPair, 'count'>;
 export type DeckRow = { uuid: string; recipientUuid: string };
-export type DeckStep = { kind: 'filed' | 'skipped'; uuids: string[] };
+export type DeckStep = { kind: 'filed' | 'skipped'; uuids: string[]; saving?: boolean; attempt?: AbortController };
+type ChoiceStep = DeckStep & { recipientUuid: string; pair?: DeckPair };
+
+/** Replay surviving saves in tap order, regardless of response order. */
+export function sessionChoice(steps: ChoiceStep[], recipientUuid: string) {
+  let choice: { pair: DeckPair; count: number } | undefined;
+  for (const { kind, saving, pair, recipientUuid: payee, uuids } of steps) {
+    if (kind !== 'filed' || saving || !pair || payee !== recipientUuid) continue;
+    const previous: number = choice && samePair(choice.pair, pair) ? choice.count : 0;
+    choice = { pair, count: previous + uuids.length };
+  }
+  return choice;
+}
+
+export function stepOutcome(step: DeckStep & { pair?: DeckPair; automated?: boolean }) {
+  const count = step.uuids.length > 1 ? `${step.uuids.length} ` : '';
+  if (step.kind === 'skipped') return `${count}skipped for now`;
+  if (step.saving) return 'Saving';
+  return `${count}filed under ${step.pair?.path}${step.automated ? ', now and always' : ''}`;
+}
 export type DeckState<S extends DeckStep = DeckStep> = {
   /** Everything done so far, oldest first. Undo removes the last step. */
   steps: S[];
+  failed: string[];
   /** The card on screen. It stays put while more pages load behind it. */
   currentId: string | null;
   /** How many payments were handled before this batch began. */
@@ -15,7 +58,7 @@ const BATCH = 20;
 /** Finish a slightly longer queue in one go instead of leaving a handful behind. */
 const BATCH_SLACK = 5;
 
-export const emptyDeck: DeckState<never> = { steps: [], currentId: null, batchStart: 0, batchSize: 0 };
+export const emptyDeck: DeckState<never> = { steps: [], failed: [], currentId: null, batchStart: 0, batchSize: 0 };
 
 /** Keeps the newest-first order of recipients, with each recipient's payments together. */
 export function orderDeck<T extends DeckRow>(rows: T[]): T[] {
@@ -29,10 +72,10 @@ export function orderDeck<T extends DeckRow>(rows: T[]): T[] {
 }
 
 const uuidsOf = (state: DeckState, kind: DeckStep['kind']) =>
-  state.steps.filter((step) => step.kind === kind).flatMap((step) => step.uuids);
+  state.steps.filter((step) => step.kind === kind && !step.saving).flatMap((step) => step.uuids);
 export const filedCount = (state: DeckState) => uuidsOf(state, 'filed').length;
 export const skippedCount = (state: DeckState) => uuidsOf(state, 'skipped').length;
-const handledCount = (state: DeckState) => filedCount(state) + skippedCount(state);
+const handledCount = (state: DeckState) => state.steps.reduce((count, step) => count + step.uuids.length, 0);
 
 export function pendingRows<T extends DeckRow>(state: DeckState, order: T[]): T[] {
   const handled = new Set(state.steps.flatMap((step) => step.uuids));
@@ -54,7 +97,11 @@ export function syncDeck<S extends DeckStep>(state: DeckState<S>, order: DeckRow
 }
 
 export function takeStep<S extends DeckStep>(state: DeckState<S>, order: DeckRow[], step: S): DeckState<S> {
-  const next = { ...state, steps: [...state.steps, step] };
+  const next = {
+    ...state,
+    steps: [...state.steps, step],
+    failed: state.failed.filter((id) => !step.uuids.includes(id)),
+  };
   const pending = pendingRows(next, order);
   // The rest of the same recipient first, so a run of similar payments stays together.
   const from = order.findIndex((row) => row.uuid === step.uuids[0]);
@@ -64,23 +111,36 @@ export function takeStep<S extends DeckStep>(state: DeckState<S>, order: DeckRow
 
 /** Removes a step, by default the last one, and brings its first card back. */
 export function dropStep<S extends DeckStep>(state: DeckState<S>, step = state.steps.at(-1)): DeckState<S> {
+  // A save may have settled between rendering Undo and handling the tap.
+  if (step?.attempt) step = state.steps.find((item) => item.attempt === step?.attempt);
   if (!step || !state.steps.includes(step)) return state;
   const steps = state.steps.filter((item) => item !== step);
   const handled = handledCount({ ...state, steps });
   return { ...state, steps, currentId: step.uuids[0], batchStart: Math.min(state.batchStart, handled) };
 }
 
-/** Returns cards whose save failed, without disturbing the rest of their step. */
-export function returnCards<S extends DeckStep>(state: DeckState<S>, uuids: string[]): DeckState<S> {
-  const failed = new Set(uuids);
+/**
+ * An undo removes this particular attempt. A late response must never settle a retry
+ * of the same payment. Keep failures in card order even when responses arrive out of order.
+ */
+export function settleStep<S extends DeckStep>(
+  state: DeckState<S>,
+  attempt: S,
+  failures: string[],
+  automated = false,
+): DeckState<S> {
+  if (!state.steps.includes(attempt)) return state;
+  const returned = attempt.uuids.filter((id) => failures.includes(id));
+  const uuids = attempt.uuids.filter((id) => !failures.includes(id));
   const steps = state.steps
-    .map((step) =>
-      step.uuids.some((uuid) => failed.has(uuid))
-        ? { ...step, uuids: step.uuids.filter((uuid) => !failed.has(uuid)) }
-        : step,
-    )
+    .map((step) => (step === attempt ? { ...step, saving: false, uuids, automated } : step))
     .filter((step) => step.uuids.length);
-  return { ...state, steps, currentId: state.currentId ?? uuids[0] ?? null };
+  return {
+    ...state,
+    steps,
+    failed: [...state.failed, ...returned],
+    currentId: state.currentId ?? returned[0] ?? null,
+  };
 }
 
 export function batchProgress(state: DeckState) {

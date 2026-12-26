@@ -113,6 +113,12 @@ function Review({
         />
       </StackScreen>
     );
+  if ((!current || progress.complete) && deck.saving)
+    return (
+      <StackScreen title="Review" footer={bar}>
+        <Text style={type.muted}>Saving payments</Text>
+      </StackScreen>
+    );
   if (!current || progress.complete)
     return (
       <StackScreen scroll={false} footer={deck.canUndo ? bar : undefined}>
@@ -149,6 +155,7 @@ function Review({
           position={deck.position}
           groupSize={deck.groupSize}
           larger={deck.larger}
+          failed={deck.failed}
           onNote={() => setNoteFor(current)}
         />
         {deck.suggesting ? (

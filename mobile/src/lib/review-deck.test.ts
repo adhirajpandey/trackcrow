@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ApiError } from './api/client';
 import {
   batchProgress,
   batchSizeFor,
@@ -8,7 +9,11 @@ import {
   filedCount,
   orderDeck,
   pendingRows,
-  returnCards,
+  ruleAfterSave,
+  saveChoice,
+  sessionChoice,
+  settleStep,
+  stepOutcome,
   revisitSkipped,
   skippedCount,
   startNextBatch,
@@ -16,6 +21,8 @@ import {
   takeStep,
   type DeckRow,
   type DeckState,
+  type DeckStep,
+  type DeckPair,
 } from './review-deck';
 
 const empty: DeckState = emptyDeck;
@@ -72,10 +79,10 @@ test('a failed save returns only its own card', () => {
   const order = many(3);
   let deck = takeStep(syncDeck(empty, order, 3), order, filed('r0', 'r1', 'r2'));
   assert.equal(deck.currentId, null);
-  deck = returnCards(deck, ['r1']);
+  deck = settleStep(deck, deck.steps[0], ['r1']);
   assert.equal(deck.currentId, 'r1');
   assert.equal(filedCount(deck), 2);
-  const other = returnCards({ ...deck, currentId: 'r1' }, ['r0']);
+  const other = settleStep(deck, deck.steps[0], ['r0']);
   assert.equal(other.currentId, 'r1');
 });
 
@@ -103,4 +110,83 @@ test('skipped cards can be gone through again', () => {
   assert.equal(batchProgress(deck).complete, true);
   deck = revisitSkipped(deck, order);
   assert.deepEqual([deck.currentId, deck.batchSize, skippedCount(deck)], ['r0', 2, 0]);
+});
+
+const food = { categoryUuid: 'f', subcategoryUuid: null, category: 'Food', path: 'Food' };
+const travel = { ...food, categoryUuid: 't', category: 'Travel', path: 'Travel' };
+type Step = DeckStep & { recipientUuid: string; pair?: DeckPair };
+const attempt = (pair: DeckPair, ...ids: string[]): Step => ({
+  ...filed(...ids), recipientUuid: 'a', pair, saving: true, attempt: new AbortController(),
+});
+const start: DeckState<Step> = emptyDeck;
+const choice = (deck: DeckState<Step>) => sessionChoice(deck.steps, 'a');
+
+test('partial failure counts only saved cards and marks returned cards until skipped or retried', () => {
+  const rows = many(8);
+  const group = attempt(food, ...rows.map((item) => item.uuid));
+  let deck = takeStep(start, rows, group);
+  assert.equal(choice(deck), undefined);
+  assert.equal(filedCount(deck), 0);
+  assert.equal(stepOutcome(group), 'Saving');
+  deck = settleStep(deck, group, ['r6', 'r2']);
+  assert.deepEqual(choice(deck), { pair: food, count: 6 });
+  assert.equal(stepOutcome(deck.steps[0]), '6 filed under Food');
+  assert.equal(deck.currentId, 'r2');
+  deck = takeStep(deck, rows, { ...skipped('r2'), recipientUuid: 'a' });
+  assert.deepEqual(deck.failed, ['r6']);
+  deck = takeStep(deck, rows, attempt(travel, 'r6'));
+  assert.deepEqual(deck.failed, []);
+  assert.deepEqual(choice(deck), { pair: food, count: 6 });
+});
+
+test('undo then refile ignores either late result from the first attempt', () => {
+  const rows = many(2);
+  const first = attempt(food, 'r0');
+  const second = attempt(travel, 'r0');
+  const undone = dropStep(takeStep(start, rows, first));
+  const retry = takeStep(undone, rows, second);
+  for (const failures of [[], ['r0']]) {
+    assert.equal(settleStep(retry, first, failures), retry);
+  }
+  const saved = settleStep(retry, second, []);
+  assert.deepEqual(choice(saved), { pair: travel, count: 1 });
+  assert.equal(choice(dropStep(saved, second)), undefined);
+});
+
+test('same payee uses tap order when the second save finishes first, including undo and failure', () => {
+  const first = attempt(food, 'r0');
+  const second = attempt(travel, 'r1');
+  const both = takeStep(takeStep(start, many(3), first), many(3), second);
+  const latest = settleStep(both, second, []);
+  assert.deepEqual(choice(settleStep(latest, first, ['r0'])), { pair: travel, count: 1 });
+  const saved = settleStep(latest, first, []);
+  assert.deepEqual(choice(saved), { pair: travel, count: 1 });
+  assert.deepEqual(choice(dropStep(saved)), { pair: food, count: 1 });
+  assert.equal(choice(dropStep(settleStep(latest, first, ['r0']))), undefined);
+  assert.deepEqual(choice(settleStep(settleStep(both, second, ['r1']), first, [])), { pair: food, count: 1 });
+});
+
+test('Always creates a rule only for a successful save that was not undone', async () => {
+  let rules = 0;
+  const make = async () => String(++rules);
+  const controller = new AbortController();
+  assert.equal(await ruleAfterSave(Promise.resolve(['r0']), controller.signal, make), null);
+  const pending = ruleAfterSave(Promise.resolve([]), controller.signal, make);
+  controller.abort();
+  assert.equal(await pending, null);
+  assert.equal(await ruleAfterSave(Promise.resolve([]), new AbortController().signal, make), '1');
+});
+
+test('a stale suggestion retries once and counts just the final result', async () => {
+  for (const fail of [true, false]) {
+    const calls: boolean[] = [];
+    const step = attempt(food, 'r0');
+    const deck = takeStep(start, many(2), step);
+    const failed = await saveChoice(true, async (suggested) => {
+      calls.push(suggested);
+      if (suggested || fail) throw new ApiError('Conflict', 409);
+    }).then(() => [], () => ['r0']);
+    assert.deepEqual(calls, [true, false]);
+    assert.deepEqual(choice(settleStep(deck, step, failed)), fail ? undefined : { pair: food, count: 1 });
+  }
 });

@@ -13,7 +13,7 @@ import {
 } from '../../lib/api/transactions';
 import { amountOutliers } from '../../lib/amount-outliers';
 import { categoryPath } from '../../lib/category-visuals';
-import { filingHistory, historyLine, samePair, settledPair, type FiledPair } from '../../lib/filing-history';
+import { filingHistory, historyLine, samePair, settledPair } from '../../lib/filing-history';
 import { queryKeys } from '../../lib/query-keys';
 import {
   batchProgress,
@@ -22,7 +22,12 @@ import {
   filedCount,
   orderDeck,
   pendingRows,
-  returnCards,
+  ruleAfterSave,
+  saveChoice,
+  sessionChoice,
+  settleStep,
+  stepOutcome,
+  type DeckPair,
   revisitSkipped,
   skippedCount,
   startNextBatch,
@@ -38,15 +43,15 @@ import { applyCategoryResult } from '../transactions/actions';
 import { errorMessage, useInvalidateLedger } from '../transactions/shared';
 import { useDeckRows } from './use-deck-rows';
 
-export type DeckPair = Omit<FiledPair, 'count'>;
+export type { DeckPair };
 type Step = DeckStep & {
   name: string;
-  outcome: string;
+  pair?: DeckPair;
+  automated?: boolean;
   recipientUuid: string;
-  previousChoice?: SessionChoice;
   rule?: Promise<string | null>;
 };
-type SessionChoice = { pair: DeckPair; count: number };
+
 
 /** Taps this soon after a new card appears were meant for the one before it. */
 const SETTLE_MS = 350;
@@ -64,7 +69,6 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const pending = pendingRows(deck, order);
   const current = pending.find((row) => row.uuid === deck.currentId) ?? null;
 
-  const [choices, setChoices] = useState<Record<string, SessionChoice>>({});
   const [writes] = useState(createWriteQueue);
 
   const finish = useRef(invalidate);
@@ -108,7 +112,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
         path: categoryPath(suggestion.data.suggestedCategory, suggestion.data.suggestedSubCategory) ?? '',
       }
     : null;
-  const choice = current ? choices[current.recipientUuid] : undefined;
+  const choice = current ? sessionChoice(deck.steps, current.recipientUuid) : undefined;
   const suggested = choice?.pair ?? served;
   const suggesting = Boolean(current) && !choice && suggestion.isPending;
 
@@ -137,22 +141,16 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   }, [current?.uuid, suggesting]);
 
   async function save(txn: Transaction, pair: DeckPair, asSuggestion: boolean) {
-    const input = { categoryUuid: pair.categoryUuid, subcategoryUuid: pair.subcategoryUuid };
-    try {
-      return await categorizeTransaction(c, txn.uuid, {
-        ...input,
-        ...(asSuggestion ? { classificationIntent: 'SUGGESTION' as const } : {}),
-      });
-    } catch (error) {
-      // The suggestion moved on since it was shown; what the person picked still counts.
-      if (asSuggestion && error instanceof ApiError && error.status === 409)
-        return categorizeTransaction(c, txn.uuid, input);
-      throw error;
-    }
+    return saveChoice(asSuggestion, (suggested) =>
+      categorizeTransaction(c, txn.uuid, {
+        categoryUuid: pair.categoryUuid,
+        subcategoryUuid: pair.subcategoryUuid,
+        ...(suggested ? { classificationIntent: 'SUGGESTION' as const } : {}),
+      }),
+    );
   }
 
-  /** Resolves to whether every card was saved. */
-  async function saveAll(cards: Transaction[], pair: DeckPair, asSuggestion: boolean) {
+  async function saveAll(signal: AbortSignal, cards: Transaction[], pair: DeckPair, asSuggestion: boolean) {
     const failed: Transaction[] = [];
     let reason: unknown;
     await Promise.all(
@@ -168,17 +166,11 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
           ),
         ),
     );
-    if (!failed.length) return true;
-    setState((old) =>
-      returnCards(
-        old,
-        failed.map((card) => card.uuid),
-      ),
-    );
+    if (!failed.length || signal.aborted) return [];
     toast({
       message: `${failed.length === 1 ? `${failed[0].recipientDisplayName} wasn’t saved` : `${failed.length} payments weren’t saved`}, so ${failed.length === 1 ? 'it’s' : 'they’re'} back in the pile. ${errorMessage(reason)}`,
     });
-    return false;
+    return failed.map((card) => card.uuid);
   }
 
   function refreshRules(recipientUuid: string) {
@@ -206,25 +198,25 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     if (!current || settling.current) return;
     const cards = all ? alike : [current];
     const { recipientUuid, recipientDisplayName: name } = current;
-    const saved = saveAll(cards, pair, !all && samePair(pair, served));
+    const attempt = new AbortController();
+    const saved = saveAll(attempt.signal, cards, pair, !all && samePair(pair, served));
+    const rule = always
+      ? ruleAfterSave(saved, attempt.signal, () => makeRule(current, pair))
+      : undefined;
     const step: Step = {
       kind: 'filed',
       uuids: cards.map((card) => card.uuid),
       name,
       recipientUuid,
-      outcome: `${cards.length > 1 ? `${cards.length} filed` : 'filed'} under ${pair.path}${always ? ', now and always' : ''}`,
-      previousChoice: choices[recipientUuid],
-      // Only once the payment is filed: a card that comes back must not leave a rule behind.
-      rule: always ? saved.then((ok) => (ok ? makeRule(current, pair) : null)) : undefined,
+      pair,
+      saving: true,
+      attempt,
+      rule,
     };
-    setChoices((old) => ({
-      ...old,
-      [recipientUuid]: {
-        pair,
-        count: (samePair(old[recipientUuid]?.pair, pair) ? old[recipientUuid].count : 0) + cards.length,
-      },
-    }));
     setState((old) => takeStep(old, order, step));
+    void Promise.all([saved, rule]).then(([failed, ruleId]) => {
+      setState((old) => settleStep(old, step, failed, Boolean(ruleId)));
+    });
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
   }
 
@@ -241,7 +233,6 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
       uuids: cards.map((card) => card.uuid),
       name: current.recipientDisplayName,
       recipientUuid: current.recipientUuid,
-      outcome: cards.length > 1 ? `${cards.length} skipped for now` : 'skipped for now',
     };
     setState((old) => takeStep(old, order, step));
   }
@@ -251,10 +242,8 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     setState((old) => dropStep(old, last));
     if (last.kind !== 'filed') return;
     const cards = rows.filter((row) => last.uuids.includes(row.uuid));
-    const { recipientUuid, previousChoice, rule } = last;
-    setChoices(({ [recipientUuid]: _dropped, ...rest }) =>
-      previousChoice ? { ...rest, [recipientUuid]: previousChoice } : rest,
-    );
+    const { recipientUuid, rule } = last;
+    last.attempt?.abort();
     void rule?.then(async (uuid) => {
       if (!uuid) return;
       await deleteRule(c, uuid).catch((error) => toast({ message: `The rule is still there. ${errorMessage(error)}` }));
@@ -296,6 +285,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     }
   }
 
+  const saving = deck.steps.some((step) => step.saving);
   const filed = filedCount(deck);
   const skipped = skippedCount(deck);
   const remaining = Math.max(0, total - filed);
@@ -304,10 +294,10 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const lookedAt = useRef(-1);
   const { status, load } = source;
   useEffect(() => {
-    if (!exhausted || status !== 'ready' || remaining <= skipped || lookedAt.current === filed) return;
+    if (saving || !exhausted || status !== 'ready' || remaining <= skipped || lookedAt.current === filed) return;
     lookedAt.current = filed;
     void load();
-  }, [exhausted, status, remaining, skipped, filed, load]);
+  }, [saving, exhausted, status, remaining, skipped, filed, load]);
   return {
     source,
     current,
@@ -319,7 +309,9 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     canUndo: Boolean(last),
     lastFiled: last?.kind === 'filed',
     lastName: last?.name,
-    lastOutcome: last?.outcome,
+    lastOutcome: last && stepOutcome(last),
+    saving,
+    failed: Boolean(current && deck.failed.includes(current.uuid)),
     suggested,
     suggesting,
     context: choice
