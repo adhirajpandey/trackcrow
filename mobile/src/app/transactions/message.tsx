@@ -1,0 +1,353 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getStringAsync } from 'expo-clipboard';
+import { uuid } from 'expo-modules-core';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
+
+import { CategoryChooser } from '../../components/category-chooser';
+import { FormInput } from '../../components/form-controls';
+import { StackScreen } from '../../components/screen';
+import { applyCategoryResult } from '../../components/transactions/actions';
+import { TransactionSession, useInvalidateLedger } from '../../components/transactions/shared';
+import { Button, InlineError, Panel, Skeleton, TextLink, type } from '../../components/ui';
+import { importBankMessage } from '../../lib/api/bank-message';
+import { fetchCategories } from '../../lib/api/categories';
+import { ApiError, isNetworkError, isTimeoutError, type Credentials } from '../../lib/api/client';
+import {
+  categorizeTransaction,
+  deleteTransaction,
+  fetchCategorySuggestion,
+  fetchTransaction,
+  type CategoryInput,
+} from '../../lib/api/transactions';
+import { bankDraft, MESSAGE_LIMIT, prepareBankImport, type BankImport, type BankMessage } from '../../lib/bank-message';
+import { categoryPath } from '../../lib/category-visuals';
+import { typedCurrency } from '../../lib/expense-defaults';
+import { formatTransactionTime } from '../../lib/format';
+import { haptic } from '../../lib/haptics';
+import { queryKeys } from '../../lib/query-keys';
+import { saveChoice } from '../../lib/review-deck';
+import { clearShare, peekShare } from '../+native-intent';
+
+type Stage =
+  | { kind: 'empty' }
+  | { kind: 'reading'; attempt: BankImport }
+  | { kind: 'failed'; attempt: BankImport; offline: boolean }
+  | { kind: 'duplicate'; attempt: BankImport; id: string | null; unreadable: boolean }
+  | { kind: 'added'; id: string }
+  | { kind: 'unreadable'; hints: BankMessage }
+  | { kind: 'ignored' | 'money_in' | 'code' | 'not_a_payment' | 'removed' };
+
+const notices = {
+  ignored: 'A rule skipped this payment.',
+  money_in: 'This is money in. Only payments you make count as expenses.',
+  code: 'This looks like a security code. It stayed on your phone.',
+  not_a_payment: "This isn't a bank message",
+  removed: 'Payment removed.',
+};
+
+function read(text: string): Stage {
+  const attempt = prepareBankImport(text, uuid.v5);
+  return typeof attempt === 'string' ? { kind: attempt } : { kind: 'reading', attempt };
+}
+
+function open(id: string) {
+  router.push({ pathname: '/transactions/[id]', params: { id } });
+}
+
+function done() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/(tabs)/transactions');
+}
+
+export default function MessageScreen() {
+  const { share } = useLocalSearchParams<{ share?: string }>();
+  return (
+    <TransactionSession>
+      {(credentials) => <Message key={share} share={share} credentials={credentials} />}
+    </TransactionSession>
+  );
+}
+
+function Message({ credentials: c, share }: { credentials: Credentials; share?: string }) {
+  const [stage, setStage] = useState<Stage>(() => {
+    const text = share ? peekShare(share) : undefined;
+    return text === undefined ? { kind: 'empty' } : read(text);
+  });
+  const invalidate = useInvalidateLedger(c);
+  const added = useEffectEvent(() => {
+    haptic('saved');
+    void invalidate();
+  });
+
+  useEffect(() => {
+    if (share) clearShare(share);
+  }, [share]);
+
+  // Raw text lives only in this screen, never in the query or mutation cache or the SMS queue.
+  useEffect(() => {
+    if (stage.kind !== 'reading') return;
+    const { attempt } = stage;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function send() {
+      try {
+        const result = await importBankMessage(c, attempt, signal);
+        if (signal.aborted) return;
+        switch (result.status) {
+          case 'CREATED':
+            setStage({ kind: 'added', id: result.uuid });
+            added();
+            break;
+          case 'DUPLICATE':
+            setStage({ kind: 'duplicate', attempt, id: result.uuid, unreadable: result.previousStatus === 'UNPARSEABLE' });
+            break;
+          case 'IGNORED':
+            setStage({ kind: 'ignored' });
+            break;
+          case 'UNREADABLE':
+            setStage({ kind: 'unreadable', hints: attempt.hints });
+            break;
+          default:
+            setStage({ kind: 'failed', attempt, offline: false });
+        }
+      } catch (error) {
+        if (!signal.aborted) setStage({ kind: 'failed', attempt, offline: isNetworkError(error) || isTimeoutError(error) });
+      }
+    }
+    void send();
+    return () => controller.abort();
+  }, [c, stage]);
+
+  function manual(hints: BankMessage) {
+    router.replace({ pathname: '/transactions/new', params: bankDraft(hints) });
+  }
+
+  const another = () => setStage({ kind: 'empty' });
+  function content() {
+    switch (stage.kind) {
+      case 'empty':
+        return <Entry onSubmit={(text) => setStage(read(text))} />;
+      case 'reading':
+        return (
+          <>
+            <Text accessibilityLiveRegion="polite" style={type.heading}>Reading the payment…</Text>
+            <Text numberOfLines={4} style={type.muted}>{stage.attempt.message}</Text>
+            <Skeleton height={100} />
+          </>
+        );
+      case 'failed':
+        return (
+          <>
+            <Text accessibilityRole="alert" style={type.body}>
+              {stage.offline ? "Can't reach TrackCrow. Check your internet connection." : "Couldn't add this payment."}
+            </Text>
+            <Text numberOfLines={4} style={type.muted}>{stage.attempt.message}</Text>
+            <Button label="Try again" onPress={() => setStage({ kind: 'reading', attempt: stage.attempt })} />
+          </>
+        );
+      case 'added':
+        return <Added credentials={c} id={stage.id} onRemoved={() => setStage({ kind: 'removed' })} another={another} />;
+      case 'duplicate':
+        return (
+          <>
+            <Text accessibilityLiveRegion="polite" style={type.name}>
+              {stage.id ? 'You already have this payment' : 'You’ve used this message before.'}
+            </Text>
+            {stage.id ? <Button label="Open" onPress={() => open(stage.id!)} /> : null}
+            {stage.unreadable ? <Button label="Add it by hand" onPress={() => manual(stage.attempt.hints)} /> : null}
+            {stage.id ? <Text style={type.muted}>Is this a different payment?</Text> : null}
+            <Button
+              label="Add it again"
+              variant={stage.id || stage.unreadable ? 'secondary' : 'primary'}
+              onPress={() => setStage({
+                kind: 'reading',
+                attempt: { ...stage.attempt, repeat: true, idempotencyKey: uuid.v4() },
+              })}
+            />
+          </>
+        );
+      case 'unreadable':
+        return (
+          <>
+            <Text accessibilityLiveRegion="polite" style={type.body}>{"We can't read this bank's messages yet."}</Text>
+            <Button label="Add it by hand" onPress={() => manual(stage.hints)} />
+          </>
+        );
+      default:
+        return <Text accessibilityLiveRegion="polite" style={type.heading}>{notices[stage.kind]}</Text>;
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
+      <StackScreen title="Bank message">
+        {content()}
+        {stage.kind !== 'empty' && stage.kind !== 'reading' && stage.kind !== 'added' ? (
+          <Button label="Paste another" variant={stage.kind in notices ? 'primary' : 'secondary'} onPress={another} />
+        ) : null}
+      </StackScreen>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Entry({ onSubmit }: { onSubmit: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const [pasting, setPasting] = useState(false);
+  const [error, setError] = useState(false);
+  async function paste() {
+    Keyboard.dismiss();
+    setPasting(true);
+    try {
+      const value = await getStringAsync();
+      if (value.trim()) onSubmit(value);
+      else setError(true);
+    } catch {
+      setError(true);
+    } finally {
+      setPasting(false);
+    }
+  }
+  return (
+    <>
+      <Text style={type.body}>Copy the message in your messages app, then tap Paste.</Text>
+      <FormInput
+        accessibilityLabel="Bank message"
+        placeholder="Paste or type the message"
+        multiline
+        autoCorrect={false}
+        autoComplete="off"
+        importantForAutofill="no"
+        maxLength={MESSAGE_LIMIT + 1}
+        style={styles.input}
+        value={text}
+        editable={!pasting}
+        onChangeText={(value) => { setText(value); setError(false); }}
+      />
+      <Text style={type.muted}>We send the message to read the payment and don’t keep the text.</Text>
+      {error ? <Text accessibilityRole="alert" style={type.error}>Copy a message first, then try again.</Text> : null}
+      {text.trim() ? (
+        <Button label="Add payment" onPress={() => { Keyboard.dismiss(); onSubmit(text); }} />
+      ) : (
+        <Button label="Paste" disabled={pasting} onPress={paste} />
+      )}
+    </>
+  );
+}
+
+function Added({ credentials: c, id, onRemoved, another }: {
+  credentials: Credentials;
+  id: string;
+  onRemoved: () => void;
+  another: () => void;
+}) {
+  const client = useQueryClient();
+  const invalidate = useInvalidateLedger(c);
+  const key = queryKeys.transaction(c.apiUrl, id);
+  const undo = useMutation({
+    mutationFn: () => deleteTransaction(c, id),
+    onSuccess: () => {
+      onRemoved();
+      void invalidate();
+    },
+  });
+  const payment = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => fetchTransaction(c, id, signal),
+    enabled: !undo.isPending,
+  });
+  const txn = payment.data;
+  const categories = useQuery({
+    queryKey: queryKeys.categories(c.apiUrl),
+    queryFn: ({ signal }) => fetchCategories(c, signal),
+  });
+  const suggestion = useQuery({
+    queryKey: [...key, 'suggestion'],
+    queryFn: ({ signal }) => fetchCategorySuggestion(c, id, signal),
+    enabled: Boolean(txn && !txn.categoryUuid),
+  });
+  const file = useMutation({
+    mutationFn: ({ categoryUuid, subcategoryUuid, classificationIntent }: CategoryInput) =>
+      saveChoice(Boolean(classificationIntent), (suggested) => categorizeTransaction(c, id, {
+        categoryUuid, subcategoryUuid, ...(suggested ? { classificationIntent: 'SUGGESTION' } : {}),
+      })),
+    onSuccess: (result) => {
+      applyCategoryResult(client, c.apiUrl, result);
+      haptic('filed');
+      void invalidate();
+    },
+  });
+  const busy = undo.isPending || file.isPending;
+  const usual = suggestion.data;
+  const path = categoryPath(usual?.suggestedCategory, usual?.suggestedSubCategory);
+  const current = categoryPath(txn?.category, txn?.subcategory);
+  if ((payment.error instanceof ApiError && payment.error.status === 404) ||
+      (undo.error instanceof ApiError && undo.error.status === 404)) {
+    return (
+      <>
+        <Text style={type.heading}>{notices.removed}</Text>
+        <Button label="Done" onPress={done} />
+        <Button label="Paste another" variant="secondary" onPress={another} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Panel style={styles.facts}>
+        <View style={styles.row}>
+          <Text accessibilityLiveRegion="polite" style={type.heading}>Payment added</Text>
+          <TextLink label="Undo" accessibilityLabel="Undo adding this payment" disabled={busy} onPress={() => undo.mutate()} />
+        </View>
+        {txn ? (
+          <>
+            <Text style={type.amount} numberOfLines={1} adjustsFontSizeToFit>{typedCurrency(txn.amount)}</Text>
+            <Text style={type.name}>{txn.recipientDisplayName}</Text>
+            <Text style={type.body}>{formatTransactionTime(txn.timestamp)}</Text>
+          </>
+        ) : payment.isPending ? <Skeleton height={120} /> : null}
+        <View style={styles.row}>
+          <TextLink label="Edit details" disabled={busy} onPress={() => open(id)} />
+          <TextLink label="Paste another" disabled={busy} onPress={another} />
+        </View>
+      </Panel>
+      {payment.isError ? <InlineError message="Couldn’t load this payment." onRetry={() => void payment.refetch()} /> : null}
+      {undo.isError ? <InlineError message="Couldn’t remove this payment." disabled={busy} onRetry={() => undo.mutate()} /> : null}
+      <Button label="Done" onPress={done} disabled={busy} />
+      {txn ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={type.heading}>{current ? `Filed under ${current}` : 'File it under'}</Text>
+          {!current && path && usual?.suggestedCategoryUuid ? (
+            <Button
+              variant="secondary"
+              label={`Usually ${path}`}
+              accessibilityLabel={`File under ${path}, suggested`}
+              disabled={busy}
+              onPress={() => file.mutate({
+                categoryUuid: usual.suggestedCategoryUuid,
+                subcategoryUuid: usual.suggestedSubcategoryUuid,
+                classificationIntent: 'SUGGESTION',
+              })}
+            />
+          ) : null}
+          {file.isError ? (
+            <InlineError message="Couldn’t save the category." disabled={busy} onRetry={() => file.mutate(file.variables)} />
+          ) : null}
+          {categories.isPending ? <Skeleton height={150} /> : categories.isError ? (
+            <InlineError message="Couldn’t load categories." onRetry={() => void categories.refetch()} />
+          ) : (
+            <CategoryChooser categories={categories.data} selected={txn} disabled={busy} onSelect={(pair) => file.mutate(pair)} />
+          )}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  input: { minHeight: 116, maxHeight: 210 },
+  facts: { paddingHorizontal: 16, paddingVertical: 8, gap: 4 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, columnGap: 16, rowGap: 16 },
+});

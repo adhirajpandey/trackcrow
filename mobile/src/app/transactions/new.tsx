@@ -42,6 +42,7 @@ import {
 import type { Credentials } from '../../lib/api/client';
 import { createRecipient, fetchRecipientDetail } from '../../lib/api/recipients';
 import { createTransaction, deleteTransaction, type TransactionInput, type TransactionType } from '../../lib/api/transactions';
+import { draftFromParams, type BankDraftParams } from '../../lib/bank-message';
 import { categoryPath } from '../../lib/category-visuals';
 import {
   addedExpenseMessage,
@@ -59,7 +60,7 @@ import { formatTransactionTime } from '../../lib/format';
 import type { PaymentChange } from '../../lib/payment-change';
 import { queryKeys } from '../../lib/query-keys';
 import { parseIstDateTime } from '../../lib/transaction-dates';
-import { draftInput, transactionDraft } from '../../lib/transaction-draft';
+import { draftInput } from '../../lib/transaction-draft';
 import { colors, space } from '../../theme';
 
 const LEDGER = '/(tabs)/transactions';
@@ -79,19 +80,20 @@ function leave(returnTo?: string) {
 }
 
 function NewExpense({ credentials: c }: { credentials: Credentials }) {
-  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
-  const [start] = useState(() => transactionDraft());
-  const [amount, setAmount] = useState('');
+  const params = useLocalSearchParams<BankDraftParams & { returnTo?: string }>();
+  const { returnTo } = params;
+  const [start] = useState(() => draftFromParams(params));
+  const [amount, setAmount] = useState(start.amount);
   const [time, setTime] = useState(start.time);
   const [payee, setPayee] = useState<Payee | null>(null);
   // Undefined until the person picks; until then these follow the payee and the last manual payment.
   const [chosenCategory, setChosenCategory] = useState<CategoryChoice | null>();
   const [chosenType, setChosenType] = useState<TransactionType>();
   const [chosenAccount, setChosenAccount] = useState<string | null>();
-  const [texts, setTexts] = useState({ remarks: '', reference: '', locationRaw: '' });
-  const [more, setMore] = useState(false);
+  const [texts, setTexts] = useState({ remarks: '', reference: start.reference, locationRaw: '' });
+  const [more, setMore] = useState(Boolean(start.reference));
   const [field, setField] = useState<PaymentField | null>(null);
-  const [picker, setPicker] = useState<'payee' | 'category' | null>(null);
+  const [picker, setPicker] = useState<'payee' | 'category' | null>(params.focus === 'payee' ? 'payee' : null);
   const [discarding, setDiscarding] = useState(false);
   const toast = useToast();
   const invalidate = useInvalidateLedger(c);
@@ -252,7 +254,13 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         onBack={close}
         footer={inlineSave ? undefined : saveBar}
       >
-        <AmountInput value={amount} editable={!locked} onChange={setAmount} />
+        <AmountInput value={amount} editable={!locked} autoFocus={params.focus !== 'payee'} onChange={setAmount} />
+        {!dirty && time === start.time && !chosenCategory && !chosenType && chosenAccount === undefined ? (
+          <TextLink label="Paste a bank message" onPress={() => {
+            Keyboard.dismiss();
+            router.replace('/transactions/message');
+          }} />
+        ) : null}
         <View style={styles.centered}>
           <ChoiceChip
             menu
@@ -408,10 +416,12 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
 function AmountInput({
   value,
   editable,
+  autoFocus,
   onChange,
 }: {
   value: string;
   editable: boolean;
+  autoFocus: boolean;
   onChange: (value: string) => void;
 }) {
   const input = useRef<TextInput>(null);
@@ -435,7 +445,7 @@ function AmountInput({
         </Text>
         <TextInput
           ref={input}
-          autoFocus
+          autoFocus={autoFocus}
           accessibilityLabel="Amount in rupees"
           keyboardType="decimal-pad"
           placeholder="0"

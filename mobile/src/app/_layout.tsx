@@ -13,11 +13,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PermissionsAndroid, Platform, ScrollView, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
+import { clearShare, pendingShare, subscribeToShare } from './+native-intent';
 import { LiveLedger } from '../components/live-ledger';
 import { ToastHost } from '../components/toast-host';
 import { SessionBoundary } from '../components/session-boundary';
@@ -100,11 +101,23 @@ export default function Layout() {
 function FirstRunRedirect() {
   const { state } = useCredentials();
   const segments = useSegments();
+  const share = useSyncExternalStore(subscribeToShare, pendingShare, pendingShare);
+  const signedIn = useRef(false);
+  const signingInFor = useRef<string | undefined>(undefined);
   const inSetup = segments[0] === 'onboarding';
   const inSettings = segments[0] === 'settings';
   const apiUrl = state.status === 'ready' ? state.credentials.apiUrl : DEFAULT_API_URL;
   useEffect(() => {
-    if (state.status === 'loading' || inSetup || inSettings) return;
+    if (state.status === 'loading') return;
+    const signedOut = signedIn.current && state.status === 'missing';
+    signedIn.current = state.status === 'ready';
+    if (inSettings && state.status === 'missing') signingInFor.current = share;
+    const canceled = !inSettings && !inSetup && signingInFor.current === share && state.status === 'missing';
+    if (share && (signedOut || canceled)) {
+      clearShare(share);
+      return;
+    }
+    if (inSetup || (inSettings && (!share || state.status === 'missing' || signingInFor.current === share))) return;
     let active = true;
     async function check() {
       const setup = await onboarding.read(apiUrl);
@@ -115,7 +128,14 @@ function FirstRunRedirect() {
       if (!active) return;
       if (shouldSkipOnboarding(setup, state.status === 'ready', granted, decided)) {
         if (!setup) await onboarding.save(apiUrl, { complete: true, mode: granted ? 'sms' : 'manual' });
-      } else router.replace('/onboarding');
+        if (!active || !share || pendingShare() !== share) return;
+        if (state.status === 'ready') {
+          router.push({ pathname: '/transactions/message', params: { share } });
+        } else {
+          signingInFor.current = share;
+          router.push('/settings');
+        }
+      } else if (!inSettings) router.replace('/onboarding');
     }
     void check().catch(() => {
       if (active) router.replace('/onboarding');
@@ -123,7 +143,7 @@ function FirstRunRedirect() {
     return () => {
       active = false;
     };
-  }, [state.status, apiUrl, inSetup, inSettings]);
+  }, [state.status, apiUrl, inSetup, inSettings, share]);
   return null;
 }
 
