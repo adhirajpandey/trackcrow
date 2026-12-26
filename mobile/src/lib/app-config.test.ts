@@ -2,12 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getConfig } from 'expo/config';
 
-const permissions = ['RECEIVE_SMS', 'WAKE_LOCK', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION',
-  'ACCESS_BACKGROUND_LOCATION'].map((name) => 'android.permission.' + name);
-const onScreenLocation = permissions.slice(2, 4);
+const names = (list: string[]) => list.map((name) => 'android.permission.' + name);
 
-for (const variant of ['production', 'development', 'play']) {
-  test(`resolved Expo permissions and SMS capability for ${variant}`, (t) => {
+for (const variant of ['production', 'development']) {
+  test(`resolved Expo permissions for ${variant}`, (t) => {
     const previous = process.env.APP_VARIANT;
     t.after(() => {
       if (previous === undefined) delete process.env.APP_VARIANT;
@@ -15,14 +13,13 @@ for (const variant of ['production', 'development', 'play']) {
     });
     process.env.APP_VARIANT = variant;
     const { exp } = getConfig(process.cwd());
-    const sms = variant !== 'play';
-    assert.equal(exp.android?.package, variant === 'development' ? 'app.trackcrow.mobile.dev' : 'app.trackcrow.mobile');
-    assert.deepEqual(exp.android?.permissions, sms ? permissions : onScreenLocation);
-    assert.deepEqual(exp.android?.blockedPermissions, ['android.permission.READ_SMS', 'android.permission.RECORD_AUDIO',
-      ...(sms ? [] : [permissions[0], permissions[1], permissions[4], 'android.permission.SYSTEM_ALERT_WINDOW',
-        'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
-        'android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT'])]);
-    assert.equal(exp.extra?.bankSms, sms);
-    assert.equal(exp.plugins?.includes('./plugins/with-sms-ingestion'), sms);
+    const production = variant === 'production';
+    assert.equal(exp.android?.package, production ? 'app.trackcrow.mobile' : 'app.trackcrow.mobile.dev');
+    assert.deepEqual(exp.android?.permissions, names(['RECEIVE_SMS', 'WAKE_LOCK', 'ACCESS_COARSE_LOCATION',
+      'ACCESS_FINE_LOCATION', 'ACCESS_BACKGROUND_LOCATION']));
+    assert.deepEqual(exp.android?.blockedPermissions, names(['READ_SMS', 'RECORD_AUDIO', ...(production
+      ? ['SYSTEM_ALERT_WINDOW', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'USE_BIOMETRIC', 'USE_FINGERPRINT']
+      : [])]));
+    assert.ok(exp.plugins?.includes('./plugins/with-sms-ingestion'));
   });
 }

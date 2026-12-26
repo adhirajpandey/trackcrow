@@ -12,6 +12,8 @@ PACKAGE = "app.trackcrow.mobile"
 ALLOWED = {
     "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_BACKGROUND_LOCATION", "android.permission.RECEIVE_SMS",
+    "android.permission.WAKE_LOCK",
     "android.permission.VIBRATE", PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 # Google Play asks for 16 KB pages on 64-bit devices only; the NDK keeps 32-bit libraries at 4 KB.
@@ -34,8 +36,6 @@ def check_manifest(xml):
         raise SystemExit("Debuggable build")
     if permissions - ALLOWED or "android.permission.INTERNET" not in permissions:
         raise SystemExit(f"Review permission inventory. Unexpected permissions: {permissions - ALLOWED}")
-    if "SmsReceiver" in xml or "SmsHeadlessTaskService" in xml:
-        raise SystemExit("SMS components present")
 
 
 def check_libraries(artifact, temp):

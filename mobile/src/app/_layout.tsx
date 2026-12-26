@@ -10,7 +10,6 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { clearShare, pendingShare, subscribeToShare } from './+native-intent';
-import { bankSms } from '../lib/capabilities';
 import { LiveLedger } from '../components/live-ledger';
 import { ToastHost } from '../components/toast-host';
 import { SessionBoundary } from '../components/session-boundary';
@@ -65,9 +64,6 @@ export default function Layout() {
                           name="transactions/new"
                           options={{ animation: reducedMotion ? 'none' : 'slide_from_bottom' }}
                         />
-                        <Stack.Protected guard={bankSms}>
-                          <Stack.Screen name="diagnostics" />
-                        </Stack.Protected>
                       </Stack>
                     </SessionBoundary>
                   </BehindSheets>

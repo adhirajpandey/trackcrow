@@ -1,12 +1,17 @@
 # TrackCrow on Google Play
 
-This build has no SMS permission. People add expenses by hand or paste or share a bank message. It shares `app.trackcrow.mobile` with the standalone APK and skips the SMS receiver, service, headless registration, permission setup, background location and Diagnostics. Location is optional and foreground only: it saves where the phone is with an expense added by hand, after the person turns it on. On upgrade it discards unsent alerts and the payment location preference. Synced history stays. Warn existing users before rollout.
+Google Play gets the same app as a direct install, with automatic bank SMS and optional location. Both need Google's approval before any Play track, including internal testing, can carry them. Android's protection against harmful apps can block an APK with SMS access that arrives through a browser, a chat or a file manager, so Play is the way to give the app to other people.
 
 ## Prepare the bundle
 
-Use a dedicated Play checkout. Increase `android.versionCode` above every distributed code and configure release signing as in [Android development](android.md). From `mobile/`, export `APP_VARIANT=play` for the entire build. Run `corepack pnpm check` and the [native build plan](android.md#decide-whether-a-native-build-is-needed). Follow its result, stopping on uncertainty. When a build is needed, run `corepack pnpm android:release:bundle` and record the fingerprint after success.
+Use the production build checkout with `APP_VARIANT` unset. Increase `android.versionCode` above every distributed code and configure release signing as in [Android development](android.md). From `mobile/`, run `corepack pnpm check` and the [native build plan](android.md#decide-whether-a-native-build-is-needed). Follow its result, stopping on uncertainty. When a build is needed, run `corepack pnpm android:release:bundle` and record the fingerprint after success.
 
-Inspect `android/app/build/outputs/bundle/release/app-release.aab` with `jarsigner -verify -verbose -certs` and compare its certificate with the upload certificate. Run `corepack pnpm android:check:play <file.aab>` or supply a delivered APK. Requires Python 3, JDK, GNU readelf, Android apkanalyzer and recent zipalign on PATH. Set `BUNDLETOOL_JAR` for bundles. The checker inspects target SDK 36+, package, permission allowlist, debuggability, SMS components, ABI and 64-bit ELF alignment. For a bundle it checks the alignment setting and runs zipalign on a temporary universal APK. Verify Play splits separately.
+Inspect `android/app/build/outputs/bundle/release/app-release.aab` with `jarsigner -verify -verbose -certs` and compare its certificate with the upload certificate. Run `corepack pnpm android:check:play <file.aab>` or supply a delivered APK. Requires Python 3, JDK, GNU readelf, Android apkanalyzer and recent zipalign on PATH. Set `BUNDLETOOL_JAR` for bundles. The checker inspects target SDK 36+, package, permission allowlist, debuggability, ABI and 64-bit ELF alignment. For a bundle it checks the alignment setting and runs zipalign on a temporary universal APK. Verify Play splits separately.
+
+## Permission declarations
+
+- **SMS**: submit the Permissions Declaration Form. SMS-based money management is an [eligible exception](https://support.google.com/googleplay/android-developer/answer/10208820). It needs a clear in-app explanation before the Android prompt, a core feature that depends on it, and a video of the flow. If Google declines, the app has to ship without `RECEIVE_SMS`, with pasting as the way in.
+- **Background location**: a [separate declaration](https://support.google.com/googleplay/android-developer/answer/9799150) and video. The feature must be worth it to the person and explained in the app before the prompt. If Google declines, drop `ACCESS_BACKGROUND_LOCATION`; the rest still works.
 
 ## Owner checklist
 
@@ -21,22 +26,22 @@ Inspect `android/app/build/outputs/bundle/release/app-release.aab` with `jarsign
 
 - Collects data, yes. Google account creation and personal token access. Account identity and email are required for account management. Name and picture link depend on Google. Account deletion is available in More and on the web.
 - Financial data for app functionality includes purchase history, amount, time, recipient and payment method. Account labels, payment identifiers, remarks, typed places, device coordinates (approximate or precise, optional), aliases and search terms are user supplied. Include financial information, user content, search history and applicable location categories. Stored ledger data is non-ephemeral.
-- Messages: the text of a bank message the person pastes or shares is sent to the server, read and discarded. Check whether that qualifies as ephemeral processing before answering.
-- Location is collected only in the foreground while an expense is being added, for app functionality, and only when the person asks for it or turns it on. No background location. Declare approximate and precise location.
-- No automatic SMS collection, bank requests or diagnostic uploads in Play. Local structured events stay on the device. Recheck all active tracks, SDKs, advertising and device identifiers.
+- Messages: with permission, new SMS from supported bank senders that look like payments are sent to the server, read and discarded. The same happens to a message the person pastes or shares. Check whether that qualifies as ephemeral processing before answering.
+- Location, approximate or precise and optional, for app functionality. In the background it's saved with a payment that arrives by SMS. For people without SMS access it's read only while they add an expense.
+- Diagnostic reports are sent only when the person asks. Local structured events stay on the device. Recheck all active tracks, SDKs, advertising and device identifiers.
 - Release server URLs require HTTPS outside loopback. Verify actual traffic, redirects, SDKs, logs and retention before certifying encryption or ephemeral processing. Assess sharing under [Google’s definitions](https://support.google.com/googleplay/android-developer/answer/10787469), including custom servers, Google, Maps, hosting and authorized apps. No independent audit claim.
 
 ## Draft listing
 
 **Name** — TrackCrow
 
-**Short description** — Record expenses, organize spending and review monthly totals.
+**Short description** — Bank SMS become expenses. See where your month stands and where it went.
 
 **Full description**
 
-Enter expenses in rupees or paste a bank message, and see your month’s spending. Add a recipient, payment method, account or note. Search past payments, review uncategorized expenses and compare spending by category or date.
+TrackCrow turns new payment messages from your bank into expenses and shows where your month stands. You can also add expenses yourself. Add a recipient, payment method, account or note. Search past payments, review uncategorized expenses and compare spending by category or date.
 
-Sign in with Google or connect to a TrackCrow server with an access token. A server connection is required to save and sync payments. TrackCrow doesn’t read your SMS inbox. It sees only the messages you paste or share, and it can’t move money.
+Sign in with Google or connect to a TrackCrow server with an access token. A server connection is required to save and sync payments. TrackCrow reads only new messages from supported banks, and only if you allow it. It never reads old messages, skips one-time passwords and can’t move money.
 
 ## Still unverified
 

@@ -1,4 +1,3 @@
-import { bankSms } from '../../lib/capabilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { EllipsisVertical, KeyRound } from 'lucide-react-native';
@@ -64,8 +63,8 @@ export default function OnboardingScreen() {
       .then((saved) => {
         if (!active) return;
         if (saved && !saved.complete) {
-          setMode(bankSms ? saved.mode : 'manual');
-          setHistory(sanitizeSetupHistory(saved.history, bankSms));
+          setMode(saved.mode);
+          setHistory(sanitizeSetupHistory(saved.history));
         } else {
           setMode('manual');
           setHistory([]);
@@ -86,10 +85,10 @@ export default function OnboardingScreen() {
   const accounts = useQuery({
     queryKey: queryKeys.accounts(apiUrl),
     queryFn: ({ signal }) => fetchAccounts(credentials!, signal),
-    enabled: ready && Boolean(credentials) && bankSms && history.at(-1) === 'accounts',
+    enabled: ready && Boolean(credentials) && history.at(-1) === 'accounts',
   });
-  const step = setupStep(history, Boolean(credentials), accounts.data, bankSms);
-  const progress = setupProgress(step, bankSms);
+  const step = setupStep(history, Boolean(credentials), accounts.data);
+  const progress = setupProgress(step);
   const barWidth = useSharedValue(progress.percent);
 
   useEffect(() => {
@@ -140,7 +139,7 @@ export default function OnboardingScreen() {
       return true;
     }
     setError(null);
-    const previous = stepBack(history, accounts.data, bankSms);
+    const previous = stepBack(history, accounts.data);
     setHistory(previous);
     persistProgress(previous, mode);
     return true;
@@ -196,7 +195,7 @@ export default function OnboardingScreen() {
     setError(null);
   }
   async function finish(destination: 'overview' | 'add' | 'paste' = 'overview') {
-    await onboarding.save(apiUrl, { complete: true, mode: bankSms ? mode : 'manual' });
+    await onboarding.save(apiUrl, { complete: true, mode });
     cache.clear();
     if (destination === 'overview') router.replace('/');
     else
@@ -244,7 +243,6 @@ export default function OnboardingScreen() {
       {ready && step === 'welcome' ? (
         <Welcome
           busy={busy}
-          smsSupported={bankSms}
           onContinue={() => void work(signIn)}
           onPrivacy={openPrivacy}
         />
@@ -303,7 +301,7 @@ export default function OnboardingScreen() {
       {ready && step === 'done' ? (
         <Done
           busy={busy}
-          automatic={bankSms && mode === 'sms'}
+          automatic={mode === 'sms'}
           onAdd={() => void work(() => finish('add'))}
           onPaste={() => void work(() => finish('paste'))}
           onContinue={() => void work(() => finish('overview'))}

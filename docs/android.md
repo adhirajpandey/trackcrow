@@ -4,7 +4,9 @@ The `mobile/` package is the TrackCrow Android app. It shares the web app's colo
 
 ## Play and account controls
 
-`APP_VARIANT=play` builds a manual ledger with the production package ID. Keep it in a separate checkout and follow the [Play release guide](play-store.md). The SMS, automatic location, bank coverage and Diagnostics instructions below apply only to development and standalone production. Play skips capture setup and clears legacy queued messages and the location preference. Typed places remain available. Release builds reject HTTP outside loopback.
+Google Play gets the same production app as a direct install. See the [Play release guide](play-store.md). Release builds reject HTTP outside loopback.
+
+Automatic pickup is the main way in: with SMS access, new bank messages become payments, and **Payment location** can save where each one happened. Only someone who declines SMS access, or chooses to add payments themselves in setup, sees **Paste a bank message** and **Save where I paid**. The second is off until they turn it on, reads the location only while the Add screen is open, and only for a payment made about now. A message shared to TrackCrow opens the same screen for everyone.
 
 More links to the selected server’s privacy policy. **Delete account** asks for confirmation and Google verification, then clears credentials, the query cache and pending messages after server deletion. People without the app can sign in at `/delete-account`.
 

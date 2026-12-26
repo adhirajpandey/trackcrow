@@ -10,18 +10,15 @@ type Action = { busy: boolean; onContinue: () => void };
 
 export function Welcome({
   busy,
-  smsSupported,
   onContinue,
   onPrivacy,
-}: Action & { smsSupported: boolean; onPrivacy: () => void }) {
+}: Action & { onPrivacy: () => void }) {
   return (
     <>
       <Crow />
       <Text style={type.title}>Welcome to TrackCrow</Text>
       <Text style={type.body}>
-        {smsSupported
-          ? 'See where your money goes from expenses you add or new bank SMS.'
-          : 'Record your expenses and see where your money goes.'}
+        See where your money goes from new bank SMS and expenses you add.
       </Text>
       <Button label="Sign in with Google" disabled={busy} onPress={onContinue} />
       <View style={styles.privacy}>

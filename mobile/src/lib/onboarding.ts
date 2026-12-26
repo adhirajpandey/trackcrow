@@ -24,14 +24,13 @@ export function privacyPolicyUrl(apiUrl: string): string {
   return `${normalizeApiUrl(apiUrl)}/privacy`;
 }
 
-export function sanitizeSetupHistory(value: unknown, smsSupported = true): SetupStep[] {
+export function sanitizeSetupHistory(value: unknown): SetupStep[] {
   if (!Array.isArray(value)) return [];
   const valid = value.filter(
     (item): item is SetupStep => typeof item === 'string' && SETUP_STEPS.has(item) && item !== 'welcome',
   );
-  const filtered = smsSupported ? valid : valid.filter((item) => item === 'done');
   const deduped: SetupStep[] = [];
-  for (const step of filtered) {
+  for (const step of valid) {
     if (deduped.at(-1) !== step) deduped.push(step);
   }
   return deduped.slice(-8);
@@ -150,10 +149,8 @@ export function setupStep(
   history: SetupStep[],
   signedIn: boolean,
   accounts?: { name: string }[],
-  smsSupported = true,
 ): SetupStep {
   if (!signedIn) return 'welcome';
-  if (!smsSupported) return 'done';
   const step = history.at(-1) ?? 'sms';
   if (step === 'accounts' && accounts && accounts.every(({ name }) => name.trim())) return 'done';
   return step;
@@ -163,12 +160,11 @@ export function setupStep(
 export function stepBack(
   history: SetupStep[],
   accounts?: { name: string }[],
-  smsSupported = true,
 ): SetupStep[] {
   if (!history.length) return [];
-  const current = setupStep(history, true, accounts, smsSupported);
+  const current = setupStep(history, true, accounts);
   let next = history.slice(0, -1);
-  while (next.length && setupStep(next, true, accounts, smsSupported) === current) {
+  while (next.length && setupStep(next, true, accounts) === current) {
     next = next.slice(0, -1);
   }
   return next;
@@ -185,7 +181,6 @@ const stages: Record<SetupStep, { stage: number; percent: number }> = {
   done: { stage: 3, percent: 100 },
 };
 
-export function setupProgress(step: SetupStep, smsSupported: boolean) {
-  if (smsSupported) return { percent: stages[step].percent, label: `Step ${stages[step].stage} of 3` };
-  return step === 'welcome' ? { percent: 50, label: 'Step 1 of 2' } : { percent: 100, label: 'Step 2 of 2' };
+export function setupProgress(step: SetupStep) {
+  return { percent: stages[step].percent, label: `Step ${stages[step].stage} of 3` };
 }

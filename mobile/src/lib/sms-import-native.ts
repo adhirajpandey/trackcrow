@@ -1,4 +1,3 @@
-import { bankSms } from './capabilities';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { onboarding, canImportStoredSms } from './onboarding';
@@ -11,10 +10,7 @@ import { createPaymentLocation } from './payment-location';
 const QUEUE_KEY = 'trackcrow.smsImports.v1';
 const LOCATION_KEY = 'trackcrow.paymentLocation.v1';
 
-export async function clearLegacyCapture() {
-  await AsyncStorage.multiRemove([QUEUE_KEY, LOCATION_KEY, 'trackcrow.smsPermissionDecision']);
-}
-const native = bankSms && requireNativeModule<{
+const native = requireNativeModule<{
   sessionFingerprint(apiUrl: string, token: string): string;
 }>('TrackCrowSms');
 const { ACCESS_BACKGROUND_LOCATION } = PermissionsAndroid.PERMISSIONS;
@@ -25,7 +21,6 @@ async function readLocationEnabled() {
 
 export const smsImporter = createSmsImporter({
   readCredentials: async () => {
-    if (!native) return null;
     const credentials = await readStoredCredentials();
     if (!credentials) return null;
     return { ...credentials, owner: native.sessionFingerprint(credentials.apiUrl, credentials.token) };

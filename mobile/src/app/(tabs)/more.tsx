@@ -1,4 +1,3 @@
-import { bankSms } from '../../lib/capabilities';
 import { DeleteAccount } from '../../components/delete-account';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
@@ -153,8 +152,8 @@ export default function MoreScreen() {
             />
           ))}
         </Section>
-        <Section title={bankSms ? 'Import' : 'Adding payments'}>
-          {!bankSms ? null : setup.ready && sms.ready ? (
+        <Section title="Import">
+          {setup.ready && sms.ready ? (
             <Row
               title="Bank SMS"
               icon={MessageSquareText}
@@ -171,13 +170,15 @@ export default function MoreScreen() {
           ) : (
             <Skeleton height={62} />
           )}
-          {bankSms ? <PaymentLocationRow /> : null}
-          <Row title="Paste a bank message" icon={ClipboardPaste} onPress={() => router.push('/transactions/message')} />
-          {bankSms ? null : <ExpensePlaceRow />}
+          {sms.enabled ? <PaymentLocationRow /> : null}
+          {sms.ready && !sms.enabled ? (
+            <Row title="Paste a bank message" icon={ClipboardPaste} onPress={() => router.push('/transactions/message')} />
+          ) : null}
+          {sms.ready && !sms.enabled ? <ExpensePlaceRow /> : null}
         </Section>
         <Section title="App">
-          {bankSms ? <Row title="Run setup again" icon={RotateCcw} onPress={restart} /> : null}
-          {bankSms ? <Row title="Diagnostics" icon={Activity} onPress={() => router.push('/diagnostics')} /> : null}
+          <Row title="Run setup again" icon={RotateCcw} onPress={restart} />
+          <Row title="Diagnostics" icon={Activity} onPress={() => router.push('/diagnostics')} />
           <Row
             title="Advanced"
             subtitle="Server and access token"
@@ -205,7 +206,7 @@ export default function MoreScreen() {
       <ConfirmDialog
         open={confirm}
         title="Sign out?"
-        message={bankSms ? 'Unsent bank SMS on this phone will be cleared. Your saved payments will stay in your account.' : 'Your saved payments will stay in your account.'}
+        message="Unsent bank SMS on this phone will be cleared. Your saved payments will stay in your account."
         confirmLabel="Sign out"
         destructive
         busy={busy}

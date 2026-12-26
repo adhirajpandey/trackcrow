@@ -2,9 +2,9 @@ import { useFocusEffect } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
-import { bankSms } from '../lib/capabilities';
 import { isAboutNow } from '../lib/expense-place';
 import { expensePlace } from '../lib/expense-place-native';
+import { useSmsIngestion } from '../lib/sms-ingestion';
 import { istDateTime } from '../lib/transaction-dates';
 import { colors } from '../theme';
 import { useToast } from './toast-host';
@@ -14,27 +14,28 @@ const BLOCKED = 'Location is off for TrackCrow in Android settings.';
 const openSettings = () => Linking.openSettings().catch(() => undefined);
 
 /**
- * Where the phone is, for an expense added by hand. Builds that import bank SMS have their own
- * payment location, so they don't offer this. `automatic` is off for a pasted message, which can be
- * days old without saying so.
+ * Where the phone is, for an expense added by hand. It's for people without automatic bank SMS, which
+ * saves the location itself. `fresh` is false for a pasted message, which can be days old without saying so.
  */
-export function useExpensePlace(time: string, automatic: boolean) {
+export function useExpensePlace(time: string, fresh: boolean) {
+  const sms = useSmsIngestion();
+  const byHand = sms.ready && !sms.enabled;
   const [openedAt] = useState(() => istDateTime(new Date().toISOString()));
   const [found, setFound] = useState<string | null>(null);
   const [always, setAlways] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ message: string; settings?: boolean } | null>(null);
   const toast = useToast();
-  const usable = !bankSms && isAboutNow(time, openedAt);
+  const usable = byHand && isAboutNow(time, openedAt);
 
   useEffect(() => {
-    if (bankSms) return;
+    if (!byHand) return;
     let current = true;
     void expensePlace.state().then((state) => { if (current) setAlways(state === 'on'); }, () => undefined);
-    if (automatic)
+    if (fresh)
       void expensePlace.findQuietly().then((place) => { if (current && place) setFound(place); }, () => undefined);
     return () => { current = false; };
-  }, [automatic]);
+  }, [byHand, fresh]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);

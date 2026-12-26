@@ -141,12 +141,11 @@ test('incomplete setup saves its step history so reopening returns to the same s
   assert.deepEqual(await setup.read('https://example.com'), { complete: true, mode: 'sms' });
 });
 
-test('sanitizeSetupHistory drops invalid steps, duplicates, and SMS steps when unsupported', () => {
+test('sanitizeSetupHistory drops invalid steps and duplicates', () => {
   assert.deepEqual(sanitizeSetupHistory(['welcome', 'location', 'location', 'bogus', 'accounts']), [
     'location',
     'accounts',
   ]);
-  assert.deepEqual(sanitizeSetupHistory(['location', 'accounts', 'done'], false), ['done']);
   assert.deepEqual(sanitizeSetupHistory('not-an-array'), []);
 });
 
@@ -158,16 +157,12 @@ test('stepBack skips steps that auto-resolve to the current step', () => {
   assert.deepEqual(stepBack([]), []);
 });
 
-test('manual-only builds skip SMS steps and report two-step progress', () => {
+test('the privacy link follows the server', () => {
   assert.equal(privacyPolicyUrl('https://example.com/'), 'https://example.com/privacy');
-  assert.equal(setupStep([], false, undefined, false), 'welcome');
-  assert.equal(setupStep([], true, undefined, false), 'done');
-  assert.deepEqual(setupProgress('welcome', false), { percent: 50, label: 'Step 1 of 2' });
-  assert.deepEqual(setupProgress('done', false), { percent: 100, label: 'Step 2 of 2' });
 });
 
 test('setup keeps one step count while the bar moves forward on every screen', () => {
-  const path = (['welcome', 'sms', 'location', 'accounts', 'done'] as const).map((step) => setupProgress(step, true));
+  const path = (['welcome', 'sms', 'location', 'accounts', 'done'] as const).map((step) => setupProgress(step));
   assert.deepEqual(
     path.map((item) => item.label),
     ['Step 1 of 3', 'Step 2 of 3', 'Step 2 of 3', 'Step 3 of 3', 'Step 3 of 3'],
