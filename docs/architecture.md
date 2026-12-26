@@ -70,12 +70,12 @@ The landing page resolves an optional server session. A root-layout navigation p
 - `src/lib/auth.ts` defines the auth configuration.
 - `requirePageSessionUser()` protects authenticated pages and redirects unauthenticated users to `/login`.
 - `requireSessionUser()` protects most API routes and returns the current `userUuid`.
-- `requireSessionOrTokenUser()` lets read routes used by the Android app accept either the session or a PAT with a required scope. A supplied Authorization header never falls back to the session.
+- `requireSessionOrTokenUser()` lets the ledger routes used by the Android app accept either the session or a PAT with the required read or write scope. A supplied Authorization header never falls back to the session.
 - `ensureUserBootstrap()` upserts the user on sign-in and seeds default categories when needed.
 
 SMS import is separate from the browser session. `POST /api/imports/sms` accepts `Token` and `Bearer` credentials with `sms:import`. MCP accepts only Bearer credentials. The shared resolver hashes every supplied token, rejects revoked tokens, returns the owning user and scopes, and conditionally updates `lastUsedAt` at most once every ten minutes.
 
-SMS parsing leaves account text in the parsed payload for auditability. The import service normalizes that text and links an existing account only when one account for the authenticated user matches. Account creation and renaming use the browser API.
+SMS parsing leaves account text in the parsed payload for auditability. The import service normalizes that text and links an existing account only when one account for the authenticated user matches. Account creation and renaming use the accounts API, from the web or the Android app.
 
 The Android app signs in with Google through Credential Manager and sends the Google ID token to `POST /api/mobile/auth/google`. The mobile-auth service verifies it against the server's `GOOGLE_CLIENT_ID` with `google-auth-library`, requires a verified email, and calls `ensureUserBootstrap()`. The app user is therefore the same email-keyed user as web sign-in. NextAuth uses JWT sessions without a database adapter, so the Google `sub` is not stored; moving to `sub` would require changing both paths together. The service then issues a personal API token labelled `Android app` with read, write, and SMS import scopes. Google only proves identity: the app's session is that TrackCrow token, and signing out revokes it through `DELETE /api/mobile/auth/session`. Each sign-in creates a new token. There is no device registry.
 
@@ -125,12 +125,12 @@ The persistence layer is defined in [prisma/schema.prisma](../prisma/schema.pris
 
 ## Android client
 
-`mobile/` is an independent Expo Router package with its own pnpm lockfile and checks. Root Next.js typechecking and linting exclude it. Its native theme matches the web app. It stores a server URL and a TrackCrow token in SecureStore, obtained through Google sign-in or a pasted personal access token, and calls the read routes with that token.
+`mobile/` is an independent Expo Router package with its own pnpm lockfile and checks. Root Next.js typechecking and linting exclude it. Its native theme matches the web app. It stores a server URL and a TrackCrow token in SecureStore, obtained through Google sign-in or a pasted personal access token, and calls the ledger's read and write routes with that token.
 
-The Expo local module in `mobile/modules/trackcrow-sms/` receives new SMS from Kotak/HDFC sender headers and reassembles multipart PDUs. `with-sms-ingestion` registers the protected receiver and internal Headless JS service. `mobile/index.js` registers the task before Expo Router starts. There is no inbox backfill; `READ_SMS` is blocked.
+The Expo local module in `mobile/modules/trackcrow-sms/` receives new SMS from the bank sender headers in the server's config (Kotak and HDFC are built in as a fallback) and reassembles multipart PDUs. `with-sms-ingestion` registers the protected receiver and internal Headless JS service. `mobile/index.js` registers the task before Expo Router starts. There is no inbox backfill; `READ_SMS` is blocked.
 
 The headless task reads SecureStore credentials and posts to `/api/imports/sms` with `sender`, an arrival UUID as `idempotencyKey`, the original SMS `timestamp`, and `metadata.storeMessageBody: false`. It relies on the extended server contract; parsing and transaction creation stay on the server. The mobile package does not change the server implementation.
 
 `src/lib/sms-import.ts` persists pending SMS in a private AsyncStorage queue before sending. It keeps the newest 200 items, expires them after seven days, and retains the same UUID for retries. Each queue is bound to a hash of the server URL and session token, so a session change cannot submit earlier messages as another user. Neither the token nor the SMS body is logged. Backup is disabled. Network, server, timeout, and rate-limit failures remain queued. Created, ignored, duplicate, and unparseable outcomes remove the queued text. Authentication failures drop the rejected session's pending text and show **Sign in again**; sign-out clears queue and status.
 
-The app drains on each headless run and when it becomes active with SMS permission. Each drain has a time budget below the native task timeout. The first signed-in app start requests permission; a denial is remembered and never prompts automatically again. Settings offers an explicit Grant button or an app-settings link and shows import time and pending count when active. See [Android development setup](android.md).
+The app drains on each headless run and when it becomes active with SMS permission. Each drain has a time budget below the native task timeout. Only setup requests permission, after explaining it; a denial is remembered and the app never prompts by itself. More shows whether bank SMS import is on, with the last import or the number waiting, and opens setup when it is off. Overview shows a notice when imports stop. See [Android development setup](android.md).

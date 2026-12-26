@@ -74,13 +74,13 @@ If a sideloaded APK is denied immediately without a system dialog, Android may h
 
 ## Transactions and Review
 
-Transactions loads 30 entries at a time with a debounced server search. The period, category, source, and sort sit in one row of chips, and **To file** narrows the list to payments without a category. The total and count above the list come from the summary endpoint, so they cover every match, not only the loaded rows. When a filter makes that impossible the list shows the count alone. Day headers appear for date sorting. Tapping a row's category mark opens the category sheet; the choice saves at once and offers **Undo** and **Always do this**, which creates a rule.
+Transactions loads 50 entries at a time with a debounced server search. The period, category filter, and sort sit in one row of chips. The filter sheet also covers subcategory and how a payment was filed. **To file** narrows the list to payments without a category. The count above the list comes from the transactions endpoint and covers every match. The total comes from the summary endpoint when only a period is set. With any other filter or a search, the list shows the count alone until every match is loaded, then adds the total. Day headers appear for date sorting. Tapping a row's category mark opens the category sheet; the choice saves at once and offers **Undo** and **Always do this**, which creates a rule.
 
-A payment opens with its amount, category, and fields. Each field saves on its own with Undo. Amount and date share one sheet with an explicit **Save changes**. The ⋮ menu holds the rule, **Ignore future SMS**, and delete.
+A payment opens with its amount, category, and fields. Each field saves on its own with Undo. Amount and date share one sheet with an explicit **Save changes**. The ⋮ menu holds **Change amount or date**, the rule (**See rule** or **Always file here**), **Suggest another category**, **Ignore future SMS**, and **Delete payment**. Actions that don't apply are left out.
 
-Add expense starts with the amount. Recent payees are chips, and choosing one fills in the category, account, and payment method from history. **Save** stays above the keyboard. Someone new is created together with the expense, so discarding the form leaves no empty recipient behind. After saving, **Undo** deletes the expense again. Leaving with unsaved changes asks first.
+Add expense starts with the amount. Recent payees are chips, and choosing one fills in the category you usually pick for them. The account and payment method start from your last manual expense. **Save** stays above the keyboard. Someone new is created together with the expense, so discarding the form leaves no empty recipient behind. After saving, **Undo** deletes the expense again. A payee added with it stays, because the API can't delete recipients. Leaving with unsaved changes asks first.
 
-Review shows one waiting payment at a time, grouped by payee, in batches of about 20. The main button is the suggestion, taken from the server, from past filings, or from what was just chosen for the same payee. **File all N here** files the rest of a payee's payments once history or the last choice supports it, and **Always file here** adds a rule. An amount far above the others is left out and comes up as its own card. Skipping one payment offers to skip the rest from the same payee. Each choice saves in the background, and **Undo** stays on screen for the whole batch. After leaving, a toast still offers to undo the last one. A failed save puts the payment back in the pile. No bulk endpoint is used.
+Review shows one waiting payment at a time, grouped by payee, in batches of about 20. The main button is the suggestion: what was just chosen for the same payee, or else the server's suggestion. **File all N here** files the rest of a payee's payments once history or the last choice supports it, and **Always file here** adds a rule. An amount far above the others is left out and comes up as its own card, which files only that payment. Skipping one payment offers to skip the rest from the same payee. Each choice saves in the background. Changes to the same payment always save in the order they were made (`src/lib/write-queue.ts`), and **Undo** stays on screen for the whole batch. After leaving, a toast still offers to undo the last one. A failed save puts the payment back in the pile, and a rule is created only after its payment is filed. No bulk endpoint is used.
 
 Ignoring a recipient affects future SMS imports only; existing payments stay.
 
@@ -97,13 +97,13 @@ Run `corepack pnpm check` in `mobile/`. Use the existing development client with
 
 ## Recipients and rules
 
-Recipients searches by name, alias, or note, and sorts and filters by payment count or amount. A recipient shows its total, usual amount, note, rule, aliases, and payments. **Apply category** files a recipient's uncategorized payments with one request each, checks each entry again, and keeps what failed for a retry.
+Recipients searches by name, alias, or note, and sorts and filters by payment count or amount. A recipient shows its total, usual amount, note, rule, aliases, and payments. **File all N** files a recipient's uncategorized payments under their usual category with one request each, checks each entry again, and keeps what failed for a retry.
 
 Rules lists each rule as the recipient and what happens to it, with a switch, and filters by on, paused, and needs repair. `/rules/[id]` edits a rule; `/rules/new` creates one, and `recipientUuid` preselects a recipient. Rules apply to future imports.
 
 ## Use the installed toolchain
 
-Use Node.js 22.13 or newer, JDK 17, the existing Android SDK, and Corepack with pnpm 10.28.2. Keep `mobile/.npmrc` set to `node-linker=hoisted`. Dependencies and the lockfile remain at the versions verified during device setup.
+Use Node.js 22.13 or newer, JDK 17 or 21, the existing Android SDK, and Corepack with pnpm 10.28.2. Keep `mobile/.npmrc` set to `node-linker=hoisted`. Dependencies and the lockfile remain at the versions verified during device setup.
 
 On an already configured machine, reuse its environment and startup helpers. Do not reinstall tools, relocate caches, regenerate the lockfile, or reset a database to start the app.
 
@@ -144,7 +144,7 @@ cd ..
 node scripts/native-build-plan.js record ../.trackcrow-native-fingerprint
 ```
 
-In PowerShell, set `$env:APP_VARIANT = 'development'` instead. `arm64-v8a` covers current phones; add other ABIs only for a device that needs them. The first build downloads native tools and compiles all native code. On the configured Windows machine, its development build helper runs these steps. Keep generated `android/` files out of Git.
+In PowerShell, set `$env:APP_VARIANT = 'development'` instead. `arm64-v8a` covers current phones; add other ABIs only for a device that needs them. The first build downloads native tools and compiles all native code. Keep generated `android/` files out of Git.
 
 ## Start Metro and open the app
 
@@ -154,6 +154,14 @@ From `mobile/`, in PowerShell:
 Remove-Item Env:CI -ErrorAction SilentlyContinue
 $env:NODE_OPTIONS = '--dns-result-order=ipv4first'
 $env:APP_VARIANT = 'development'
+corepack pnpm exec expo start --dev-client --localhost --port 8082
+```
+
+On Linux or macOS:
+
+```sh
+unset CI
+export NODE_OPTIONS=--dns-result-order=ipv4first APP_VARIANT=development
 corepack pnpm exec expo start --dev-client --localhost --port 8082
 ```
 
@@ -168,7 +176,7 @@ Expect setup on a fresh installation, or Overview when setup is complete. Reappl
 
 ## Connect to a backend
 
-Overview reads `GET /api/dashboard/summary`, `GET /api/dashboard/spending-by-category`, and `GET /api/transactions` with a TrackCrow token kept in SecureStore.
+Overview reads `GET /api/dashboard/summary`, `GET /api/dashboard/spending-by-period`, `GET /api/dashboard/spending-by-category`, and `GET /api/transactions` with a TrackCrow token kept in SecureStore.
 
 The Connection page has an editable server URL, prefilled with `https://trackcrow.in`. **Sign in with Google** fetches the server's web client ID from `GET /api/mobile/auth/google`, opens the Credential Manager account picker, and exchanges the Google ID token at `POST /api/mobile/auth/google`. The server returns a token labelled `Android app` with `transactions:read`, `transactions:write`, and `sms:import`, and it appears in web Settings. The Google ID token is never stored. **Sign out** revokes that token on the server, clears the Google credential state, and removes local credentials. If the server cannot be reached, the app still signs out locally and says the token could not be revoked; revoke it from web Settings.
 
@@ -178,7 +186,7 @@ The Connection page has an editable server URL, prefilled with `https://trackcro
 
 The server supports the SMS import contract and issues Google app sessions with `sms:import`. Older sessions without that scope must sign in again.
 
-Setup requests `RECEIVE_SMS` only after the SMS explainer and an explicit choice. A denial is remembered. More shows the import status, the **Payment location** switch and its state (**Off**, **On**, **On – needs “Allow all the time”**, or **Blocked in Android settings**), and links to Diagnostics; run setup again to enable SMS import. Manual mode blocks foreground and headless imports even if permission is already granted. `READ_SMS` remains blocked, so only new arrivals are captured.
+Setup requests `RECEIVE_SMS` only after the SMS explainer and an explicit choice. A denial is remembered. More shows the import status, the **Payment location** switch and its state (**Off**, **On**, **On, needs “Allow all the time”**, or **Blocked in Android settings**), and links to Diagnostics; run setup again to enable SMS import. Manual mode blocks foreground and headless imports even if permission is already granted. `READ_SMS` remains blocked, so only new arrivals are captured.
 
 PNB support covers outgoing UPI debit alerts from the PNBSMS sender. Incoming UPI credits do not create expenses.
 
@@ -250,7 +258,7 @@ The command:
 5. Maps ports 3000 and 8082 with `adb reverse`, then restarts TrackCrow Dev on the explicit Metro URL.
 6. Runs `mobile/.maestro/screenshots/capture.yaml`. It connects the app to `http://127.0.0.1:3000` with the screenshot token, captures each screen without saving changes, and finally runs setup again in manual mode.
 
-Afterwards TrackCrow Dev stays signed in to the local screenshot account with setup complete. Its previous session is replaced without being revoked; sign in again from More to use your own account. Metro and the backend keep running for the next capture, with logs in `mobile/artifacts/logs/`.
+Afterwards TrackCrow Dev stays signed in to the local screenshot account with setup complete. Its previous session is replaced without being revoked; sign out in More, then sign in again to use your own account. Metro and the backend keep running for the next capture, with logs in `mobile/artifacts/logs/`.
 
 Flows select elements by visible text. Tabs and the server URL and token fields have a `testID`, because their labels repeat elsewhere on screen. Each capture first waits for its screen's data, then for animations to end.
 
@@ -269,7 +277,7 @@ A release APK carries its own JavaScript, so it runs without Metro. It is signed
 Before each release:
 
 1. Increase `android.versionCode` in `app.json` by one. Change `version` when the release is noticeably different. More shows both at the bottom of the screen.
-2. Check that the build machine's Gradle properties file (`$GRADLE_USER_HOME/gradle.properties`, by default `~/.gradle/gradle.properties`) has the release key settings:
+2. Give Gradle the release key settings. Either pass them as environment variables, as described below, or check that the build machine's Gradle properties file (`$GRADLE_USER_HOME/gradle.properties`, by default `~/.gradle/gradle.properties`) has them:
 
    ```properties
    TRACKCROW_RELEASE_STORE_FILE=/absolute/path/to/release.keystore
@@ -279,6 +287,8 @@ Before each release:
    ```
 
    The `with-release-signing` config plugin reads these. If any are missing, the release build stops with an error instead of signing with the debug key. Keep these values out of the repository.
+
+   Instead of a properties file, you can pass the same four settings for one build as environment variables with the `ORG_GRADLE_PROJECT_` prefix, such as `ORG_GRADLE_PROJECT_TRACKCROW_RELEASE_STORE_FILE`. This keeps no second copy of the passwords on the build machine. Add `--no-daemon --no-configuration-cache` to that Gradle command.
 
 Build from `mobile/`:
 
@@ -291,7 +301,7 @@ cd android
 
 `reactNativeArchitectures` limits native code to the two CPU types Android phones use. The default also includes `x86` and `x86_64`, which only emulators need. Leaving them in grew the APK from 60 MB to 106 MB when this was measured.
 
-The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. On the configured Windows machine, the release build helper runs these steps and copies the APK to a file named after the version.
+The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. Copy it to a file named after the version.
 
 Build releases in the production build checkout, never in the development one. TrackCrow Dev has its own package name, so it stays installed beside the release app. A debug build of the production config would share `app.trackcrow.mobile` with a different signing key and require uninstalling the release app, which removes its saved sign-in. Do not build one.
 
@@ -305,7 +315,7 @@ Supported banks are Kotak and HDFC. The owner confirmed that the release works o
 
 ## Troubleshoot the existing setup
 
-For a Pixel test APK, run mobile checks first and finish the code. In the production build checkout, run the native build plan without `APP_VARIANT`, prebuild only when it says `prebuild`, and run `corepack pnpm android:release:device` from `mobile/`. It builds a signed `arm64-v8a` APK without installing it. Record the plan after the build succeeds. Preserve the generated Android folder and native output between iterations. Use the two-ABI build above when sharing a release with other devices.
+For a Pixel test APK, run mobile checks first and finish the code. In the production build checkout, run the native build plan without `APP_VARIANT`, prebuild only when it says `prebuild`, and run `corepack pnpm android:release:device` from `mobile/` on Windows, or `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a` from `mobile/android/` on Linux or macOS. It builds a signed `arm64-v8a` APK without installing it. Record the plan after the build succeeds. Preserve the generated Android folder and native output between iterations. Use the two-ABI build above when sharing a release with other devices.
 
 | Symptom | Recovery |
 | --- | --- |
@@ -329,4 +339,4 @@ SMS reading was verified during the completed POC on a Pixel 10a with an adb-ins
 
 `POST /api/mobile/diagnostics` accepts a valid bearer token with any scope and stores a `report` or `bank_request` owned by that user. Reports carry app version, version code, device/queue JSON, an optional note, and up to 500 structured event objects. Bodies are capped at 256 KiB; both kinds share ten validated submissions per user per 24-hour window. See [the API reference](api.md#mobile-diagnostics) for the exact contract and errors.
 
-This change provides server storage only. The diagnostics screen, event logger, redaction, report preview, and Send action remain for the later mobile diagnostics work. Those clients must redact events when written and upload only after an explicit Send action. The endpoint stores submitted JSON and does not log report contents. Apply the diagnostic-report migration before enabling report uploads. SMS import body retention is unchanged.
+The app redacts events when it writes them and uploads a report only after **Send report**. The endpoint stores the submitted JSON and does not log report contents.
