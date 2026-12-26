@@ -48,6 +48,9 @@ export function formatComparisonRange(range: DayRange, reference: DayRange): str
     }
     return `${start.day} to ${end.day} ${monthName}${yearSuffix}`;
   }
+  if (start.year === end.year && start.month === 1 && start.day === 1 && end.month === 12 && end.day === 31) {
+    return String(start.year);
+  }
   const startYear = start.year !== end.year ? ` ${start.year}` : '';
   const endYear = end.year !== refYear || start.year !== end.year ? ` ${end.year}` : '';
   return `${start.day} ${SHORT_MONTHS[start.month - 1]}${startYear} to ${end.day} ${SHORT_MONTHS[end.month - 1]}${endYear}`;
@@ -74,11 +77,8 @@ export type ComparisonCopy = {
   tone: 'less' | 'more' | 'neutral';
 };
 
-/** What this period is compared with, e.g. "1 to 25 November" or "the 3 months before". */
-export function previousPeriodPhrase(period: InsightPeriod, previousDays: DayRange, currentDays: DayRange): string {
-  if (period === 'last-3-months') return 'the 3 months before';
-  if (period === 'last-6-months') return 'the 6 months before';
-  if (period === 'last-12-months') return 'the 12 months before';
+/** What this period is compared with, naming the actual dates used, e.g. "October" or "1 Jul to 25 Sep". */
+export function previousPeriodPhrase(previousDays: DayRange, currentDays: DayRange): string {
   return formatComparisonRange(previousDays, currentDays);
 }
 
@@ -86,17 +86,16 @@ export function previousPeriodPhrase(period: InsightPeriod, previousDays: DayRan
 export function buildComparisonCopy({
   total,
   previousTotal,
-  period,
   currentDays,
   previousDays,
 }: {
   total: number;
   previousTotal: number;
-  period: InsightPeriod;
+  period?: InsightPeriod;
   currentDays: DayRange;
   previousDays: DayRange;
 }): ComparisonCopy {
-  const target = previousPeriodPhrase(period, previousDays, currentDays);
+  const target = previousPeriodPhrase(previousDays, currentDays);
   if (previousTotal <= 0) {
     if (total <= 0) return { lead: '', rest: `No payments here or in ${target}`, tone: 'neutral' };
     return { lead: `${formatCurrency(total)} more`, rest: `than ${target}`, tone: 'more' };

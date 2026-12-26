@@ -23,6 +23,13 @@ test('formats comparison ranges cleanly without symbols', () => {
     ),
     '1 to 10 December 2025',
   );
+  assert.equal(
+    formatComparisonRange(
+      { startDate: '2025-01-01', endDate: '2025-12-31' },
+      { startDate: '2026-01-01', endDate: '2026-12-31' },
+    ),
+    '2025',
+  );
   assert.equal(formatShortRange({ startDate: '2026-11-01', endDate: '2026-11-15' }), '1 to 15 Nov');
   assert.equal(formatShortRange({ startDate: '2026-10-15', endDate: '2026-11-12' }), '15 Oct to 12 Nov');
 });
@@ -40,13 +47,19 @@ test('builds neutral comparison sentences for less, more, same, and zero', () =>
       previousTotal: 40000,
       period: 'last-3-months',
       currentDays: { startDate: '2026-10-01', endDate: '2026-12-25' },
-      previousDays: { startDate: '2026-07-07', endDate: '2026-09-30' },
+      previousDays: { startDate: '2026-07-01', endDate: '2026-09-25' },
     }),
-    { lead: '₹2,180 more', rest: 'than the 3 months before', tone: 'more' },
+    { lead: '₹2,180 more', rest: 'than 1 Jul to 25 Sep', tone: 'more' },
   );
   assert.deepEqual(
-    buildComparisonCopy({ total: 2180, previousTotal: 0, period: 'last-3-months', currentDays, previousDays }),
-    { lead: '₹2,180 more', rest: 'than the 3 months before', tone: 'more' },
+    buildComparisonCopy({
+      total: 2180,
+      previousTotal: 0,
+      period: 'last-month',
+      currentDays: { startDate: '2026-11-01', endDate: '2026-11-30' },
+      previousDays: { startDate: '2026-10-01', endDate: '2026-10-31' },
+    }),
+    { lead: '₹2,180 more', rest: 'than October', tone: 'more' },
   );
   assert.deepEqual(
     buildComparisonCopy({ total: 500, previousTotal: 500, period: 'this-month', currentDays, previousDays }),

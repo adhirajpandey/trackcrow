@@ -242,7 +242,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
           <View>
             <SectionHeader title="Categories" />
             {categories.data?.length && previousCategories.data?.length ? (
-              <Text style={type.muted}>Compared with {previousPeriodPhrase(period, previousDays, days)}</Text>
+              <Text style={type.muted}>Compared with {previousPeriodPhrase(previousDays, days)}</Text>
             ) : null}
           </View>
           {categories.isPending ? (
