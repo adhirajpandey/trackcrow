@@ -15,6 +15,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { PermissionsAndroid, Platform, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { LiveLedger } from '../components/live-ledger';
@@ -28,6 +29,7 @@ import { SmsIngestionProvider } from '../lib/sms-ingestion';
 import { colors, dark } from '../theme';
 
 export default function Layout() {
+  const reducedMotion = useReducedMotion();
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -65,12 +67,17 @@ export default function Layout() {
                         <FirstRunRedirect />
                         <Stack
                           screenOptions={{
+                            animation: reducedMotion ? 'none' : 'slide_from_right',
                             headerShown: false,
                             contentStyle: { backgroundColor: colors.background },
                           }}
                         >
                           <Stack.Screen name="(tabs)" />
-                          <Stack.Screen name="onboarding/index" />
+                          <Stack.Screen name="onboarding/index" options={{ animation: 'none' }} />
+                          <Stack.Screen
+                            name="transactions/new"
+                            options={{ animation: reducedMotion ? 'none' : 'slide_from_bottom' }}
+                          />
                         </Stack>
                       </SessionBoundary>
                     </BehindSheets>
