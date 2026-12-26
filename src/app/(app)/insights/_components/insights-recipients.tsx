@@ -452,7 +452,14 @@ function RecipientDetail({
   const total = query.data?.total ?? transactions.length;
   const partial = total > transactions.length;
   const shown = showAll ? transactions : transactions.slice(0, 6);
-  const allHref = buildTransactionsHref({ startDate: calendar.start, endDate: calendar.end, ...(recipient.recipientUuid ? { recipientUuid: recipient.recipientUuid } : { q: recipient.recipient }) });
+  const allHref = buildTransactionsHref({
+    range: "custom",
+    startDate: calendar.start,
+    endDate: calendar.end,
+    ...(recipient.recipientUuid
+      ? { recipientUuid: recipient.recipientUuid }
+      : { q: recipient.recipient }),
+  });
   // Rows repeat the category only when it differs from the recipient's single category.
   const usualCategory = recipient.categories.length === 1 ? recipient.categories[0] : null;
   const strip = (

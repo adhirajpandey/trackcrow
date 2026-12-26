@@ -31,7 +31,7 @@ import { listCategoriesForUser } from "@/server/modules/categories/service";
 import { getRecipient, listRecipients } from "@/server/modules/recipients/service";
 import { getRule, listRules } from "@/server/modules/rules/service";
 
-import { getRulesPageData } from "./rules-page-data";
+import { getRulesPageData, RULES_PAGE_ERROR } from "./rules-page-data";
 
 const mockRequirePageSessionUser = jest.mocked(requirePageSessionUser);
 const mockListCategoriesForUser = jest.mocked(listCategoriesForUser);
@@ -69,7 +69,7 @@ describe("getRulesPageData", () => {
       data: {
         recipients: [],
         page: 1,
-        pageSize: 100,
+        pageSize: 20,
         total: 0,
         totalPages: 0,
         hasNext: false,
@@ -79,15 +79,56 @@ describe("getRulesPageData", () => {
     mockGetRule.mockResolvedValue({ ok: false, error: "NOT_FOUND" });
   });
 
-  it("opens create mode with a validated recipient-only prefill", async () => {
-    mockGetRecipient.mockResolvedValue({ ok: true, data: {
-      uuid: "rcp-cafe", displayName: "Cafe", normalizedName: "cafe", note: null,
-      aliases: [], transactionCount: 0, totalAmount: 0,
-    } });
+  it("avoids eagerly loading recipients or categories when browsing the rules list", async () => {
+    await expect(getRulesPageData({})).resolves.toMatchObject({
+      status: "ready",
+      message: null,
+      recipients: [],
+      categories: [],
+      createMode: false,
+      initialForm: null,
+      initialPrefill: null,
+    });
+
+    expect(mockListRules).toHaveBeenCalledTimes(1);
+    expect(mockListRecipients).not.toHaveBeenCalled();
+    expect(mockListCategoriesForUser).not.toHaveBeenCalled();
+  });
+
+  it("surfaces an explicit read failure instead of silently returning an empty list", async () => {
+    mockListRules.mockResolvedValueOnce({ ok: false, error: "INTERNAL_ERROR" });
+
+    await expect(getRulesPageData({})).resolves.toMatchObject({
+      status: "error",
+      message: RULES_PAGE_ERROR,
+      initialRules: {
+        rules: [],
+        total: 0,
+      },
+      createMode: false,
+      initialForm: null,
+    });
+  });
+
+  it("opens create mode with a validated recipient-only prefill and bounded recipient options", async () => {
+    mockGetRecipient.mockResolvedValue({
+      ok: true,
+      data: {
+        uuid: "rcp-cafe",
+        displayName: "Cafe",
+        normalizedName: "cafe",
+        note: null,
+        aliases: [],
+        transactionCount: 0,
+        totalAmount: 0,
+      },
+    });
 
     await expect(
       getRulesPageData({ create: "1", recipient: "rcp-cafe" })
     ).resolves.toMatchObject({
+      status: "ready",
+      message: null,
       createMode: true,
       recipients: [expect.objectContaining({ uuid: "rcp-cafe", displayName: "Cafe" })],
       initialPrefill: {
@@ -97,8 +138,16 @@ describe("getRulesPageData", () => {
       },
     });
 
+    expect(mockListRecipients).toHaveBeenCalledWith({
+      userUuid: "user-1",
+      page: 1,
+      size: 20,
+      sortBy: "transactionCount",
+      sortOrder: "desc",
+    });
     expect(mockGetRecipient).toHaveBeenCalledWith({
-      userUuid: "user-1", recipientUuid: "rcp-cafe",
+      userUuid: "user-1",
+      recipientUuid: "rcp-cafe",
     });
     expect(mockFindCategory).not.toHaveBeenCalled();
     expect(mockFindSubcategory).not.toHaveBeenCalled();
@@ -110,6 +159,7 @@ describe("getRulesPageData", () => {
     await expect(
       getRulesPageData({ create: "1", recipient: "rcp-other-user" })
     ).resolves.toMatchObject({
+      status: "ready",
       createMode: true,
       initialPrefill: null,
     });

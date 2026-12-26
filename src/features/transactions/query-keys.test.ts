@@ -3,6 +3,7 @@ import type { TransactionsApiQuery } from "./types";
 
 const query: TransactionsApiQuery = {
   q: "rent",
+  recipientUuid: "550e8400-e29b-41d4-a716-446655440000",
   startDate: null,
   endDate: null,
   categories: ["Food"],

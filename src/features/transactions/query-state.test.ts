@@ -63,6 +63,7 @@ describe("transactions query state", () => {
 
     expect(state.query).toEqual({
       q: "rent",
+      recipientUuid: null,
       startDate: "2026-06-01",
       endDate: "2026-06-21",
       categories: ["Food", "Travel", "Uncategorized"].sort(),
@@ -134,9 +135,90 @@ describe("transactions query state", () => {
     expect(fromRepeatedParams.view).toEqual(fromCsv.view);
   });
 
+  it("preserves explicit date links and recipientUuid even when a conflicting saved range exists", () => {
+    const recipientUuid = "550e8400-e29b-41d4-a716-446655440000";
+    const fromBareDates = getTransactionsPageState(
+      {
+        startDate: "2026-10-01",
+        endDate: "2026-10-31",
+        recipientUuid,
+        status: "uncategorized",
+      },
+      { persistedRange: "this-month" }
+    );
+
+    expect(fromBareDates.view).toMatchObject({
+      range: "custom",
+      rangeLabel: "2026-10-01 to 2026-10-31",
+      status: "uncategorized",
+    });
+    expect(fromBareDates.query).toMatchObject({
+      startDate: "2026-10-01",
+      endDate: "2026-10-31",
+      recipientUuid,
+      categories: ["Uncategorized"],
+    });
+
+    const fromCanonical = getTransactionsPageState(
+      {
+        range: "custom",
+        startDate: "2026-10-01",
+        endDate: "2026-10-31",
+        recipientUuid,
+      },
+      { persistedRange: "last-30-days" }
+    );
+    expect(fromCanonical.view).toMatchObject({
+      range: "custom",
+      rangeLabel: "2026-10-01 to 2026-10-31",
+    });
+    expect(fromCanonical.query).toMatchObject({
+      startDate: "2026-10-01",
+      endDate: "2026-10-31",
+      recipientUuid,
+    });
+
+    expect(
+      getTransactionsPageState({
+        range: "all-time",
+        recipientUuid: "not-a-uuid",
+      }).query.recipientUuid
+    ).toBeNull();
+  });
+
+  it("preserves single-sided explicit date links without a conflicting persisted range overriding them", () => {
+    const startOnly = getTransactionsPageState(
+      { startDate: "2026-10-15" },
+      { persistedRange: "last-30-days" }
+    );
+    expect(startOnly.view).toMatchObject({
+      range: "custom",
+      rangeLabel: "From 2026-10-15",
+    });
+    expect(startOnly.query).toMatchObject({
+      startDate: "2026-10-15",
+      endDate: null,
+    });
+
+    const endOnly = getTransactionsPageState(
+      { endDate: "2026-10-31" },
+      { persistedRange: "this-month" }
+    );
+    expect(endOnly.view).toMatchObject({
+      range: "custom",
+      rangeLabel: "Until 2026-10-31",
+    });
+    expect(endOnly.query).toMatchObject({
+      startDate: null,
+      endDate: "2026-10-31",
+    });
+  });
+
   it("builds API search params from normalized backend-effective filters", () => {
+    const recipientUuid = "550e8400-e29b-41d4-a716-446655440000";
     const params = buildTransactionsApiSearchParams({
       q: "rent",
+      recipientUuid,
       startDate: "2026-06-01",
       endDate: "2026-06-21",
       categories: ["Food", "Uncategorized"],
@@ -149,14 +231,16 @@ describe("transactions query state", () => {
     });
 
     expect(params.toString()).toBe(
-      "q=rent&startDate=2026-06-01&endDate=2026-06-21&category=Food&category=Uncategorized&subcategory=Lunch&page=2&size=10&sortBy=amount&sortOrder=asc"
+      `q=rent&recipientUuid=${recipientUuid}&startDate=2026-06-01&endDate=2026-06-21&category=Food&category=Uncategorized&subcategory=Lunch&page=2&size=10&sortBy=amount&sortOrder=asc`
     );
   });
 
   it("compares exact normalized backend-effective queries", () => {
+    const recipientUuid = "550e8400-e29b-41d4-a716-446655440000";
     const base = getTransactionsPageState({
       range: "all-time",
       q: "rent",
+      recipientUuid,
       page: "2",
       sortBy: "amount",
       sortOrder: "asc",
@@ -165,21 +249,33 @@ describe("transactions query state", () => {
     const same = getTransactionsPageState({
       range: "all-time",
       q: "rent",
+      recipientUuid,
       page: "2",
       sortBy: "amount",
       sortOrder: "asc",
       category: "Food,Travel",
     }).query;
-    const different = getTransactionsPageState({
+    const differentPage = getTransactionsPageState({
       range: "all-time",
       q: "rent",
+      recipientUuid,
       page: "3",
+      sortBy: "amount",
+      sortOrder: "asc",
+      category: "Food,Travel",
+    }).query;
+    const differentRecipient = getTransactionsPageState({
+      range: "all-time",
+      q: "rent",
+      recipientUuid: "550e8400-e29b-41d4-a716-446655440001",
+      page: "2",
       sortBy: "amount",
       sortOrder: "asc",
       category: "Food,Travel",
     }).query;
 
     expect(isSameTransactionsQuery(base, same)).toBe(true);
-    expect(isSameTransactionsQuery(base, different)).toBe(false);
+    expect(isSameTransactionsQuery(base, differentPage)).toBe(false);
+    expect(isSameTransactionsQuery(base, differentRecipient)).toBe(false);
   });
 });

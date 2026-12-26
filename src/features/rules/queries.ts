@@ -5,7 +5,7 @@ import { apiGet } from "@/lib/api/client";
 import { buildRulesSearchParams } from "./query-state";
 import type { RuleListResponse, RulesQuery } from "./types";
 
-export function useRulesQuery(query: RulesQuery, initialData: RuleListResponse) {
+export function useRulesQuery(query: RulesQuery, initialData?: RuleListResponse) {
   return useQuery({
     queryKey: ["rules", "list", query],
     queryFn: () => apiGet<RuleListResponse>(`/api/rules?${buildRulesSearchParams(query)}`),

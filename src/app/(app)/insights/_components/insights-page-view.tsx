@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppPageHeader } from "@/components/product/app-page-header";
 import { MobilePageHeader } from "@/components/product/mobile/mobile-primitives";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { InsightsPageData, InsightsTab } from "@/server/page-data/insights-page-data";
 
@@ -47,7 +48,8 @@ export function InsightsPageView({ data, initialReviewOnly = false }: { data: In
   const calendar = useMemo(() => getCalendarRange(data.range, data.today, data.days), [data.range, data.today, data.days]);
   const days = useMemo(() => buildCalendarDays(calendar, data.days), [calendar, data.days]);
   const meta = <span className="font-medium text-foreground">{formatDashboardRangeLabel(data.range, calendar)}</span>;
-  const [tab, setTabState] = useState<InsightsTab>(data.tab);
+  const [pendingTab, setPendingTab] = useState<{ base: InsightsTab; next: InsightsTab } | null>(null);
+  const tab = pendingTab && pendingTab.base === data.tab ? pendingTab.next : data.tab;
   const [reviewOnly, setReviewOnly] = useState(initialReviewOnly);
   const viewsRef = useRef<HTMLDivElement>(null);
   const defaultDay = useMemo(() => {
@@ -55,16 +57,31 @@ export function InsightsPageView({ data, initialReviewOnly = false }: { data: In
     if (data.range.value === "this-month" || calendar.end === data.today) return calendar.end;
     return [...days].filter((day) => !day.future).sort((a, b) => b.total - a.total)[0]?.day ?? calendar.end;
   }, [calendar.end, calendar.start, data.focusDay, data.range.value, data.today, days]);
-  const [selectedDay, setSelectedDay] = useState(defaultDay);
+  const [dayOverride, setDayOverride] = useState<{ base: string; day: string } | null>(null);
+  const selectedDay = dayOverride && dayOverride.base === defaultDay ? dayOverride.day : defaultDay;
+  const setSelectedDay = useCallback((day: string) => {
+    setDayOverride({ base: defaultDay, day });
+  }, [defaultDay]);
 
-  const setTab = useCallback((next: InsightsTab) => {
-    setTabState(next);
-    const params = new URLSearchParams(window.location.search);
-    params.set("tab", next);
-    params.delete("day");
-    params.delete("review");
-    window.history.replaceState(null, "", `?${params.toString()}`);
-  }, []);
+  const setTab = useCallback(
+    (next: InsightsTab, options?: { day?: string; review?: boolean }) => {
+      setPendingTab({ base: data.tab, next });
+      const params = new URLSearchParams(window.location.search);
+      params.set("tab", next);
+      if (options?.day) {
+        params.set("day", options.day);
+      } else {
+        params.delete("day");
+      }
+      if (options?.review) {
+        params.set("review", "1");
+      } else {
+        params.delete("review");
+      }
+      router.replace(`/insights?${params.toString()}`, { scroll: false });
+    },
+    [data.tab, router]
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -110,8 +127,8 @@ export function InsightsPageView({ data, initialReviewOnly = false }: { data: In
               <button
                 type="button"
                 onClick={() => {
-                  setTab("recipients");
                   setReviewOnly(true);
+                  setTab("recipients", { review: true });
                   requestAnimationFrame(() => viewsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
                 }}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-[999px] border-2 border-border bg-[#fff1bd] px-3 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-auto"
@@ -147,7 +164,19 @@ export function InsightsPageView({ data, initialReviewOnly = false }: { data: In
                 <span className="hidden text-xs lg:inline"> Press <kbd className="rounded-[4px] border border-border/45 px-1 font-sans">C</kbd>, <kbd className="rounded-[4px] border border-border/45 px-1 font-sans">R</kbd> or <kbd className="rounded-[4px] border border-border/45 px-1 font-sans">P</kbd>.</span>
               </p>
             </div>
-            {tab === "calendar" ? (
+            {tab !== data.tab ? (
+              <section
+                role="tabpanel"
+                id={`insights-panel-${tab}`}
+                aria-labelledby={`insights-tab-${tab}`}
+                aria-busy="true"
+                aria-label={`Loading ${tab} insights`}
+                className={cn(dashboardPanelClassName, "space-y-3 p-4 sm:p-5")}
+              >
+                <Skeleton className="h-8 w-48 rounded-[8px]" />
+                <Skeleton className="h-44 w-full rounded-[8px]" />
+              </section>
+            ) : tab === "calendar" ? (
               <InsightsCalendar
                 calendar={calendar}
                 days={days}
@@ -169,7 +198,7 @@ export function InsightsPageView({ data, initialReviewOnly = false }: { data: In
                 onReviewOnlyChange={setReviewOnly}
                 onPickDay={(day) => {
                   setSelectedDay(day);
-                  setTab("calendar");
+                  setTab("calendar", { day });
                 }}
               />
             ) : (

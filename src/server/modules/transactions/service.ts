@@ -99,31 +99,54 @@ function toTransactionDto(record: TransactionRecord): TransactionDto {
   };
 }
 
-function toTransactionListItemDto(record: TransactionRecord): TransactionListItemDto {
-  const dto = toTransactionDto(record);
+type TransactionListRecord = {
+  uuid: string;
+  userUuid: string;
+  amount: { toNumber(): number };
+  currency: string;
+  type: TransactionType;
+  source: TransactionSource;
+  reference: string | null;
+  remarks: string | null;
+  locationRaw: string | null;
+  timestamp: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  classificationSource: ClassificationSource | null;
+  classificationChangedAt: Date | null;
+  recipient: {
+    uuid: string;
+    displayName: string;
+  };
+  category: { uuid: string; name: string } | null;
+  subcategory: { uuid: string; name: string } | null;
+  account: { uuid: string; name: string } | null;
+};
+
+function toTransactionListItemDto(record: TransactionListRecord): TransactionListItemDto {
   return {
-    uuid: dto.uuid,
-    userUuid: dto.userUuid,
-    amount: dto.amount,
-    currency: dto.currency,
-    type: dto.type,
-    source: dto.source,
-    recipientUuid: dto.recipientUuid,
-    recipientDisplayName: dto.recipientDisplayName,
-    reference: dto.reference,
-    accountUuid: dto.accountUuid,
-    accountName: dto.accountName,
-    remarks: dto.remarks,
-    locationRaw: dto.locationRaw,
-    timestamp: dto.timestamp,
-    createdAt: dto.createdAt,
-    updatedAt: dto.updatedAt,
-    category: dto.category,
-    subcategory: dto.subcategory,
-    categoryUuid: dto.categoryUuid,
-    subcategoryUuid: dto.subcategoryUuid,
-    classificationSource: dto.classificationSource,
-    classificationChangedAt: dto.classificationChangedAt,
+    uuid: record.uuid,
+    userUuid: record.userUuid,
+    amount: record.amount.toNumber(),
+    currency: record.currency,
+    type: record.type,
+    source: record.source,
+    recipientUuid: record.recipient.uuid,
+    recipientDisplayName: record.recipient.displayName,
+    reference: record.reference,
+    accountUuid: record.account?.uuid ?? null,
+    accountName: record.account?.name ?? null,
+    remarks: record.remarks,
+    locationRaw: record.locationRaw,
+    timestamp: record.timestamp.toISOString(),
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+    category: record.category?.name ?? null,
+    subcategory: record.subcategory?.name ?? null,
+    categoryUuid: record.category?.uuid ?? null,
+    subcategoryUuid: record.subcategory?.uuid ?? null,
+    classificationSource: record.classificationSource,
+    classificationChangedAt: record.classificationChangedAt?.toISOString() ?? null,
   };
 }
 
@@ -329,20 +352,26 @@ export async function listTransactions(
   }
 
   try {
-    const [firstTxn, lastTxn, total] = await Promise.all([
+    const [firstTxn, lastTxn, aggregate] = await Promise.all([
       prisma.transaction.findFirst({
         where: { userUuid: input.userUuid },
-        orderBy: { timestamp: "asc" },
+        orderBy: [{ timestamp: "asc" }, { id: "asc" }],
         select: { timestamp: true },
       }),
       prisma.transaction.findFirst({
         where: { userUuid: input.userUuid },
-        orderBy: { timestamp: "desc" },
+        orderBy: [{ timestamp: "desc" }, { id: "desc" }],
         select: { timestamp: true },
       }),
-      prisma.transaction.count({ where }),
+      prisma.transaction.aggregate({
+        where,
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
     ]);
 
+    const total = aggregate._count._all;
+    const filteredTotal = Number(aggregate._sum.amount ?? 0);
     const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
     const records =
       total > 0 && page <= totalPages
@@ -350,13 +379,26 @@ export async function listTransactions(
             where,
             orderBy:
               sortBy === "amount"
-                ? { amount: sortOrder }
+                ? [{ amount: sortOrder }, { timestamp: sortOrder }, { id: sortOrder }]
                 : [{ timestamp: sortOrder }, { id: sortOrder }],
-            include: {
+            select: {
+              uuid: true,
+              userUuid: true,
+              amount: true,
+              currency: true,
+              type: true,
+              source: true,
+              reference: true,
+              remarks: true,
+              locationRaw: true,
+              timestamp: true,
+              createdAt: true,
+              updatedAt: true,
+              classificationSource: true,
+              classificationChangedAt: true,
               recipient: { select: { uuid: true, displayName: true } },
               category: { select: { uuid: true, name: true } },
               subcategory: { select: { uuid: true, name: true } },
-              classificationRule: { select: { uuid: true, name: true, deletedAt: true } },
               account: { select: { uuid: true, name: true } },
             },
             skip,
@@ -366,11 +408,12 @@ export async function listTransactions(
 
     return ok({
       transactions: records.map((record) =>
-        toTransactionListItemDto(record as unknown as TransactionRecord)
+        toTransactionListItemDto(record as unknown as TransactionListRecord)
       ),
       page,
       pageSize,
       total,
+      filteredTotal,
       totalPages,
       hasNext: page < totalPages,
       hasPrev: page > 1,
@@ -437,7 +480,7 @@ export async function listTransactionsForRange(
         classificationRule: { select: { uuid: true, name: true, deletedAt: true } },
         account: { select: { uuid: true, name: true } },
       },
-      orderBy: { timestamp: "desc" },
+      orderBy: [{ timestamp: "desc" }, { id: "desc" }],
     });
 
     return ok(
@@ -880,7 +923,7 @@ export async function suggestTransactionCategory(
         category: { select: { uuid: true, name: true } },
         subcategory: { select: { uuid: true, name: true } },
       },
-      orderBy: { timestamp: "desc" },
+      orderBy: [{ timestamp: "desc" }, { id: "desc" }],
     });
 
     const categoryCounts = new Map<string, { uuid: string; name: string; count: number }>();

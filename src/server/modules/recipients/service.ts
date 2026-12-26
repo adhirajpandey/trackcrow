@@ -25,11 +25,26 @@ type RecipientAggregateRow = {
   id: number;
   transactionCount: number | bigint | string;
   totalAmount: Prisma.Decimal | number | string | null;
+  total: number | bigint | string;
 };
 
 type RecipientAggregateCountRow = {
   total: number | bigint | string;
 };
+
+class AliasTransferRollbackError extends Error {
+  readonly code: "RULE_RECIPIENT_CONFLICT" | "CONFLICT" | "NOT_FOUND";
+  readonly details?: Record<string, unknown>;
+
+  constructor(
+    code: "RULE_RECIPIENT_CONFLICT" | "CONFLICT" | "NOT_FOUND",
+    details?: Record<string, unknown>
+  ) {
+    super(code);
+    this.code = code;
+    this.details = details;
+  }
+}
 
 function toRecipientDto(record: {
   id: number;
@@ -398,28 +413,35 @@ export async function listRecipients(
       GROUP BY r.id, r."displayName"
       ${havingClause}
     `;
-    const countRows = await prisma.$queryRaw<RecipientAggregateCountRow[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS total
-      FROM (${aggregateCandidates}) candidates
-    `);
-    const total = Number(countRows[0]?.total ?? 0);
-    const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
     const orderClause =
       sortBy === "displayName"
         ? Prisma.sql`candidates."displayName" ${Prisma.raw(sortOrder.toUpperCase())}, candidates.id ASC`
         : sortBy === "totalAmount"
           ? Prisma.sql`candidates."totalAmount" ${Prisma.raw(sortOrder.toUpperCase())}, candidates."displayName" ASC, candidates.id ASC`
           : Prisma.sql`candidates."transactionCount" ${Prisma.raw(sortOrder.toUpperCase())}, candidates."displayName" ASC, candidates.id ASC`;
-    const aggregateRows =
-      total > 0 && page <= totalPages
-        ? await prisma.$queryRaw<RecipientAggregateRow[]>(Prisma.sql`
-            SELECT candidates.id, candidates."transactionCount", candidates."totalAmount"
-            FROM (${aggregateCandidates}) candidates
-            ORDER BY ${orderClause}
-            OFFSET ${skip}
-            LIMIT ${pageSize}
-          `)
-        : [];
+    const aggregateRows = await prisma.$queryRaw<RecipientAggregateRow[]>(Prisma.sql`
+      SELECT
+        candidates.id,
+        candidates."transactionCount",
+        candidates."totalAmount",
+        COUNT(*) OVER()::int AS total
+      FROM (${aggregateCandidates}) candidates
+      ORDER BY ${orderClause}
+      OFFSET ${skip}
+      LIMIT ${pageSize}
+    `);
+
+    let total = 0;
+    if (aggregateRows.length > 0) {
+      total = Number(aggregateRows[0]?.total ?? 0);
+    } else if (page > 1) {
+      const countRows = await prisma.$queryRaw<RecipientAggregateCountRow[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS total
+        FROM (${aggregateCandidates}) candidates
+      `);
+      total = Number(countRows[0]?.total ?? 0);
+    }
+    const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
     const aggregateTotalsByRecipientId = new Map(
       aggregateRows.map((row) => [row.id, Number(row.totalAmount ?? 0)])
     );
@@ -428,7 +450,7 @@ export async function listRecipients(
     );
     const aggregateSortedRecipientIds = aggregateRows.map((row) => row.id);
     const recipients =
-      total > 0 && page <= totalPages
+      aggregateSortedRecipientIds.length > 0
         ? await prisma.recipient.findMany({
             where: {
               userUuid: input.userUuid,
@@ -445,14 +467,14 @@ export async function listRecipients(
                   normalizedValue: true,
                 },
               },
-              _count: {
-                select: { transactions: true },
-              },
             },
           })
         : [];
+    const recipientsById = new Map(
+      recipients.map((recipient) => [recipient.id, recipient])
+    );
     const orderedRecipients = aggregateSortedRecipientIds
-      .map((recipientId) => recipients.find((recipient) => recipient.id === recipientId))
+      .map((recipientId) => recipientsById.get(recipientId))
       .filter((recipient): recipient is (typeof recipients)[number] => Boolean(recipient));
 
     return ok({
@@ -461,9 +483,7 @@ export async function listRecipients(
           ...recipient,
           totalAmount: aggregateTotalsByRecipientId.get(recipient.id) ?? 0,
           _count: {
-            transactions:
-              aggregateCountsByRecipientId.get(recipient.id) ??
-              recipient._count.transactions,
+            transactions: aggregateCountsByRecipientId.get(recipient.id) ?? 0,
           },
         })
       ),
@@ -562,7 +582,7 @@ export async function getRecipientDetail(
           },
         },
         transactions: {
-          orderBy: { timestamp: "desc" },
+          orderBy: [{ timestamp: "desc" }, { id: "desc" }],
           select: {
             id: true,
             uuid: true,
@@ -728,157 +748,221 @@ export async function addRecipientAlias(
     input.aliasType && input.aliasType !== "AUTO" ? input.aliasType : detectAliasType(value);
 
   try {
-    const targetRecipient = await prisma.recipient.findFirst({
-      where: { uuid: input.recipientUuid, userUuid: input.userUuid },
-      select: { id: true, uuid: true, displayName: true },
-    });
-    if (!targetRecipient) {
-      return fail("NOT_FOUND");
-    }
+    if (!input.transfer) {
+      const targetRecipient = await prisma.recipient.findFirst({
+        where: { uuid: input.recipientUuid, userUuid: input.userUuid },
+        select: { id: true, uuid: true, displayName: true },
+      });
+      if (!targetRecipient) {
+        return fail("NOT_FOUND");
+      }
 
-    const existingIdentifier = await prisma.recipientIdentifier.findFirst({
-      where: {
-        userUuid: input.userUuid,
-        kind,
-        normalizedValue,
-      },
-      include: {
-        recipient: {
-          select: { id: true, uuid: true, displayName: true },
-        },
-      },
-    });
-
-    if (!existingIdentifier) {
-      const created = await prisma.recipientIdentifier.create({
-        data: {
+      const existingIdentifier = await prisma.recipientIdentifier.findFirst({
+        where: {
           userUuid: input.userUuid,
-          recipientId: targetRecipient.id,
           kind,
-          value,
           normalizedValue,
         },
-        select: {
-          id: true,
-          uuid: true,
-          kind: true,
-          value: true,
-          normalizedValue: true,
+        include: {
+          recipient: {
+            select: { id: true, uuid: true, displayName: true },
+          },
         },
       });
 
-      logger.info({
-        event: "recipient.alias_added",
-        userId: input.userUuid,
-        recipientId: targetRecipient.id,
-        aliasType: kind,
-        status: "created",
+      if (!existingIdentifier) {
+        const created = await prisma.recipientIdentifier.create({
+          data: {
+            userUuid: input.userUuid,
+            recipientId: targetRecipient.id,
+            kind,
+            value,
+            normalizedValue,
+          },
+          select: {
+            id: true,
+            uuid: true,
+            kind: true,
+            value: true,
+            normalizedValue: true,
+          },
+        });
+
+        logger.info({
+          event: "recipient.alias_added",
+          userId: input.userUuid,
+          recipientId: targetRecipient.id,
+          aliasType: kind,
+          status: "created",
+        });
+
+        return ok({
+          status: "created",
+          alias: toAliasDto(created),
+          movedTransactionCount: 0,
+          movedTransactionTotalAmount: 0,
+          deletedSourceRecipient: false,
+        });
+      }
+
+      if (existingIdentifier.recipientId === targetRecipient.id) {
+        return ok({
+          status: "already_linked",
+          alias: toAliasDto(existingIdentifier),
+          movedTransactionCount: 0,
+          movedTransactionTotalAmount: 0,
+          deletedSourceRecipient: false,
+        });
+      }
+
+      const sourceRecipient = {
+        id: existingIdentifier.recipient.id,
+        uuid: existingIdentifier.recipient.uuid,
+        displayName: existingIdentifier.recipient.displayName,
+      };
+      const impact = await buildAliasTransferImpact({
+        userUuid: input.userUuid,
+        targetRecipient,
+        sourceRecipient,
+        alias: existingIdentifier,
       });
 
-      return ok({
-        status: "created",
-        alias: toAliasDto(created),
-        movedTransactionCount: 0,
-        movedTransactionTotalAmount: 0,
-        deletedSourceRecipient: false,
-      });
-    }
-
-    if (existingIdentifier.recipientId === targetRecipient.id) {
-      return ok({
-        status: "already_linked",
-        alias: toAliasDto(existingIdentifier),
-        movedTransactionCount: 0,
-        movedTransactionTotalAmount: 0,
-        deletedSourceRecipient: false,
-      });
-    }
-
-    const sourceRecipient = {
-      id: existingIdentifier.recipient.id,
-      uuid: existingIdentifier.recipient.uuid,
-      displayName: existingIdentifier.recipient.displayName,
-    };
-    const impact = await buildAliasTransferImpact({
-      userUuid: input.userUuid,
-      targetRecipient,
-      sourceRecipient,
-      alias: existingIdentifier,
-    });
-
-    if (!input.transfer) {
       return fail("CONFLICT", impact);
     }
 
-    const sourceTransactions = await prisma.transaction.findMany({
-      where: {
-        userUuid: input.userUuid,
-        recipientId: sourceRecipient.id,
-      },
-      select: {
-        id: true,
-        amount: true,
-        recipientRaw: true,
-        recipientName: true,
-      },
-    });
-    const matchingTransactions = sourceTransactions.filter((transaction) =>
-      transactionMatchesAlias(transaction, {
-        kind,
-        normalizedValue,
-      })
-    );
-    const matchingTransactionIds = matchingTransactions.map((transaction) => transaction.id);
-    const movedTransactionTotalAmount = matchingTransactions.reduce(
-      (sum, transaction) => sum + transaction.amount.toNumber(),
-      0
-    );
-    const sourceIdentifierCount = await prisma.recipientIdentifier.count({
-      where: { userUuid: input.userUuid, recipientId: sourceRecipient.id },
-    });
-    const sourceWillBeDeleted =
-      sourceIdentifierCount === 1 && matchingTransactionIds.length === sourceTransactions.length;
+    const txOutcome = await prisma.$transaction(async (tx) => {
+      const targetRecipient = await tx.recipient.findFirst({
+        where: { uuid: input.recipientUuid, userUuid: input.userUuid },
+        select: { id: true, uuid: true, displayName: true },
+      });
+      if (!targetRecipient) {
+        throw new AliasTransferRollbackError("NOT_FOUND");
+      }
 
-    if (sourceWillBeDeleted) {
-      const enabledRules = await prisma.rule.findMany({
+      const existingIdentifier = await tx.recipientIdentifier.findFirst({
         where: {
           userUuid: input.userUuid,
-          deletedAt: null,
-          isEnabled: true,
-          recipientId: { in: [sourceRecipient.id, targetRecipient.id] },
+          kind,
+          normalizedValue,
         },
-        select: { uuid: true, name: true, recipientId: true },
+        include: {
+          recipient: {
+            select: { id: true, uuid: true, displayName: true, userUuid: true },
+          },
+        },
       });
-      const sourceRule = enabledRules.find((rule) => rule.recipientId === sourceRecipient.id);
-      const targetRule = enabledRules.find((rule) => rule.recipientId === targetRecipient.id);
-      if (sourceRule && targetRule) {
-        return fail("RULE_RECIPIENT_CONFLICT", {
-          existingRule: { uuid: targetRule.uuid, name: targetRule.name },
-        });
-      }
-    }
 
-    const moveResult = await prisma.$transaction(async (tx) => {
-      if (sourceWillBeDeleted) {
-        await tx.rule.updateMany({
+      if (!existingIdentifier) {
+        const created = await tx.recipientIdentifier.create({
+          data: {
+            userUuid: input.userUuid,
+            recipientId: targetRecipient.id,
+            kind,
+            value,
+            normalizedValue,
+          },
+          select: {
+            id: true,
+            uuid: true,
+            kind: true,
+            value: true,
+            normalizedValue: true,
+          },
+        });
+
+        return {
+          status: "created" as const,
+          targetRecipientId: targetRecipient.id,
+          identifier: created,
+          movedTransactionCount: 0,
+          movedTransactionTotalAmount: 0,
+          deletedSourceRecipient: false,
+        };
+      }
+
+      if (existingIdentifier.recipientId === targetRecipient.id) {
+        return {
+          status: "already_linked" as const,
+          targetRecipientId: targetRecipient.id,
+          identifier: existingIdentifier,
+          movedTransactionCount: 0,
+          movedTransactionTotalAmount: 0,
+          deletedSourceRecipient: false,
+        };
+      }
+
+      const sourceRecipient = existingIdentifier.recipient;
+      if (sourceRecipient.userUuid !== input.userUuid) {
+        throw new AliasTransferRollbackError("NOT_FOUND");
+      }
+
+      const [sourceTransactions, sourceIdentifierCount] = await Promise.all([
+        tx.transaction.findMany({
+          where: {
+            userUuid: input.userUuid,
+            recipientId: sourceRecipient.id,
+          },
+          select: {
+            id: true,
+            amount: true,
+            recipientRaw: true,
+            recipientName: true,
+          },
+        }),
+        tx.recipientIdentifier.count({
           where: { userUuid: input.userUuid, recipientId: sourceRecipient.id },
-          data: { recipientId: targetRecipient.id },
-        });
-      }
-      const updatedIdentifier = await tx.recipientIdentifier.update({
-        where: { id: existingIdentifier.id },
-        data: { recipientId: targetRecipient.id },
-        select: {
-          id: true,
-          uuid: true,
-          kind: true,
-          value: true,
-          normalizedValue: true,
-        },
-      });
+        }),
+      ]);
 
+      const matchingTransactions = sourceTransactions.filter((transaction) =>
+        transactionMatchesAlias(transaction, {
+          kind,
+          normalizedValue,
+        })
+      );
+      const matchingTransactionIds = matchingTransactions.map((transaction) => transaction.id);
+      const movedTransactionTotalAmount = matchingTransactions.reduce(
+        (sum, transaction) => sum + transaction.amount.toNumber(),
+        0
+      );
+      const sourceWillBeDeleted =
+        sourceIdentifierCount === 1 &&
+        matchingTransactionIds.length === sourceTransactions.length;
+
+      if (sourceWillBeDeleted) {
+        const enabledRules = await tx.rule.findMany({
+          where: {
+            userUuid: input.userUuid,
+            deletedAt: null,
+            isEnabled: true,
+            recipientId: { in: [sourceRecipient.id, targetRecipient.id] },
+          },
+          select: { uuid: true, name: true, recipientId: true },
+        });
+        const sourceRule = enabledRules.find((rule) => rule.recipientId === sourceRecipient.id);
+        const targetRule = enabledRules.find((rule) => rule.recipientId === targetRecipient.id);
+        if (sourceRule && targetRule) {
+          throw new AliasTransferRollbackError("RULE_RECIPIENT_CONFLICT", {
+            existingRule: { uuid: targetRule.uuid, name: targetRule.name },
+          });
+        }
+      }
+
+      const movedAlias = await tx.recipientIdentifier.updateMany({
+        where: {
+          id: existingIdentifier.id,
+          userUuid: input.userUuid,
+          recipientId: sourceRecipient.id,
+        },
+        data: { recipientId: targetRecipient.id },
+      });
+      if (movedAlias.count !== 1) {
+        throw new AliasTransferRollbackError("CONFLICT");
+      }
+
+      let movedTransactionCount = 0;
       if (matchingTransactionIds.length > 0) {
-        await tx.transaction.updateMany({
+        const movedTransactions = await tx.transaction.updateMany({
           where: {
             userUuid: input.userUuid,
             recipientId: sourceRecipient.id,
@@ -886,6 +970,7 @@ export async function addRecipientAlias(
           },
           data: { recipientId: targetRecipient.id },
         });
+        movedTransactionCount = movedTransactions.count;
       }
 
       const [remainingIdentifiers, remainingTransactions] = await Promise.all([
@@ -902,38 +987,79 @@ export async function addRecipientAlias(
           },
         }),
       ]);
+
       const deletedSourceRecipient =
-        sourceWillBeDeleted && remainingIdentifiers === 0 && remainingTransactions === 0;
+        remainingIdentifiers === 0 && remainingTransactions === 0;
 
       if (deletedSourceRecipient) {
+        if (!sourceWillBeDeleted) {
+          const enabledRules = await tx.rule.findMany({
+            where: {
+              userUuid: input.userUuid,
+              deletedAt: null,
+              isEnabled: true,
+              recipientId: { in: [sourceRecipient.id, targetRecipient.id] },
+            },
+            select: { uuid: true, name: true, recipientId: true },
+          });
+          const sourceRule = enabledRules.find((rule) => rule.recipientId === sourceRecipient.id);
+          const targetRule = enabledRules.find((rule) => rule.recipientId === targetRecipient.id);
+          if (sourceRule && targetRule) {
+            throw new AliasTransferRollbackError("RULE_RECIPIENT_CONFLICT", {
+              existingRule: { uuid: targetRule.uuid, name: targetRule.name },
+            });
+          }
+        }
+
+        await tx.rule.updateMany({
+          where: { userUuid: input.userUuid, recipientId: sourceRecipient.id },
+          data: { recipientId: targetRecipient.id },
+        });
         await tx.recipient.delete({
           where: { id: sourceRecipient.id },
         });
       }
 
       return {
-        identifier: updatedIdentifier,
+        status: "moved" as const,
+        targetRecipientId: targetRecipient.id,
+        identifier: {
+          id: existingIdentifier.id,
+          uuid: existingIdentifier.uuid,
+          kind: existingIdentifier.kind,
+          value: existingIdentifier.value,
+          normalizedValue: existingIdentifier.normalizedValue,
+        },
+        movedTransactionCount,
+        movedTransactionTotalAmount,
         deletedSourceRecipient,
       };
     });
 
-    logger.info({
-      event: "recipient.alias_added",
-      userId: input.userUuid,
-      recipientId: targetRecipient.id,
-      aliasType: kind,
-      status: "moved",
-      movedTransactionCount: matchingTransactionIds.length,
-    });
+    if (txOutcome.status === "created" || txOutcome.status === "moved") {
+      logger.info({
+        event: "recipient.alias_added",
+        userId: input.userUuid,
+        recipientId: txOutcome.targetRecipientId,
+        aliasType: kind,
+        status: txOutcome.status,
+        ...(txOutcome.status === "moved"
+          ? { movedTransactionCount: txOutcome.movedTransactionCount }
+          : {}),
+      });
+    }
 
     return ok({
-      status: "moved",
-      alias: toAliasDto(moveResult.identifier),
-      movedTransactionCount: matchingTransactionIds.length,
-      movedTransactionTotalAmount,
-      deletedSourceRecipient: moveResult.deletedSourceRecipient,
+      status: txOutcome.status,
+      alias: toAliasDto(txOutcome.identifier),
+      movedTransactionCount: txOutcome.movedTransactionCount,
+      movedTransactionTotalAmount: txOutcome.movedTransactionTotalAmount,
+      deletedSourceRecipient: txOutcome.deletedSourceRecipient,
     });
   } catch (error) {
+    if (error instanceof AliasTransferRollbackError) {
+      return fail(error.code, error.details);
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const targetRecipient = await prisma.recipient.findFirst({
         where: { uuid: input.recipientUuid, userUuid: input.userUuid },

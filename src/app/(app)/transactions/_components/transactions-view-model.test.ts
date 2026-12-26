@@ -14,6 +14,7 @@ import {
 
 const baseFilters: TransactionsControlState = {
   q: "rent",
+  recipientUuid: null,
   startDate: "2026-06-01",
   endDate: "2026-06-21",
   categories: ["Food"],
@@ -123,5 +124,20 @@ describe("transactions view model", () => {
       { name: "category", value: "Uncategorized" },
       { name: "subcategory", value: "Lunch" },
     ]);
+  });
+
+  it("preserves recipientUuid across paging, sorting, and hidden form params", () => {
+    const recipientUuid = "550e8400-e29b-41d4-a716-446655440000";
+    const recipientFilters: TransactionsControlState = {
+      ...baseFilters,
+      recipientUuid,
+    };
+
+    expect(buildPageHref(recipientFilters, 2)).toContain(`recipientUuid=${recipientUuid}`);
+    expect(buildSortHref(recipientFilters, "timestamp")).toContain(`recipientUuid=${recipientUuid}`);
+    expect(buildFilterFormHiddenParams(recipientFilters)).toContainEqual({
+      name: "recipientUuid",
+      value: recipientUuid,
+    });
   });
 });

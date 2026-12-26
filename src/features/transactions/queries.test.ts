@@ -202,4 +202,44 @@ describe("transactions queries", () => {
 
     expect(isSameTransactionsQuery(initial, current)).toBe(true);
   });
+
+  it("forwards recipientUuid and custom date boundaries to /api/transactions", async () => {
+    const recipientUuid = "550e8400-e29b-41d4-a716-446655440000";
+    global.fetch = jest.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          transactions: [],
+          page: 1,
+          pageSize: 10,
+          total: 0,
+          filteredTotal: 0,
+          totalPages: 0,
+          hasNext: false,
+          hasPrev: false,
+          firstTxnDate: null,
+          lastTxnDate: null,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    const state = getTransactionsPageState(
+      {
+        range: "custom",
+        startDate: "2026-10-01",
+        endDate: "2026-10-31",
+        recipientUuid,
+      },
+      { persistedRange: "this-month" }
+    );
+    await getTransactionsQueryData(state.query);
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      `/api/transactions?recipientUuid=${recipientUuid}&startDate=2026-10-01&endDate=2026-10-31&page=1&size=10&sortBy=timestamp&sortOrder=desc`,
+      expect.objectContaining({
+        method: "GET",
+        credentials: "include",
+      })
+    );
+  });
 });

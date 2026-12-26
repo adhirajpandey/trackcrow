@@ -1,6 +1,10 @@
 import "server-only";
 
-import { getRecentLargeTransactions } from "@/server/modules/dashboard/service";
+import {
+  getDashboardPatternsActivity,
+  getDashboardRecipientsActivity,
+  getRecentLargeTransactions,
+} from "@/server/modules/dashboard/service";
 
 import {
   emptySpendingBase,
@@ -43,21 +47,80 @@ export async function getInsightsPageData(
   const tab = parseInsightsTab(searchParams.tab);
   const day = first(searchParams.day);
   const focusDay = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
-  const [loaded, largest] = await Promise.all([
-    loadSpendingBase(context),
-    getRecentLargeTransactions({ ...context.rangeInput, take: 6 }),
-  ]);
 
-  if (!loaded || !largest.ok) {
-    return { ...emptySpendingBase(context), tab, focusDay, recipients: [], patterns: [], largestTransactions: [] };
+  if (tab === "recipients") {
+    const [base, recipients, largest] = await Promise.all([
+      loadSpendingBase(context),
+      getDashboardRecipientsActivity(context.rangeInput),
+      getRecentLargeTransactions({ ...context.rangeInput, take: 6 }),
+    ]);
+
+    if (!base || !recipients.ok || !largest.ok) {
+      return {
+        ...emptySpendingBase(context),
+        tab,
+        focusDay,
+        recipients: [],
+        patterns: [],
+        largestTransactions: [],
+      };
+    }
+
+    return {
+      ...base,
+      tab,
+      focusDay,
+      recipients: recipients.data,
+      patterns: [],
+      largestTransactions: largest.data,
+    };
+  }
+
+  if (tab === "patterns") {
+    const [base, patterns] = await Promise.all([
+      loadSpendingBase(context),
+      getDashboardPatternsActivity(context.rangeInput),
+    ]);
+
+    if (!base || !patterns.ok) {
+      return {
+        ...emptySpendingBase(context),
+        tab,
+        focusDay,
+        recipients: [],
+        patterns: [],
+        largestTransactions: [],
+      };
+    }
+
+    return {
+      ...base,
+      tab,
+      focusDay,
+      recipients: [],
+      patterns: patterns.data,
+      largestTransactions: [],
+    };
+  }
+
+  const base = await loadSpendingBase(context);
+  if (!base) {
+    return {
+      ...emptySpendingBase(context),
+      tab,
+      focusDay,
+      recipients: [],
+      patterns: [],
+      largestTransactions: [],
+    };
   }
 
   return {
-    ...loaded.base,
+    ...base,
     tab,
     focusDay,
-    recipients: loaded.activity.recipients,
-    patterns: loaded.activity.patterns,
-    largestTransactions: largest.data,
+    recipients: [],
+    patterns: [],
+    largestTransactions: [],
   };
 }

@@ -75,6 +75,7 @@ export type TransactionListResponse = {
   page: number;
   pageSize: number;
   total: number;
+  filteredTotal?: number;
   totalPages: number;
   hasNext: boolean;
   hasPrev: boolean;

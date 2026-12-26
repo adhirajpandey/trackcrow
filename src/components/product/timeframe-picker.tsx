@@ -60,9 +60,47 @@ export function TimeframePicker({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuPanelRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const [selectedRange, setSelectedRange] = useState<DashboardRangeValue>(value);
-  const [customStartDate, setCustomStartDate] = useState(startDate ?? "");
-  const [customEndDate, setCustomEndDate] = useState(endDate ?? "");
+  const propKey = `${value}|${startDate ?? ""}|${endDate ?? ""}`;
+  const [draft, setDraft] = useState<{
+    key: string;
+    range: DashboardRangeValue;
+    start: string;
+    end: string;
+  } | null>(null);
+  const activeDraft = draft && draft.key === propKey ? draft : null;
+  const selectedRange = activeDraft ? activeDraft.range : value;
+  const customStartDate = activeDraft ? activeDraft.start : (startDate ?? "");
+  const customEndDate = activeDraft ? activeDraft.end : (endDate ?? "");
+  const setSelectedRange = useCallback(
+    (next: DashboardRangeValue) =>
+      setDraft((prev) => ({
+        key: propKey,
+        range: next,
+        start: prev && prev.key === propKey ? prev.start : (startDate ?? ""),
+        end: prev && prev.key === propKey ? prev.end : (endDate ?? ""),
+      })),
+    [endDate, propKey, startDate]
+  );
+  const setCustomStartDate = useCallback(
+    (next: string) =>
+      setDraft((prev) => ({
+        key: propKey,
+        range: prev && prev.key === propKey ? prev.range : value,
+        start: next,
+        end: prev && prev.key === propKey ? prev.end : (endDate ?? ""),
+      })),
+    [endDate, propKey, value]
+  );
+  const setCustomEndDate = useCallback(
+    (next: string) =>
+      setDraft((prev) => ({
+        key: propKey,
+        range: prev && prev.key === propKey ? prev.range : value,
+        start: prev && prev.key === propKey ? prev.start : (startDate ?? ""),
+        end: next,
+      })),
+    [propKey, startDate, value]
+  );
   const [isOpen, setIsOpen] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
   const [portalStyle, setPortalStyle] = useState<CSSProperties | undefined>(undefined);
@@ -70,18 +108,6 @@ export function TimeframePicker({
     ? selectedRange
     : "";
   const secondaryRangeActive = showQuickRanges && isSecondaryTimeframe(selectedRange);
-
-  useEffect(() => {
-    setSelectedRange(value);
-  }, [value]);
-
-  useEffect(() => {
-    setCustomStartDate(startDate ?? "");
-  }, [startDate]);
-
-  useEffect(() => {
-    setCustomEndDate(endDate ?? "");
-  }, [endDate]);
 
   const navigate = useCallback(
     (range: DashboardRangeValue, nextStartDate?: string, nextEndDate?: string) => {

@@ -111,6 +111,7 @@ model RecipientIdentifier {
   recipient       Recipient               @relation(fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@unique([userUuid, kind, normalizedValue])
+  @@index([recipientId, createdAt])
   @@map("recipient_identifier")
 }
 
@@ -146,6 +147,8 @@ model Transaction {
   rawMessages             RawMessage[]
 
   @@index([userUuid, accountId])
+  @@index([userUuid, timestamp, id])
+  @@index([userUuid, recipientId, timestamp, id])
   @@map("transaction")
 }
 

@@ -226,6 +226,19 @@ type LinkParamValue = string | number | null | undefined;
 
 export function buildTransactionsHref(params: Record<string, LinkParamValue>) {
   const searchParams = new URLSearchParams();
+  const hasExplicitDates =
+    params.startDate !== null &&
+    params.startDate !== undefined &&
+    params.startDate !== "" &&
+    params.endDate !== null &&
+    params.endDate !== undefined &&
+    params.endDate !== "";
+  if (
+    hasExplicitDates &&
+    (params.range === null || params.range === undefined || params.range === "")
+  ) {
+    searchParams.set("range", "custom");
+  }
   for (const [key, value] of Object.entries(params)) {
     if (value !== null && value !== undefined && value !== "") searchParams.set(key, String(value));
   }
@@ -234,7 +247,12 @@ export function buildTransactionsHref(params: Record<string, LinkParamValue>) {
 }
 
 export function buildUncategorizedTransactionsHref(calendar: CalendarRange) {
-  return buildTransactionsHref({ startDate: calendar.start, endDate: calendar.end, status: "uncategorized" });
+  return buildTransactionsHref({
+    range: "custom",
+    startDate: calendar.start,
+    endDate: calendar.end,
+    status: "uncategorized",
+  });
 }
 
 export function formatDashboardRangeLabel(range: DashboardPageData["range"], calendar: CalendarRange) {

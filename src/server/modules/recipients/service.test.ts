@@ -5,25 +5,42 @@ jest.mock("@/lib/prisma-rewrite", () => ({
       count: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
+      delete: jest.fn(),
       findFirst: jest.fn(),
       findMany: jest.fn(),
     },
     $queryRaw: jest.fn(),
     $transaction: jest.fn(),
     transaction: {
+      count: jest.fn(),
+      findMany: jest.fn(),
+      updateMany: jest.fn(),
       groupBy: jest.fn(),
       aggregate: jest.fn(),
     },
     recipientIdentifier: {
+      count: jest.fn(),
       create: jest.fn(),
       findFirst: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    rule: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      updateMany: jest.fn(),
     },
   }),
 }));
 
 import { RecipientIdentifierKind } from "@/generated/prisma-rewrite";
 
-import { createRecipient, listRecipients, updateRecipient, resolveRecipient } from "./service";
+import {
+  addRecipientAlias,
+  createRecipient,
+  listRecipients,
+  resolveRecipient,
+  updateRecipient,
+} from "./service";
 
 const mockPrisma = (globalThis as any).__recipientsPrismaMock;
 
@@ -109,45 +126,64 @@ describe("recipient service", () => {
     expect(mockPrisma.recipient.create).not.toHaveBeenCalled();
   });
 
-  it("filters by recipient and identifier fields, paginates, and sorts by display name", async () => {
-    mockPrisma.$queryRaw
-      .mockResolvedValueOnce([{ total: 2 }])
-      .mockResolvedValueOnce([{ id: 1, transactionCount: 19, totalAmount: 3200 }]);
-    mockPrisma.recipient.findMany.mockResolvedValueOnce([recipientRecord()]);
+  it("uses a single COUNT(*) OVER() query, omits redundant _count, and reorders hydrated rows via Map", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { id: 2, transactionCount: 4, totalAmount: 900, total: 2 },
+      { id: 1, transactionCount: 19, totalAmount: 3200, total: 2 },
+    ]);
+    // Return hydrated records in reverse order to verify Map-based reordering.
+    mockPrisma.recipient.findMany.mockResolvedValueOnce([
+      recipientRecord({ id: 1, uuid: "rcp-1", displayName: "Biraj Borah" }),
+      recipientRecord({ id: 2, uuid: "rcp-2", displayName: "Luxmi Enterprises" }),
+    ]);
 
     const result = await listRecipients({
       userUuid: "user-1",
-      page: 2,
-      size: 1,
+      page: 1,
+      size: 2,
       q: "oksbi",
       sortBy: "displayName",
       sortOrder: "desc",
     });
 
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw.mock.calls[0][0].sql).toContain("COUNT(*) OVER()");
+    expect(mockPrisma.recipient.findMany).toHaveBeenCalledWith({
+      where: { userUuid: "user-1", id: { in: [2, 1] } },
+      include: {
+        identifiers: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            uuid: true,
+            kind: true,
+            value: true,
+            normalizedValue: true,
+          },
+        },
+      },
+    });
     expect(result).toMatchObject({
       ok: true,
       data: {
-        page: 2,
-        pageSize: 1,
+        page: 1,
+        pageSize: 2,
         total: 2,
-        totalPages: 2,
+        totalPages: 1,
         hasNext: false,
-        hasPrev: true,
+        hasPrev: false,
+        recipients: [
+          { uuid: "rcp-2", transactionCount: 4, totalAmount: 900 },
+          { uuid: "rcp-1", transactionCount: 19, totalAmount: 3200 },
+        ],
       },
-    });
-    expect(mockPrisma.recipient.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userUuid: "user-1", id: { in: [1] } } })
-    );
-    expect(result).toMatchObject({
-      ok: true,
-      data: { recipients: [{ transactionCount: 19, totalAmount: 3200 }] },
     });
   });
 
-  it("maps alias-label searches onto supported alias types", async () => {
-    mockPrisma.$queryRaw
-      .mockResolvedValueOnce([{ total: 1 }])
-      .mockResolvedValueOnce([{ id: 1, transactionCount: 19, totalAmount: 3200 }]);
+  it("maps alias-label searches onto supported alias types in one grouped query", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { id: 1, transactionCount: 19, totalAmount: 3200, total: 1 },
+    ]);
     mockPrisma.recipient.findMany.mockResolvedValueOnce([recipientRecord()]);
 
     await listRecipients({
@@ -155,15 +191,15 @@ describe("recipient service", () => {
       q: "text alias",
     });
 
-    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it("sorts by transaction count with deterministic fallback ordering", async () => {
-    mockPrisma.$queryRaw
-      .mockResolvedValueOnce([{ total: 3 }])
-      .mockResolvedValueOnce([{ id: 2, transactionCount: 4, totalAmount: 900 }]);
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { id: 2, transactionCount: 4, totalAmount: 900, total: 3 },
+    ]);
     mockPrisma.recipient.findMany.mockResolvedValueOnce([
-      recipientRecord({ id: 2, displayName: "Luxmi Enterprises", _count: { transactions: 4 } }),
+      recipientRecord({ id: 2, displayName: "Luxmi Enterprises" }),
     ]);
 
     await listRecipients({
@@ -178,12 +214,10 @@ describe("recipient service", () => {
   });
 
   it("applies inclusive transaction-count and total-amount ranges before paging", async () => {
-    mockPrisma.$queryRaw
-      .mockResolvedValueOnce([{ total: 1 }])
-      .mockResolvedValueOnce([{ id: 1, transactionCount: 5, totalAmount: 1250.5 }]);
-    mockPrisma.recipient.findMany.mockResolvedValueOnce([
-      recipientRecord({ _count: { transactions: 5 } }),
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { id: 1, transactionCount: 5, totalAmount: 1250.5, total: 1 },
     ]);
+    mockPrisma.recipient.findMany.mockResolvedValueOnce([recipientRecord()]);
 
     const result = await listRecipients({
       userUuid: "user-1",
@@ -204,8 +238,10 @@ describe("recipient service", () => {
     });
   });
 
-  it("returns an empty page when the requested page exceeds total pages", async () => {
-    mockPrisma.$queryRaw.mockResolvedValueOnce([{ total: 11 }]);
+  it("falls back to a count query only for an empty out-of-range page", async () => {
+    mockPrisma.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ total: 11 }]);
 
     const result = await listRecipients({
       userUuid: "user-1",
@@ -225,10 +261,202 @@ describe("recipient service", () => {
         hasPrev: true,
       },
     });
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.recipient.findMany).not.toHaveBeenCalled();
+  });
+
+  it("skips the count fallback when page 1 is empty", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]);
+
+    const result = await listRecipients({
+      userUuid: "user-1",
+      page: 1,
+      size: 10,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        recipients: [],
+        page: 1,
+        pageSize: 10,
+        total: 0,
+        totalPages: 0,
+        hasNext: false,
+        hasPrev: false,
+      },
+    });
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(mockPrisma.recipient.findMany).not.toHaveBeenCalled();
   });
 });
 
+describe("recipient alias transfer atomicity", () => {
+  const amount = (value: number) => ({ toNumber: () => value });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mockPrisma.$transaction.mockImplementation(async (callback: (client: unknown) => unknown) =>
+      callback(mockPrisma)
+    );
+  });
+
+  it("checks ownership, match counts, rules, alias move, and source deletion inside one transaction", async () => {
+    mockPrisma.recipient.findFirst.mockResolvedValueOnce({
+      id: 20,
+      uuid: "rcp-target",
+      displayName: "Cafe Target",
+    });
+    mockPrisma.recipientIdentifier.findFirst.mockResolvedValueOnce({
+      id: 101,
+      uuid: "rid-101",
+      recipientId: 10,
+      kind: RecipientIdentifierKind.UPI_ID,
+      value: "cafe@oksbi",
+      normalizedValue: "cafe@oksbi",
+      recipient: {
+        id: 10,
+        uuid: "rcp-source",
+        displayName: "Cafe Source",
+        userUuid: "user-1",
+      },
+    });
+    mockPrisma.transaction.findMany.mockResolvedValueOnce([
+      { id: 1, amount: amount(120), recipientRaw: "cafe@oksbi", recipientName: null },
+      { id: 2, amount: amount(80.5), recipientRaw: "CAFE@OKSBI", recipientName: null },
+    ]);
+    mockPrisma.recipientIdentifier.count
+      .mockResolvedValueOnce(1) // initial source identifier count
+      .mockResolvedValueOnce(0); // remaining source identifier count
+    mockPrisma.rule.findMany.mockResolvedValueOnce([
+      { uuid: "rule-source", name: "Source Rule", recipientId: 10 },
+    ]);
+    mockPrisma.recipientIdentifier.updateMany.mockResolvedValueOnce({ count: 1 });
+    mockPrisma.transaction.updateMany.mockResolvedValueOnce({ count: 2 });
+    mockPrisma.transaction.count.mockResolvedValueOnce(0);
+    mockPrisma.rule.updateMany.mockResolvedValueOnce({ count: 1 });
+    mockPrisma.recipient.delete.mockResolvedValueOnce({ id: 10 });
+
+    const result = await addRecipientAlias({
+      userUuid: "user-1",
+      recipientUuid: "rcp-target",
+      value: "cafe@oksbi",
+      transfer: true,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        status: "moved",
+        alias: {
+          uuid: "rid-101",
+          aliasType: RecipientIdentifierKind.UPI_ID,
+          value: "cafe@oksbi",
+          normalizedValue: "cafe@oksbi",
+        },
+        movedTransactionCount: 2,
+        movedTransactionTotalAmount: 200.5,
+        deletedSourceRecipient: true,
+      },
+    });
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.transaction.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.recipientIdentifier.updateMany).toHaveBeenCalledWith({
+      where: { id: 101, userUuid: "user-1", recipientId: 10 },
+      data: { recipientId: 20 },
+    });
+    expect(mockPrisma.rule.updateMany).toHaveBeenCalledWith({
+      where: { userUuid: "user-1", recipientId: 10 },
+      data: { recipientId: 20 },
+    });
+    expect(mockPrisma.recipient.delete).toHaveBeenCalledWith({ where: { id: 10 } });
+  });
+
+  it("aborts with RULE_RECIPIENT_CONFLICT inside the transaction before writing when both recipients have enabled rules", async () => {
+    mockPrisma.recipient.findFirst.mockResolvedValueOnce({
+      id: 20,
+      uuid: "rcp-target",
+      displayName: "Cafe Target",
+    });
+    mockPrisma.recipientIdentifier.findFirst.mockResolvedValueOnce({
+      id: 101,
+      uuid: "rid-101",
+      recipientId: 10,
+      kind: RecipientIdentifierKind.UPI_ID,
+      value: "cafe@oksbi",
+      normalizedValue: "cafe@oksbi",
+      recipient: {
+        id: 10,
+        uuid: "rcp-source",
+        displayName: "Cafe Source",
+        userUuid: "user-1",
+      },
+    });
+    mockPrisma.transaction.findMany.mockResolvedValueOnce([
+      { id: 1, amount: amount(120), recipientRaw: "cafe@oksbi", recipientName: null },
+    ]);
+    mockPrisma.recipientIdentifier.count.mockResolvedValueOnce(1);
+    mockPrisma.rule.findMany.mockResolvedValueOnce([
+      { uuid: "rule-source", name: "Source Rule", recipientId: 10 },
+      { uuid: "rule-target", name: "Target Rule", recipientId: 20 },
+    ]);
+
+    await expect(
+      addRecipientAlias({
+        userUuid: "user-1",
+        recipientUuid: "rcp-target",
+        value: "cafe@oksbi",
+        transfer: true,
+      })
+    ).resolves.toEqual({
+      ok: false,
+      error: "RULE_RECIPIENT_CONFLICT",
+      details: { existingRule: { uuid: "rule-target", name: "Target Rule" } },
+    });
+    expect(mockPrisma.recipientIdentifier.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.transaction.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.recipient.delete).not.toHaveBeenCalled();
+  });
+
+  it("rolls back with CONFLICT when the guarded alias update detects a concurrent move", async () => {
+    mockPrisma.recipient.findFirst.mockResolvedValueOnce({
+      id: 20,
+      uuid: "rcp-target",
+      displayName: "Cafe Target",
+    });
+    mockPrisma.recipientIdentifier.findFirst.mockResolvedValueOnce({
+      id: 101,
+      uuid: "rid-101",
+      recipientId: 10,
+      kind: RecipientIdentifierKind.UPI_ID,
+      value: "cafe@oksbi",
+      normalizedValue: "cafe@oksbi",
+      recipient: {
+        id: 10,
+        uuid: "rcp-source",
+        displayName: "Cafe Source",
+        userUuid: "user-1",
+      },
+    });
+    mockPrisma.transaction.findMany.mockResolvedValueOnce([]);
+    mockPrisma.recipientIdentifier.count.mockResolvedValueOnce(2);
+    mockPrisma.recipientIdentifier.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(
+      addRecipientAlias({
+        userUuid: "user-1",
+        recipientUuid: "rcp-target",
+        value: "cafe@oksbi",
+        transfer: true,
+      })
+    ).resolves.toEqual({
+      ok: false,
+      error: "CONFLICT",
+    });
+    expect(mockPrisma.transaction.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.recipient.delete).not.toHaveBeenCalled();
+  });
+});
 
 describe("recipient notes", () => {
   beforeEach(() => {
@@ -264,7 +492,7 @@ describe("recipient notes", () => {
   });
 
   it("searches notes while retaining the user filter", async () => {
-    mockPrisma.$queryRaw.mockResolvedValueOnce([{ total: 0 }]);
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]);
     await listRecipients({ userUuid: "user-1", q: "football turf" });
     const query = mockPrisma.$queryRaw.mock.calls[0][0];
     expect(query.sql).toContain('r.note ILIKE');

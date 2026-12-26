@@ -10,6 +10,7 @@ jest.mock("@/lib/prisma-rewrite", () => ({
     account: { findFirst: jest.fn() },
     rule: { findMany: jest.fn() },
     transaction: {
+      aggregate: jest.fn(),
       count: jest.fn(),
       create: jest.fn(),
       delete: jest.fn(),
@@ -347,13 +348,16 @@ describe("transaction service", () => {
     );
   });
 
-  it("maps list filters, pagination, search, and amount sorting", async () => {
+  it("maps list filters, pagination, search, deterministic amount sorting, and filteredTotal", async () => {
     const first = new Date("2026-06-01T00:00:00.000Z");
     const last = new Date("2026-06-30T00:00:00.000Z");
     mockPrisma.transaction.findFirst
       .mockResolvedValueOnce({ timestamp: first })
       .mockResolvedValueOnce({ timestamp: last });
-    mockPrisma.transaction.count.mockResolvedValueOnce(2);
+    mockPrisma.transaction.aggregate.mockResolvedValueOnce({
+      _count: { _all: 2 },
+      _sum: { amount: 500.75 },
+    });
     mockPrisma.transaction.findMany.mockResolvedValueOnce([
       transactionRecord({ id: 2, amount: amount(250) }),
     ]);
@@ -377,12 +381,26 @@ describe("transaction service", () => {
         page: 2,
         pageSize: 1,
         total: 2,
+        filteredTotal: 500.75,
         totalPages: 2,
         hasNext: false,
         hasPrev: true,
         firstTxnDate: first.toISOString(),
         lastTxnDate: last.toISOString(),
       },
+    });
+    expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        userUuid: "user-1",
+        AND: expect.arrayContaining([
+          expect.objectContaining({ OR: expect.any(Array) }),
+          expect.objectContaining({ OR: expect.any(Array) }),
+          { subcategory: { name: { in: ["Dinner"] } } },
+          { timestamp: { gte: first, lte: last } },
+        ]),
+      }),
+      _count: { _all: true },
+      _sum: { amount: true },
     });
     expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -395,7 +413,7 @@ describe("transaction service", () => {
             { timestamp: { gte: first, lte: last } },
           ]),
         }),
-        orderBy: { amount: "asc" },
+        orderBy: [{ amount: "asc" }, { timestamp: "asc" }, { id: "asc" }],
         skip: 1,
         take: 1,
       })
@@ -420,7 +438,10 @@ describe("transaction service", () => {
     mockPrisma.transaction.findFirst
       .mockResolvedValueOnce({ timestamp: first })
       .mockResolvedValueOnce({ timestamp: last });
-    mockPrisma.transaction.count.mockResolvedValueOnce(1);
+    mockPrisma.transaction.aggregate.mockResolvedValueOnce({
+      _count: { _all: 1 },
+      _sum: { amount: 100 },
+    });
     mockPrisma.transaction.findMany.mockResolvedValueOnce([
       transactionRecord({ id: 8, recipientId: 52 }),
     ]);
@@ -432,6 +453,7 @@ describe("transaction service", () => {
     ).resolves.toEqual({
       ok: true,
       data: expect.objectContaining({
+        filteredTotal: 100,
         transactions: [expect.objectContaining({ uuid: "txn-1", recipientUuid: "rcp-30" })],
       }),
     });
@@ -623,33 +645,53 @@ describe("transaction service", () => {
 
 
 it("includes linked recipient notes in user-scoped transaction search", async () => {
-  mockPrisma.transaction.count.mockResolvedValueOnce(0);
+  mockPrisma.transaction.aggregate.mockResolvedValueOnce({
+    _count: { _all: 0 },
+    _sum: { amount: null },
+  });
   mockPrisma.transaction.findMany.mockResolvedValueOnce([]);
-  await listTransactions({ userUuid: "user-1", q: "football turf" });
-  expect(mockPrisma.transaction.count).toHaveBeenCalledWith({ where: expect.objectContaining({
-    userUuid: "user-1",
-    AND: expect.arrayContaining([expect.objectContaining({ OR: expect.arrayContaining([
-      { recipient: { note: { contains: "football turf", mode: "insensitive" } } },
-    ]) })]),
-  }) });
+  const result = await listTransactions({ userUuid: "user-1", q: "football turf" });
+  expect(result).toMatchObject({ ok: true, data: { total: 0, filteredTotal: 0 } });
+  expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
+    where: expect.objectContaining({
+      userUuid: "user-1",
+      AND: expect.arrayContaining([expect.objectContaining({ OR: expect.arrayContaining([
+        { recipient: { note: { contains: "football turf", mode: "insensitive" } } },
+      ]) })]),
+    }),
+    _count: { _all: true },
+    _sum: { amount: true },
+  });
 });
 
-it("orders equal transaction timestamps by descending ID and scopes every list read to its owner", async () => {
+it("orders equal transaction timestamps and amounts by deterministic ID ties and scopes every list read to its owner", async () => {
   jest.clearAllMocks();
   mockPrisma.transaction.findFirst.mockResolvedValue(null);
-  mockPrisma.transaction.count.mockResolvedValue(2);
+  mockPrisma.transaction.aggregate.mockResolvedValue({
+    _count: { _all: 2 },
+    _sum: { amount: 200 },
+  });
   mockPrisma.transaction.findMany.mockResolvedValue([
     transactionRecord({ id: 2, uuid: "second" }), transactionRecord({ id: 1, uuid: "first" }),
   ]);
   const result = await listTransactions({ userUuid: "user-1", page: 1, size: 50, sortBy: "timestamp", sortOrder: "desc" });
-  expect(result.ok).toBe(true);
+  expect(result).toMatchObject({ ok: true, data: { total: 2, filteredTotal: 200 } });
   expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({
     where: { userUuid: "user-1" }, orderBy: [{ timestamp: "desc" }, { id: "desc" }], take: 50, skip: 0,
   }));
-  expect(mockPrisma.transaction.count).toHaveBeenCalledWith({ where: { userUuid: "user-1" } });
+  expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
+    where: { userUuid: "user-1" },
+    _count: { _all: true },
+    _sum: { amount: true },
+  });
   for (const [args] of mockPrisma.transaction.findFirst.mock.calls) {
     expect(args.where).toEqual({ userUuid: "user-1" });
   }
+
+  await listTransactions({ userUuid: "user-1", page: 1, size: 50, sortBy: "amount", sortOrder: "desc" });
+  expect(mockPrisma.transaction.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+    orderBy: [{ amount: "desc" }, { timestamp: "desc" }, { id: "desc" }],
+  }));
 });
 
 describe("transaction list recipient filter", () => {
@@ -659,38 +701,59 @@ describe("transaction list recipient filter", () => {
   });
 
   it("combines the recipient with ownership, search, category, date, and pagination", async () => {
-    mockPrisma.transaction.count.mockResolvedValue(3);
+    mockPrisma.transaction.aggregate.mockResolvedValue({
+      _count: { _all: 3 },
+      _sum: { amount: 950.5 },
+    });
     mockPrisma.transaction.findMany.mockResolvedValue([transactionRecord()]);
     const startDate = new Date("2026-09-01T00:00:00Z");
     const result = await listTransactions({
       userUuid: "user-1", recipientUuid: "rcp-30", q: "Merchant",
       categories: ["Uncategorized"], startDate, page: 2, size: 1,
     });
-    expect(result).toMatchObject({ ok: true, data: { total: 3, page: 2, totalPages: 3, hasNext: true } });
+    expect(result).toMatchObject({ ok: true, data: { total: 3, filteredTotal: 950.5, page: 2, totalPages: 3, hasNext: true } });
     const expectedWhere = {
       userUuid: "user-1", recipient: { uuid: "rcp-30" },
       AND: [expect.objectContaining({ OR: expect.any(Array) }), { OR: [{ categoryId: null }] }, { timestamp: { gte: startDate } }],
     };
-    expect(mockPrisma.transaction.count).toHaveBeenCalledWith({ where: expectedWhere });
+    expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
+      where: expectedWhere,
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
     expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expectedWhere, skip: 1, take: 1 }));
     // Date bounds continue to describe the user's entire ledger.
     expect(mockPrisma.transaction.findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userUuid: "user-1" } }));
   });
 
   it("returns an empty page for an unknown or another user's recipient", async () => {
-    mockPrisma.transaction.count.mockResolvedValue(0);
-    await expect(listTransactions({ userUuid: "user-1", recipientUuid: "foreign-recipient" })).resolves.toMatchObject({
-      ok: true, data: { transactions: [], total: 0, totalPages: 0 },
+    mockPrisma.transaction.aggregate.mockResolvedValue({
+      _count: { _all: 0 },
+      _sum: { amount: null },
     });
-    expect(mockPrisma.transaction.count).toHaveBeenCalledWith({ where: { userUuid: "user-1", recipient: { uuid: "foreign-recipient" } } });
+    await expect(listTransactions({ userUuid: "user-1", recipientUuid: "foreign-recipient" })).resolves.toMatchObject({
+      ok: true, data: { transactions: [], total: 0, filteredTotal: 0, totalPages: 0 },
+    });
+    expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
+      where: { userUuid: "user-1", recipient: { uuid: "foreign-recipient" } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
     expect(mockPrisma.transaction.findMany).not.toHaveBeenCalled();
   });
 
   it("keeps the unfiltered list when the recipient UUID is omitted", async () => {
-    mockPrisma.transaction.count.mockResolvedValue(1);
+    mockPrisma.transaction.aggregate.mockResolvedValue({
+      _count: { _all: 1 },
+      _sum: { amount: 100 },
+    });
     mockPrisma.transaction.findMany.mockResolvedValue([transactionRecord()]);
     await listTransactions({ userUuid: "user-1" });
-    expect(mockPrisma.transaction.count).toHaveBeenCalledWith({ where: { userUuid: "user-1" } });
+    expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
+      where: { userUuid: "user-1" },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
     expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userUuid: "user-1" } }));
   });
 });

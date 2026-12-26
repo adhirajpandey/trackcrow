@@ -97,8 +97,30 @@ function parseStatus(value: string | undefined): TransactionStatus | null {
   return value === "uncategorized" ? value : null;
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseRecipientUuid(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed || !UUID_REGEX.test(trimmed)) {
+    return null;
+  }
+
+  return trimmed;
+}
+
 function parseDateParam(value: string | undefined) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
     return null;
   }
 
@@ -109,22 +131,96 @@ function getTransactionsRangeState(
   searchParams: TransactionsSearchParams,
   persistedRange?: string | null
 ) {
-  const requestedRange = firstParam(searchParams.range);
+  const requestedRange = firstParam(searchParams.range)?.trim() || undefined;
   const hasValidRange = dashboardRangeValues.has(requestedRange as DashboardRangeValue);
-  const customStartDate = parseDateParam(firstParam(searchParams.startDate));
-  const customEndDate = parseDateParam(firstParam(searchParams.endDate));
-  const hasInvalidCustomRange =
-    requestedRange === "custom" &&
-    (!customStartDate || !customEndDate || customStartDate > customEndDate);
-  const normalizedSearchParams =
-    hasValidRange && !hasInvalidCustomRange
-      ? searchParams
-      : hasInvalidCustomRange
-        ? { ...searchParams, range: "all-time", startDate: undefined, endDate: undefined }
-        : { ...searchParams, range: undefined, startDate: undefined, endDate: undefined };
+  const rawStartDate = firstParam(searchParams.startDate)?.trim() || undefined;
+  const rawEndDate = firstParam(searchParams.endDate)?.trim() || undefined;
+  const customStartDate = parseDateParam(rawStartDate);
+  const customEndDate = parseDateParam(rawEndDate);
+  const hasExplicitDateParams = Boolean(rawStartDate || rawEndDate);
+
+  if (requestedRange === "custom") {
+    if (customStartDate && customEndDate && customStartDate <= customEndDate) {
+      return getDashboardRangeState({
+        searchParams: {
+          ...searchParams,
+          range: "custom",
+          startDate: customStartDate,
+          endDate: customEndDate,
+        },
+        persistedRange: persistedRange ?? "all-time",
+      });
+    }
+
+    return getDashboardRangeState({
+      searchParams: {
+        ...searchParams,
+        range: "all-time",
+        startDate: undefined,
+        endDate: undefined,
+      },
+      persistedRange: persistedRange ?? "all-time",
+    });
+  }
+
+  if (hasValidRange) {
+    return getDashboardRangeState({
+      searchParams,
+      persistedRange: persistedRange ?? "all-time",
+    });
+  }
+
+  if (!requestedRange && hasExplicitDateParams) {
+    if (customStartDate && customEndDate && customStartDate <= customEndDate) {
+      return getDashboardRangeState({
+        searchParams: {
+          ...searchParams,
+          range: "custom",
+          startDate: customStartDate,
+          endDate: customEndDate,
+        },
+        persistedRange: persistedRange ?? "all-time",
+      });
+    }
+
+    if (customStartDate && !rawEndDate) {
+      return {
+        range: "custom" as const,
+        label: `From ${customStartDate}`,
+        startDate: customStartDate,
+        endDate: null,
+        granularity: "day" as const,
+      };
+    }
+
+    if (customEndDate && !rawStartDate) {
+      return {
+        range: "custom" as const,
+        label: `Until ${customEndDate}`,
+        startDate: null,
+        endDate: customEndDate,
+        granularity: "day" as const,
+      };
+    }
+
+    return getDashboardRangeState({
+      searchParams: {
+        ...searchParams,
+        range: "all-time",
+        startDate: undefined,
+        endDate: undefined,
+      },
+      persistedRange: persistedRange ?? "all-time",
+    });
+  }
 
   return getDashboardRangeState({
-    searchParams: normalizedSearchParams,
+    searchParams: {
+      ...searchParams,
+      range: undefined,
+      startDate: undefined,
+      endDate: undefined,
+    },
     persistedRange: persistedRange ?? "all-time",
   });
 }
@@ -190,6 +286,7 @@ export function getTransactionsPageState(
 ): TransactionsPageState {
   const rangeState = getTransactionsRangeState(searchParams, options.persistedRange);
   const q = firstParam(searchParams.q)?.trim() ?? "";
+  const recipientUuid = parseRecipientUuid(firstParam(searchParams.recipientUuid));
   const startDate = parseDateParam(rangeState.startDate ?? undefined);
   const endDate = parseDateParam(rangeState.endDate ?? undefined);
   const sortBy = parseSortBy(firstParam(searchParams.sortBy));
@@ -223,6 +320,7 @@ export function getTransactionsPageState(
   return {
     query: {
       q,
+      recipientUuid,
       startDate,
       endDate,
       categories: normalizedSortedCategories,
@@ -249,6 +347,7 @@ export function isSameTransactionsQuery(
 ) {
   return (
     left.q === right.q &&
+    left.recipientUuid === right.recipientUuid &&
     left.startDate === right.startDate &&
     left.endDate === right.endDate &&
     left.page === right.page &&
@@ -269,6 +368,9 @@ export function buildTransactionsApiSearchParams(query: TransactionsApiQuery) {
 
   if (query.q) {
     params.set("q", query.q);
+  }
+  if (query.recipientUuid) {
+    params.set("recipientUuid", query.recipientUuid);
   }
   if (query.startDate) {
     params.set("startDate", query.startDate);

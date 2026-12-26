@@ -1,10 +1,18 @@
 jest.mock("@/lib/prisma-rewrite", () => ({
   __esModule: true,
   default: ((globalThis as any).__dashboardPrismaMock = {
+    $queryRaw: jest.fn(),
+    category: {
+      findMany: jest.fn(),
+    },
+    subcategory: {
+      findMany: jest.fn(),
+    },
     transaction: {
       aggregate: jest.fn(),
       count: jest.fn(),
       findMany: jest.fn(),
+      groupBy: jest.fn(),
     },
     rawMessage: {
       count: jest.fn(),
@@ -12,11 +20,19 @@ jest.mock("@/lib/prisma-rewrite", () => ({
   }),
 }));
 
+import { Prisma } from "@/generated/prisma-rewrite";
+
 import {
   getDashboardActivity,
+  getDashboardDailyActivity,
+  getDashboardPatternsActivity,
+  getDashboardRecipientsActivity,
   getDashboardSummary,
+  getDashboardSummaryWithUncategorized,
+  getDashboardTopRecipients,
   getFrequentRecipients,
   getLargeTransactionCount,
+  getRecentLargeTransactions,
   getRecentTransactions,
   getSpendingByCategory,
   getSpendingByPeriod,
@@ -29,14 +45,18 @@ describe("dashboard service", () => {
     jest.clearAllMocks();
   });
 
-  it("computes summary metrics with date range filters", async () => {
+  it("computes summary metrics in a single SQL aggregate query with date range filters", async () => {
     const startDate = new Date("2026-06-01T00:00:00.000Z");
     const endDate = new Date("2026-06-30T23:59:59.000Z");
-    mockPrisma.transaction.aggregate.mockResolvedValueOnce({
-      _sum: { amount: 600 },
-      _avg: { amount: 200 },
-    });
-    mockPrisma.transaction.count.mockResolvedValueOnce(3).mockResolvedValueOnce(2);
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      {
+        totalSpend: new Prisma.Decimal("600.75"),
+        averageSpend: new Prisma.Decimal("200.25"),
+        transactionCount: 3,
+        categorizedCount: 2,
+        uncategorizedAmount: new Prisma.Decimal("150.25"),
+      },
+    ]);
 
     const result = await getDashboardSummary({
       userUuid: "user-1",
@@ -47,29 +67,61 @@ describe("dashboard service", () => {
     expect(result).toEqual({
       ok: true,
       data: {
-        totalSpend: 600,
+        totalSpend: 600.75,
         transactionCount: 3,
         categorizedCount: 2,
         uncategorizedCount: 1,
-        averageSpend: 200,
+        averageSpend: 200.25,
       },
     });
-    expect(mockPrisma.transaction.aggregate).toHaveBeenCalledWith({
-      where: {
-        userUuid: "user-1",
-        timestamp: { gte: startDate, lte: endDate },
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const query = mockPrisma.$queryRaw.mock.calls[0][0];
+    expect(query.sql).toContain("SUM(t.\"amount\") FILTER (WHERE t.\"category_id\" IS NULL)");
+    expect(query.values).toEqual(["user-1", startDate, endDate]);
+  });
+
+  it("returns uncategorizedAmount alongside summary metrics and handles empty ranges", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      {
+        totalSpend: new Prisma.Decimal("0"),
+        averageSpend: new Prisma.Decimal("0"),
+        transactionCount: 0,
+        categorizedCount: 0,
+        uncategorizedAmount: new Prisma.Decimal("0"),
       },
-      _sum: { amount: true },
-      _avg: { amount: true },
+    ]);
+
+    await expect(
+      getDashboardSummaryWithUncategorized({ userUuid: "user-1" })
+    ).resolves.toEqual({
+      ok: true,
+      data: {
+        totalSpend: 0,
+        transactionCount: 0,
+        categorizedCount: 0,
+        uncategorizedCount: 0,
+        averageSpend: 0,
+        uncategorizedAmount: 0,
+      },
     });
   });
 
-  it("groups spending by category including Uncategorized", async () => {
-    mockPrisma.transaction.findMany.mockResolvedValueOnce([
-      { amount: 100, category: { name: "Food" }, subcategory: { name: "Lunch" } },
-      { amount: 50, category: null, subcategory: null },
-      { amount: 75, category: { name: "Food" }, subcategory: { name: "Dinner" } },
-      { amount: 80, category: { name: "Food" }, subcategory: { name: "Lunch" } },
+  it("groups spending by category with Prisma groupBy, paise accuracy, Uncategorized label, and tie-breaking", async () => {
+    mockPrisma.transaction.groupBy.mockResolvedValueOnce([
+      { categoryId: 1, subcategoryId: 10, _sum: { amount: new Prisma.Decimal("100.10") }, _count: { _all: 1 } },
+      { categoryId: 1, subcategoryId: 11, _sum: { amount: new Prisma.Decimal("100.10") }, _count: { _all: 2 } },
+      { categoryId: 1, subcategoryId: 12, _sum: { amount: new Prisma.Decimal("100.10") }, _count: { _all: 2 } },
+      { categoryId: null, subcategoryId: null, _sum: { amount: new Prisma.Decimal("50.25") }, _count: { _all: 1 } },
+      { categoryId: 2, subcategoryId: null, _sum: { amount: new Prisma.Decimal("50.25") }, _count: { _all: 1 } },
+    ]);
+    mockPrisma.category.findMany.mockResolvedValueOnce([
+      { id: 1, name: "Food" },
+      { id: 2, name: "Travel" },
+    ]);
+    mockPrisma.subcategory.findMany.mockResolvedValueOnce([
+      { id: 10, name: "Breakfast" },
+      { id: 11, name: "Dinner" },
+      { id: 12, name: "Cafe" },
     ]);
 
     await expect(
@@ -79,50 +131,70 @@ describe("dashboard service", () => {
       data: [
         {
           category: "Food",
-          totalSpend: 255,
-          transactionCount: 3,
+          totalSpend: 300.3,
+          transactionCount: 5,
           topSubcategory: {
-            name: "Lunch",
-            totalSpend: 180,
+            // Cafe and Dinner tie on spend (100.10) and count (2); alphabetical tie-break selects Cafe.
+            name: "Cafe",
+            totalSpend: 100.1,
             transactionCount: 2,
           },
         },
         {
+          category: "Travel",
+          totalSpend: 50.25,
+          transactionCount: 1,
+          topSubcategory: null,
+        },
+        {
           category: "Uncategorized",
-          totalSpend: 50,
+          totalSpend: 50.25,
           transactionCount: 1,
           topSubcategory: null,
         },
       ],
     });
+    expect(mockPrisma.transaction.findMany).not.toHaveBeenCalled();
   });
 
-  it("groups spending by month, day, week, and year using ISO periods", async () => {
-    mockPrisma.transaction.findMany.mockResolvedValueOnce([
-      { amount: 100, timestamp: new Date("2026-06-01T10:00:00.000Z") },
-      { amount: 75, timestamp: new Date("2026-06-20T10:00:00.000Z") },
-    ]);
-    await expect(
-      getSpendingByPeriod({ userUuid: "user-1" })
-    ).resolves.toEqual({
-      ok: true,
-      data: [{ period: "2026-06", totalSpend: 175, transactionCount: 2 }],
-    });
+  it("returns empty array without extra label lookups when category spending range is empty", async () => {
+    mockPrisma.transaction.groupBy.mockResolvedValueOnce([]);
 
-    mockPrisma.transaction.findMany.mockResolvedValueOnce([
-      { amount: 100, timestamp: new Date("2026-06-01T10:00:00.000Z") },
-      { amount: 75, timestamp: new Date("2026-06-01T12:00:00.000Z") },
+    await expect(getSpendingByCategory({ userUuid: "user-1" })).resolves.toEqual({
+      ok: true,
+      data: [],
+    });
+    expect(mockPrisma.category.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.subcategory.findMany).not.toHaveBeenCalled();
+  });
+
+  it("groups spending by month, day, Monday-week, and year in IST via parameterized SQL", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { period: "2026-06", totalSpend: new Prisma.Decimal("175.50"), transactionCount: 2 },
+    ]);
+    await expect(getSpendingByPeriod({ userUuid: "user-1" })).resolves.toEqual({
+      ok: true,
+      data: [{ period: "2026-06", totalSpend: 175.5, transactionCount: 2 }],
+    });
+    expect(mockPrisma.$queryRaw.mock.calls[0][0].sql).toContain(
+      "date_trunc('month', t.\"timestamp\" AT TIME ZONE 'Asia/Kolkata')"
+    );
+
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { period: "2026-06-30", totalSpend: new Prisma.Decimal("150"), transactionCount: 2 },
     ]);
     await expect(
       getSpendingByPeriod({ userUuid: "user-1", granularity: "day" })
     ).resolves.toEqual({
       ok: true,
-      data: [{ period: "2026-06-01", totalSpend: 175, transactionCount: 2 }],
+      data: [{ period: "2026-06-30", totalSpend: 150, transactionCount: 2 }],
     });
+    expect(mockPrisma.$queryRaw.mock.calls[1][0].sql).toContain(
+      "date_trunc('day', t.\"timestamp\" AT TIME ZONE 'Asia/Kolkata')"
+    );
 
-    mockPrisma.transaction.findMany.mockResolvedValueOnce([
-      { amount: 100, timestamp: new Date("2026-06-03T10:00:00.000Z") },
-      { amount: 75, timestamp: new Date("2026-06-07T12:00:00.000Z") },
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { period: "2026-06-01", totalSpend: new Prisma.Decimal("175"), transactionCount: 2 },
     ]);
     await expect(
       getSpendingByPeriod({ userUuid: "user-1", granularity: "week" })
@@ -130,10 +202,13 @@ describe("dashboard service", () => {
       ok: true,
       data: [{ period: "2026-06-01", totalSpend: 175, transactionCount: 2 }],
     });
+    expect(mockPrisma.$queryRaw.mock.calls[2][0].sql).toContain(
+      "date_trunc('week', t.\"timestamp\" AT TIME ZONE 'Asia/Kolkata')"
+    );
 
-    mockPrisma.transaction.findMany.mockResolvedValueOnce([
-      { amount: 100, timestamp: new Date("2025-06-01T10:00:00.000Z") },
-      { amount: 75, timestamp: new Date("2026-06-01T12:00:00.000Z") },
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { period: "2025", totalSpend: new Prisma.Decimal("100"), transactionCount: 1 },
+      { period: "2026", totalSpend: new Prisma.Decimal("75"), transactionCount: 1 },
     ]);
     await expect(
       getSpendingByPeriod({ userUuid: "user-1", granularity: "year" })
@@ -144,19 +219,176 @@ describe("dashboard service", () => {
         { period: "2026", totalSpend: 75, transactionCount: 1 },
       ],
     });
+    expect(mockPrisma.$queryRaw.mock.calls[3][0].sql).toContain(
+      "date_trunc('year', t.\"timestamp\" AT TIME ZONE 'Asia/Kolkata')"
+    );
   });
 
-  it("groups spending by IST calendar boundaries for drilldown links", async () => {
-    mockPrisma.transaction.findMany.mockResolvedValueOnce([
-      { amount: 100, timestamp: new Date("2026-06-29T20:00:00.000Z") },
-      { amount: 50, timestamp: new Date("2026-06-29T22:30:00.000Z") },
-    ]);
+  it("computes IST daily activity and top-N recipients with total count directly in SQL", async () => {
+    const startDate = new Date("2026-10-01T18:30:00.000Z");
+    const endDate = new Date("2026-10-31T18:29:59.999Z");
 
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      {
+        day: "2026-10-02",
+        totalSpend: new Prisma.Decimal("26890.50"),
+        transactionCount: 4,
+        uncategorizedCount: 2,
+      },
+    ]);
     await expect(
-      getSpendingByPeriod({ userUuid: "user-1", granularity: "day" })
+      getDashboardDailyActivity({ userUuid: "user-1", startDate, endDate })
     ).resolves.toEqual({
       ok: true,
-      data: [{ period: "2026-06-30", totalSpend: 150, transactionCount: 2 }],
+      data: [
+        {
+          day: "2026-10-02",
+          totalSpend: 26890.5,
+          transactionCount: 4,
+          uncategorizedCount: 2,
+        },
+      ],
+    });
+    expect(mockPrisma.$queryRaw.mock.calls[0][0].sql).toContain(
+      "date_trunc('day', t.\"timestamp\" AT TIME ZONE 'Asia/Kolkata')"
+    );
+
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      {
+        recipientUuid: "rcp-1",
+        recipient: "Biraj Borah",
+        transactionCount: 3,
+        totalAmount: new Prisma.Decimal("350.50"),
+        uncategorizedCount: 1,
+        uncategorizedAmount: new Prisma.Decimal("100.25"),
+        totalRecipientCount: 1350,
+      },
+    ]);
+    await expect(
+      getDashboardTopRecipients({ userUuid: "user-1", startDate, endDate, take: 5 })
+    ).resolves.toEqual({
+      ok: true,
+      data: {
+        recipients: [
+          {
+            recipientUuid: "rcp-1",
+            recipient: "Biraj Borah",
+            transactionCount: 3,
+            totalAmount: 350.5,
+            uncategorizedCount: 1,
+            uncategorizedAmount: 100.25,
+            categories: [],
+            days: [],
+          },
+        ],
+        totalRecipientCount: 1350,
+      },
+    });
+    expect(mockPrisma.$queryRaw.mock.calls[1][0].sql).toContain("COUNT(*) OVER()");
+    expect(mockPrisma.$queryRaw.mock.calls[1][0].sql).toContain(
+      'ORDER BY g."totalAmount" DESC, g."recipientId" ASC'
+    );
+
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]);
+    await expect(
+      getDashboardTopRecipients({ userUuid: "user-1", take: 5 })
+    ).resolves.toEqual({
+      ok: true,
+      data: { recipients: [], totalRecipientCount: 0 },
+    });
+  });
+
+  it("builds recipient activity and weekday-hour patterns from SQL aggregates with deterministic ties", async () => {
+    mockPrisma.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          recipientId: 2,
+          recipientUuid: "rcp-2",
+          recipient: "Cafe B",
+          day: "2026-10-01",
+          transactionCount: 1,
+          totalAmount: new Prisma.Decimal("100.10"),
+          uncategorizedCount: 0,
+          uncategorizedAmount: new Prisma.Decimal("0"),
+        },
+        {
+          recipientId: 1,
+          recipientUuid: "rcp-1",
+          recipient: "Cafe A",
+          day: "2026-10-01",
+          transactionCount: 1,
+          totalAmount: new Prisma.Decimal("40.05"),
+          uncategorizedCount: 1,
+          uncategorizedAmount: new Prisma.Decimal("40.05"),
+        },
+        {
+          recipientId: 1,
+          recipientUuid: "rcp-1",
+          recipient: "Cafe A",
+          day: "2026-10-02",
+          transactionCount: 1,
+          totalAmount: new Prisma.Decimal("60.05"),
+          uncategorizedCount: 0,
+          uncategorizedAmount: new Prisma.Decimal("0"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        { recipientId: 1, categoryName: "Food" },
+        { recipientId: 2, categoryName: "Shopping" },
+      ]);
+
+    await expect(getDashboardRecipientsActivity({ userUuid: "user-1" })).resolves.toEqual({
+      ok: true,
+      data: [
+        // Both total 100.10; stable recipientId ASC places Cafe A (id 1) before Cafe B (id 2).
+        {
+          recipientUuid: "rcp-1",
+          recipient: "Cafe A",
+          transactionCount: 2,
+          totalAmount: 100.1,
+          uncategorizedCount: 1,
+          uncategorizedAmount: 40.05,
+          categories: ["Food"],
+          days: [
+            ["2026-10-01", 40.05],
+            ["2026-10-02", 60.05],
+          ],
+        },
+        {
+          recipientUuid: "rcp-2",
+          recipient: "Cafe B",
+          transactionCount: 1,
+          totalAmount: 100.1,
+          uncategorizedCount: 0,
+          uncategorizedAmount: 0,
+          categories: ["Shopping"],
+          days: [["2026-10-01", 100.1]],
+        },
+      ],
+    });
+
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      { weekday: 4, hour: 10, recipient: "Zara", transactionCount: 2, totalSpend: new Prisma.Decimal("200") },
+      { weekday: 4, hour: 10, recipient: "Alpha", transactionCount: 2, totalSpend: new Prisma.Decimal("200") },
+      { weekday: 4, hour: 10, recipient: "Beta", transactionCount: 1, totalSpend: new Prisma.Decimal("500") },
+      { weekday: 4, hour: 10, recipient: "Gamma", transactionCount: 1, totalSpend: new Prisma.Decimal("50") },
+    ]);
+
+    await expect(getDashboardPatternsActivity({ userUuid: "user-1" })).resolves.toEqual({
+      ok: true,
+      data: [
+        {
+          weekday: 4,
+          hour: 10,
+          totalSpend: 950,
+          transactionCount: 6,
+          topRecipients: [
+            { recipient: "Alpha", totalSpend: 200, transactionCount: 2 },
+            { recipient: "Zara", totalSpend: 200, transactionCount: 2 },
+            { recipient: "Beta", totalSpend: 500, transactionCount: 1 },
+          ],
+        },
+      ],
     });
   });
 
@@ -183,7 +415,7 @@ describe("dashboard service", () => {
     });
   });
 
-  it("lists recent transactions by newest timestamp with range filters and take", async () => {
+  it("lists recent and largest transactions with deterministic id tie-breakers", async () => {
     const startDate = new Date("2026-06-01T00:00:00.000Z");
     const endDate = new Date("2026-06-30T23:59:59.000Z");
     mockPrisma.transaction.findMany.mockResolvedValueOnce([
@@ -245,7 +477,7 @@ describe("dashboard service", () => {
         userUuid: "user-1",
         timestamp: { gte: startDate, lte: endDate },
       },
-      orderBy: { timestamp: "desc" },
+      orderBy: [{ timestamp: "desc" }, { id: "desc" }],
       take: 10,
       select: {
         uuid: true,
@@ -259,6 +491,16 @@ describe("dashboard service", () => {
         subcategory: { select: { name: true } },
       },
     });
+
+    mockPrisma.transaction.findMany.mockResolvedValueOnce([]);
+    await getRecentLargeTransactions({ userUuid: "user-1", take: 3, uncategorizedOnly: true });
+    expect(mockPrisma.transaction.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { userUuid: "user-1", categoryId: null },
+        orderBy: [{ amount: "desc" }, { timestamp: "desc" }, { id: "desc" }],
+        take: 3,
+      })
+    );
   });
 
   it("groups frequent recipients by payment count and total amount", async () => {
@@ -306,6 +548,7 @@ describe("dashboard service", () => {
       ],
     });
   });
+
   it("builds IST day totals and recipient activity from one read", async () => {
     mockPrisma.transaction.findMany.mockResolvedValueOnce([
       // 18:45 UTC is 00:15 IST the next day.

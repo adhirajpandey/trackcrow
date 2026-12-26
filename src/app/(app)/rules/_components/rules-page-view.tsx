@@ -35,8 +35,17 @@ export function RulesPageView(props: RulesPageInitialData) {
   const router = useRouter();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileDraftQuery, setMobileDraftQuery] = useState(props.initialQuery);
-  const rulesQuery = useRulesQuery(props.initialQuery, props.initialRules);
+  const rulesQuery = useRulesQuery(
+    props.initialQuery,
+    props.status === "ready" ? props.initialRules : undefined
+  );
   const data = rulesQuery.data ?? props.initialRules;
+  const loadError =
+    props.status === "error" && !rulesQuery.isSuccess
+      ? (props.message ?? "Rules are temporarily unavailable.")
+      : rulesQuery.isError
+        ? "Rules are temporarily unavailable."
+        : null;
   const overlayOpen = Boolean(props.createMode || props.initialForm || props.initialPrefill);
   const baseParams = buildRulesSearchParams(props.initialQuery);
   const baseHref = `/rules?${baseParams}`;
@@ -132,8 +141,13 @@ export function RulesPageView(props: RulesPageInitialData) {
         />
       </section>
 
-      {rulesQuery.isError ? <div role="alert" className="rounded-[8px] border-2 border-destructive bg-destructive/10 p-4">Rules are temporarily unavailable.</div> : null}
-      {data.rules.length === 0 ? (
+      {loadError ? (
+        <div role="alert" className="flex flex-col gap-3 rounded-[8px] border-2 border-destructive bg-destructive/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm font-semibold">{loadError}</p>
+          <Button variant="secondary" size="sm" onClick={() => void rulesQuery.refetch()}>Try again</Button>
+        </div>
+      ) : null}
+      {!loadError && data.rules.length === 0 ? (
         <div className="rounded-[10px] border-2 border-border bg-card px-5 py-12 text-center shadow-[3px_4px_0_var(--foreground)]">
           <h2 className="text-lg font-semibold">{props.initialQuery.q || props.initialQuery.status ? "No matching rules" : "No rules yet"}</h2>
           <p className="mt-2 text-sm text-secondary-foreground">{props.initialQuery.q || props.initialQuery.status ? "Try changing your search or status filter." : "Create a rule to classify future transactions."}</p>

@@ -26,6 +26,7 @@ function getBaseParams(
     Pick<
       TransactionsControlState,
       | "q"
+      | "recipientUuid"
       | "range"
       | "startDate"
       | "endDate"
@@ -47,6 +48,9 @@ function getBaseParams(
   params.set("range", nextFilters.range);
   if (nextFilters.q) {
     params.set("q", nextFilters.q);
+  }
+  if (nextFilters.recipientUuid) {
+    params.set("recipientUuid", nextFilters.recipientUuid);
   }
   if (nextFilters.range === "custom" && nextFilters.startDate) {
     params.set("startDate", nextFilters.startDate);
@@ -337,6 +341,7 @@ export function buildResetFilterState(
   return {
     ...filters,
     q: "",
+    recipientUuid: null,
     page: 1,
     sortBy: "timestamp",
     sortOrder: "desc",
@@ -399,6 +404,9 @@ export function buildFilterFormHiddenParams(filters: TransactionsControlState) {
   if (filters.range === "custom") {
     hiddenParams.push({ name: "startDate", value: filters.startDate });
     hiddenParams.push({ name: "endDate", value: filters.endDate });
+  }
+  if (filters.recipientUuid) {
+    hiddenParams.push({ name: "recipientUuid", value: filters.recipientUuid });
   }
   if (filters.selectedTransactionUuid) {
     hiddenParams.push({ name: "transaction", value: filters.selectedTransactionUuid });

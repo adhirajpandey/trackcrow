@@ -502,7 +502,7 @@ function DayDetails({
           </ul>
           {query.data && query.data.total > transactions.length ? (
             <p className="shrink-0 px-4 pb-3 text-sm sm:px-5">
-              <Link href={buildTransactionsHref({ startDate: day.day, endDate: day.day })} className={cn("rounded-[4px] font-semibold underline underline-offset-4", focusRing)}>See all {query.data.total} in Transactions</Link>
+              <Link href={buildTransactionsHref({ range: "custom", startDate: day.day, endDate: day.day })} className={cn("rounded-[4px] font-semibold underline underline-offset-4", focusRing)}>See all {query.data.total} in Transactions</Link>
             </p>
           ) : null}
           {uncategorized.length > 1 ? (

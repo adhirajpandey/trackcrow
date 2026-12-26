@@ -50,6 +50,7 @@ describe("transactions controller", () => {
         page: 1,
         pageSize: 10,
         total: 0,
+        filteredTotal: 0,
         totalPages: 0,
         hasNext: false,
         hasPrev: false,
@@ -65,6 +66,10 @@ describe("transactions controller", () => {
     );
 
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      total: 0,
+      filteredTotal: 0,
+    });
     expect(listTransactionsMock).toHaveBeenCalledWith(
       expect.objectContaining({
         userUuid: "user-1",
@@ -82,6 +87,7 @@ describe("transactions controller", () => {
         page: 1,
         pageSize: 10,
         total: 0,
+        filteredTotal: 1250.5,
         totalPages: 0,
         hasNext: false,
         hasPrev: false,
@@ -97,6 +103,10 @@ describe("transactions controller", () => {
     );
 
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      total: 0,
+      filteredTotal: 1250.5,
+    });
     expect(listTransactionsMock).toHaveBeenCalledWith(
       expect.objectContaining({
         userUuid: "user-1",
@@ -215,7 +225,7 @@ describe("transaction recipient filter", () => {
     jest.resetAllMocks();
     requireSessionUserMock.mockResolvedValue({ ok: true, data: { userUuid: "user-1" } });
     listTransactionsMock.mockResolvedValue({ ok: true, data: {
-      transactions: [], page: 1, pageSize: 20, total: 0, totalPages: 0,
+      transactions: [], page: 1, pageSize: 20, total: 0, filteredTotal: 0, totalPages: 0,
       hasNext: false, hasPrev: false, firstTxnDate: null, lastTxnDate: null,
     } });
   });
@@ -238,7 +248,7 @@ describe("transaction list PAT authentication", () => {
     jest.resetAllMocks();
     requireSessionUserMock.mockResolvedValue({ ok: true, data: { userUuid: "session-user" } });
     listTransactionsMock.mockResolvedValue({ ok: true, data: {
-      transactions: [], page: 1, pageSize: 50, total: 0, totalPages: 0,
+      transactions: [], page: 1, pageSize: 50, total: 0, filteredTotal: 0, totalPages: 0,
       hasNext: false, hasPrev: false, firstTxnDate: null, lastTxnDate: null,
     } });
   });

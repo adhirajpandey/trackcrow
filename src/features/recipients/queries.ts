@@ -38,7 +38,7 @@ export function useRecipientPickerQuery(input: {
     queryKey: recipientsQueryKeys.list(query),
     queryFn: () => getRecipientsQueryData(query),
     initialData:
-      input.q === ""
+      input.q === "" && input.initialData.length > 0
         ? {
             status: "ready" as const,
             message: null,
@@ -47,7 +47,7 @@ export function useRecipientPickerQuery(input: {
               page: 1,
               pageSize: 10,
               total: input.initialData.length,
-              totalPages: input.initialData.length > 0 ? 1 : 0,
+              totalPages: 1,
               hasNext: false,
               hasPrev: false,
             },

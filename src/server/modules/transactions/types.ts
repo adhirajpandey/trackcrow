@@ -39,6 +39,7 @@ export type TransactionListDto = {
   page: number;
   pageSize: number;
   total: number;
+  filteredTotal: number;
   totalPages: number;
   hasNext: boolean;
   hasPrev: boolean;

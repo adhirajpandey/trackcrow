@@ -10,8 +10,10 @@ import { requirePageSessionUser } from "@/server/auth/session";
 import { toCategoryOption } from "@/server/modules/categories/helpers";
 import { listCategoriesForUser } from "@/server/modules/categories/service";
 import {
-  getDashboardActivity,
+  getDashboardDailyActivity,
   getDashboardSummary,
+  getDashboardSummaryWithUncategorized,
+  getDashboardTopRecipients,
   getRecentLargeTransactions,
   getRecentTransactions,
   type DashboardDayActivity,
@@ -130,11 +132,11 @@ export async function resolveSpendingContext(searchParams: SearchParams, options
 
 type SpendingContext = Awaited<ReturnType<typeof resolveSpendingContext>>;
 
-/** Summary, comparison, categories and activity for a range; null when a required read fails. */
-export async function loadSpendingBase(context: SpendingContext) {
-  const [summary, activity, categories, previousSummary] = await Promise.all([
-    getDashboardSummary(context.rangeInput),
-    getDashboardActivity(context.rangeInput),
+/** Summary, comparison, categories and daily totals for a range; null when a required read fails. */
+export async function loadSpendingBase(context: SpendingContext): Promise<SpendingPageBase | null> {
+  const [summary, days, categories, previousSummary] = await Promise.all([
+    getDashboardSummaryWithUncategorized(context.rangeInput),
+    getDashboardDailyActivity(context.rangeInput),
     listCategoriesForUser({ userUuid: context.userUuid }),
     context.previousRange
       ? getDashboardSummary({
@@ -144,16 +146,18 @@ export async function loadSpendingBase(context: SpendingContext) {
         })
       : Promise.resolve(null),
   ]);
-  if (!summary.ok || !activity.ok || !categories.ok) return null;
+  if (!summary.ok || !days.ok || !categories.ok) return null;
 
-  const base: SpendingPageBase = {
+  const { uncategorizedAmount, ...summaryMetrics } = summary.data;
+
+  return {
     status: "ready",
     message: null,
     today: context.today,
     range: context.range,
     user: context.user,
-    summary: summary.data,
-    uncategorizedAmount: activity.data.recipients.reduce((sum, recipient) => sum + recipient.uncategorizedAmount, 0),
+    summary: summaryMetrics,
+    uncategorizedAmount,
     comparison:
       context.previousRange && previousSummary?.ok
         ? {
@@ -164,10 +168,9 @@ export async function loadSpendingBase(context: SpendingContext) {
             summary: previousSummary.data,
           }
         : null,
-    days: activity.data.days,
+    days: days.data,
     categoryOptions: categories.data.map(toCategoryOption),
   };
-  return { base, activity: activity.data };
 }
 
 export function emptySpendingBase(context: SpendingContext): SpendingPageBase {
@@ -190,20 +193,21 @@ export async function getDashboardPageData(
   options: SpendingPageOptions = {}
 ): Promise<DashboardPageData> {
   const context = await resolveSpendingContext(searchParams, options);
-  const [loaded, needsCategory, latest] = await Promise.all([
+  const [base, topRecipients, needsCategory, latest] = await Promise.all([
     loadSpendingBase(context),
+    getDashboardTopRecipients({ ...context.rangeInput, take: 5 }),
     getRecentLargeTransactions({ ...context.rangeInput, take: 3, uncategorizedOnly: true }),
     getRecentTransactions({ ...context.rangeInput, take: 5 }),
   ]);
 
-  if (!loaded || !needsCategory.ok || !latest.ok) {
+  if (!base || !topRecipients.ok || !needsCategory.ok || !latest.ok) {
     return { ...emptySpendingBase(context), topRecipients: [], recipientCount: 0, needsCategory: [], latestTransactions: [] };
   }
 
   return {
-    ...loaded.base,
-    topRecipients: loaded.activity.recipients.slice(0, 5),
-    recipientCount: loaded.activity.recipients.length,
+    ...base,
+    topRecipients: topRecipients.data.recipients,
+    recipientCount: topRecipients.data.totalRecipientCount,
     needsCategory: needsCategory.data,
     latestTransactions: latest.data,
   };

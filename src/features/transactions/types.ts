@@ -29,6 +29,7 @@ export type TransactionsPageRow = TransactionsQueryRow & {
 
 export type TransactionsApiQuery = {
   q: string;
+  recipientUuid: string | null;
   startDate: string | null;
   endDate: string | null;
   categories: string[];

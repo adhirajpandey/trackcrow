@@ -39,6 +39,8 @@ export type RuleMutationInput = {
     | { type: "IGNORE" };
 };
 export type RulesPageInitialData = {
+  status: "ready" | "error";
+  message: string | null;
   initialRules: RuleListResponse;
   initialQuery: RulesQuery;
   categories: CategoryOption[];

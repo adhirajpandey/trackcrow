@@ -2,6 +2,7 @@ import type { DashboardPageData } from "@/server/page-data/dashboard-page-data";
 
 import {
   buildCalendarDays,
+  buildTransactionsHref,
   buildUncategorizedTransactionsHref,
   buildWeeks,
   formatCompactCurrency,
@@ -110,6 +111,34 @@ describe("dashboard view model", () => {
     expect(getComparisonLabel(comparison("previous-equal-length"), calendar)).toBe("the previous 31 days");
     expect(getRangeName(range({}), calendar)).toBe("October");
     expect(formatDashboardRangeLabel(range({}), calendar)).toBe("Last month · Oct 1–31, 2026");
-    expect(buildUncategorizedTransactionsHref(calendar)).toBe("/transactions?startDate=2026-10-01&endDate=2026-10-31&status=uncategorized");
+    expect(buildUncategorizedTransactionsHref(calendar)).toBe(
+      "/transactions?range=custom&startDate=2026-10-01&endDate=2026-10-31&status=uncategorized"
+    );
+  });
+
+  it("emits canonical custom-range and recipientUuid drilldown links", () => {
+    const recipientUuid = "550e8400-e29b-41d4-a716-446655440000";
+
+    expect(
+      buildTransactionsHref({
+        startDate: "2026-10-01",
+        endDate: "2026-10-31",
+        recipientUuid,
+      })
+    ).toBe(
+      `/transactions?range=custom&startDate=2026-10-01&endDate=2026-10-31&recipientUuid=${recipientUuid}`
+    );
+
+    expect(
+      buildTransactionsHref({
+        range: "custom",
+        startDate: "2026-10-15",
+        endDate: "2026-10-15",
+      })
+    ).toBe("/transactions?range=custom&startDate=2026-10-15&endDate=2026-10-15");
+
+    expect(buildTransactionsHref({ range: "last-30-days" })).toBe(
+      "/transactions?range=last-30-days"
+    );
   });
 });
