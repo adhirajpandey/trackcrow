@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Credentials } from '../../lib/api/client';
 import { fetchTransactions, type Transaction } from '../../lib/api/transactions';
+import { largestCount } from '../../lib/review-deck';
 
 const PAGE = 100;
 
@@ -10,6 +11,8 @@ const PAGE = 100;
  */
 export function useDeckRows(c: Credentials, startDate?: string, endDate?: string) {
   const [rows, setRows] = useState<Transaction[]>([]);
+  const [largest, setLargest] = useState<Transaction[]>([]);
+  const initialized = useRef(false);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<unknown>(null);
@@ -20,13 +23,28 @@ export function useDeckRows(c: Credentials, startDate?: string, endDate?: string
     const controller = new AbortController();
     request.current = controller;
     try {
+      const filters = { category: ['Uncategorized'], startDate, endDate, sortOrder: 'desc' as const };
       for (let page = 1; ; page++) {
         const result = await fetchTransactions(
           c,
-          { category: ['Uncategorized'], startDate, endDate, sortBy: 'timestamp', sortOrder: 'desc', size: PAGE, page },
+          { ...filters, sortBy: 'timestamp', size: PAGE, page },
           controller.signal,
         );
         if (controller.signal.aborted) return;
+        // Pick the first five before revealing any card. Retries and end-of-deck reads keep this snapshot.
+        if (!initialized.current) {
+          const size = largestCount(result.total);
+          if (size) {
+            const extra = await fetchTransactions(
+              c,
+              { ...filters, sortBy: 'amount', size, page: 1 },
+              controller.signal,
+            ).catch(() => null);
+            if (controller.signal.aborted) return;
+            if (extra) setLargest(extra.transactions.filter((row) => !row.categoryUuid).slice(0, size));
+          }
+          initialized.current = true;
+        }
         if (page === 1) setTotal((current) => Math.max(current, result.total));
         setRows((current) => {
           const known = new Set(current.map((row) => row.uuid));
@@ -57,11 +75,12 @@ export function useDeckRows(c: Credentials, startDate?: string, endDate?: string
 
   /** Applies a change made on another screen. `null` means the card no longer belongs here. */
   const replace = useCallback((uuid: string, next: Transaction | null) => {
-    setRows((current) =>
-      next ? current.map((row) => (row.uuid === uuid ? next : row)) : current.filter((row) => row.uuid !== uuid),
-    );
+    const update = (current: Transaction[]) =>
+      next ? current.map((row) => (row.uuid === uuid ? next : row)) : current.filter((row) => row.uuid !== uuid);
+    setRows(update);
+    setLargest(update);
     if (!next) setTotal((current) => Math.max(0, current - 1));
   }, []);
 
-  return { rows, total, status, error, load, replace };
+  return { rows, largest, total, status, error, load, replace };
 }

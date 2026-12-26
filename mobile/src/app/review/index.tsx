@@ -156,6 +156,7 @@ function Review({
           groupSize={deck.groupSize}
           larger={deck.larger}
           failed={deck.failed}
+          largestFirst={deck.largestFirst}
           onNote={() => setNoteFor(current)}
         />
         {deck.suggesting ? (

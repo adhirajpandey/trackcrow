@@ -16,6 +16,7 @@ export function DeckCard({
   groupSize,
   larger,
   failed,
+  largestFirst,
   onNote,
 }: {
   transaction: Transaction;
@@ -26,6 +27,7 @@ export function DeckCard({
   /** Well above what they are usually paid. */
   larger: boolean;
   failed: boolean;
+  largestFirst: boolean;
   onNote: () => void;
 }) {
   const reducedMotion = useReducedMotion();
@@ -41,6 +43,7 @@ export function DeckCard({
     <Animated.View key={txn.uuid} entering={reducedMotion ? undefined : FadeInRight.duration(180)}>
       <Panel style={styles.card}>
         <View accessible accessibilityLiveRegion="polite" style={styles.facts}>
+          {largestFirst ? <Text style={type.caption}>Largest first</Text> : null}
           {failed ? <Text style={type.error}>Couldn’t save this payment</Text> : null}
           <Text style={type.amount} numberOfLines={1} adjustsFontSizeToFit>
             {typedCurrency(txn.amount)}

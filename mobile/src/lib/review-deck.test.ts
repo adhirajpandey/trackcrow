@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { amountOutliers } from './amount-outliers';
 import { ApiError } from './api/client';
 import {
   batchProgress,
@@ -7,6 +8,7 @@ import {
   dropStep,
   emptyDeck,
   filedCount,
+  largestCount,
   orderDeck,
   pendingRows,
   ruleAfterSave,
@@ -189,4 +191,36 @@ test('a stale suggestion retries once and counts just the final result', async (
     assert.deepEqual(calls, [true, false]);
     assert.deepEqual(choice(settleStep(deck, step, failed)), fail ? undefined : { pair: food, count: 1 });
   }
+});
+
+test('only queues over ten promote five cards, with ordinary ordering on fallback', () => {
+  assert.equal(largestCount(10), 0);
+  assert.equal(largestCount(11), 5);
+  const rows = [row('a1', 'a'), row('b1', 'b'), row('a2', 'a')];
+  assert.deepEqual(orderDeck(rows, []).map((item) => item.uuid), ['a1', 'a2', 'b1']);
+});
+
+test('largest cards stay in amount order across pages, undo and failure, without duplicates', () => {
+  const largest = [row('old', 'z'), row('a1', 'a'), ...many(3)];
+  const rows = [row('a1', 'a'), row('b1', 'b'), row('a2', 'a')];
+  const order = orderDeck(rows, largest);
+  const step = filed('old');
+  let deck = takeStep(syncDeck(empty, order, 12), order, step);
+  const more = orderDeck([...rows, row('b2', 'b'), ...largest], largest);
+  assert.deepEqual(more.map((item) => item.uuid), ['old', 'a1', 'r0', 'r1', 'r2', 'a2', 'b1', 'b2']);
+  deck = syncDeck(deck, more, 12);
+  assert.equal(deck.currentId, 'a1');
+  assert.equal(dropStep(deck).currentId, 'old');
+  const returned = settleStep(deck, step, ['old']);
+  assert.equal(returned.currentId, 'a1');
+  assert.deepEqual(pendingRows(returned, more), more);
+});
+
+test('file all can span the promoted cards and ordinary rows while excluding an outlier', () => {
+  const rows = [90, 95, 100, 900].map((amount) => ({ ...row(String(amount), 'a'), amount }));
+  const order = orderDeck(rows, [rows[3], rows[2]]);
+  const unusual = amountOutliers(order);
+  const alike = order.filter((item) => !unusual.has(item.uuid)).map((item) => item.uuid);
+  assert.deepEqual(alike, ['100', '90', '95']);
+  assert.deepEqual(pendingRows(takeStep(empty, order, filed(...alike)), order), [rows[3]]);
 });

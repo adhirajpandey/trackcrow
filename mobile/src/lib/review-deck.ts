@@ -60,15 +60,20 @@ const BATCH_SLACK = 5;
 
 export const emptyDeck: DeckState<never> = { steps: [], failed: [], currentId: null, batchStart: 0, batchSize: 0 };
 
+export const largestCount = (total: number) => (total > 10 ? 5 : 0);
+
 /** Keeps the newest-first order of recipients, with each recipient's payments together. */
-export function orderDeck<T extends DeckRow>(rows: T[]): T[] {
+export function orderDeck<T extends DeckRow>(rows: T[], largest: T[] = []): T[] {
+  // Keep the amount snapshot separate. An older payment may not be in any loaded page yet.
+  const first = new Map(largest.map((row) => [row.uuid, row]));
   const groups = new Map<string, Map<string, T>>();
   for (const row of rows) {
     const group = groups.get(row.recipientUuid) ?? new Map<string, T>();
     if (!group.has(row.uuid)) group.set(row.uuid, row);
     groups.set(row.recipientUuid, group);
   }
-  return [...groups.values()].flatMap((group) => [...group.values()]);
+  const rest = [...groups.values()].flatMap((group) => [...group.values()]).filter((row) => !first.has(row.uuid));
+  return [...first.values(), ...rest];
 }
 
 const uuidsOf = (state: DeckState, kind: DeckStep['kind']) =>

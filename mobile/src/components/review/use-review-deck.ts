@@ -61,11 +61,11 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const toast = useToast();
   const invalidate = useInvalidateLedger(c);
   const source = useDeckRows(c, startDate, endDate);
-  const { rows, total } = source;
-  const order = useMemo(() => orderDeck(rows), [rows]);
+  const { rows, largest, total } = source;
+  const order = useMemo(() => orderDeck(rows, largest), [rows, largest]);
   const [state, setState] = useState<DeckState<Step>>(emptyDeck);
   const deck = syncDeck(state, order, total);
-  if (deck !== state && rows.length) setState(deck);
+  if (deck !== state && order.length) setState(deck);
   const pending = pendingRows(deck, order);
   const current = pending.find((row) => row.uuid === deck.currentId) ?? null;
 
@@ -241,7 +241,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     if (!last) return;
     setState((old) => dropStep(old, last));
     if (last.kind !== 'filed') return;
-    const cards = rows.filter((row) => last.uuids.includes(row.uuid));
+    const cards = order.filter((row) => last.uuids.includes(row.uuid));
     const { recipientUuid, rule } = last;
     last.attempt?.abort();
     void rule?.then(async (uuid) => {
@@ -324,6 +324,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     position: sameRecipient.length > 1 && current ? sameRecipient.indexOf(current) + 1 : 0,
     groupSize: sameRecipient.length,
     larger,
+    largestFirst: largest.some((row) => row.uuid === current?.uuid),
     alike: alike.length,
     setAside: waitingSame.filter((row) => !alike.includes(row)),
     skipLabel: skipsRest ? `Skip all ${waitingSame.length}` : 'Skip',
