@@ -132,6 +132,8 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
   const total = summary.data?.totalSpend ?? 0;
   const count = summary.data?.transactionCount ?? 0;
   const emptyPeriod = summary.isSuccess && count === 0;
+  // One message when nothing could load, instead of one per section.
+  const unreachable = summary.isError && trend.isError && categories.isError && largest.isError;
   const previousTotal = previous.data?.totalSpend ?? 0;
   const avgPerDay = rangeDays(days) > 0 ? Math.round(total / rangeDays(days)) : 0;
   const comparison = buildComparisonCopy({
@@ -194,7 +196,9 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
           })}
         </ScrollView>
 
-        {emptyPeriod ? (
+        {unreachable ? (
+          <InlineError message={errorMessage(summary.error)} disabled={refreshing} onRetry={() => void refresh()} />
+        ) : emptyPeriod ? (
           <EmptyState
             icon={ChartNoAxesColumn}
             title="No spending in this period"

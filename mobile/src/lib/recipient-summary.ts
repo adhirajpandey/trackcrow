@@ -1,4 +1,4 @@
-import { formatCurrency } from './format';
+import { formatCount, formatCurrency } from './format';
 import { istDateKey } from './transaction-dates';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -23,7 +23,7 @@ export function recipientSummaryLine({
   if (transactionCount === 1) {
     return since ? `1 payment in ${since}` : '1 payment';
   }
-  const head = since ? `${transactionCount} payments since ${since}` : `${transactionCount} payments`;
+  const head = `${formatCount(transactionCount)} payments${since ? ` since ${since}` : ''}`;
   return averagePayment > 0 ? `${head}, usually ${formatCurrency(averagePayment)}` : head;
 }
 

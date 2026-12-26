@@ -12,7 +12,7 @@ import { TransactionSession, errorMessage } from '../../components/transactions/
 import { Button, HeaderIconButton, InlineError, ListRow, Skeleton, type } from '../../components/ui';
 import type { Credentials } from '../../lib/api/client';
 import { fetchRecipients, type Recipient } from '../../lib/api/recipients';
-import { formatCurrency } from '../../lib/format';
+import { formatCount, formatCurrency } from '../../lib/format';
 import { paymentCountLabel } from '../../lib/insights-copy';
 import { queryKeys } from '../../lib/query-keys';
 import { defaultRecipientOptions, recipientListFilters } from '../../lib/recipient-filters';
@@ -89,7 +89,7 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
             />
             {total !== undefined && total > 0 ? (
               <Text style={type.muted}>
-                {total} {total === 1 ? 'recipient' : 'recipients'}
+                {formatCount(total)} {total === 1 ? 'recipient' : 'recipients'}
               </Text>
             ) : null}
             {query.isPending ? <Skeleton height={300} /> : null}

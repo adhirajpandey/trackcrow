@@ -1,4 +1,4 @@
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInRight, useReducedMotion } from 'react-native-reanimated';
 import type { Transaction } from '../../lib/api/transactions';
 import { typedCurrency } from '../../lib/expense-defaults';
@@ -88,7 +88,8 @@ const styles = StyleSheet.create({
   facts: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12 },
   map: { paddingHorizontal: 20, minHeight: 48, justifyContent: 'center', alignItems: 'flex-start' },
   divider: { height: 1, marginHorizontal: 20, backgroundColor: colors.line },
-  context: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 10 },
-  flex: { flex: 1 },
+  // The note link drops below the text when large type leaves too little room beside it.
+  context: { minHeight: 52, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 4, paddingHorizontal: 20, paddingVertical: 10 },
+  flex: { flexGrow: 1, flexShrink: 1, flexBasis: '55%', minWidth: 190 * Math.max(1, PixelRatio.getFontScale() * 0.75) },
   larger: { color: colors.reviewInk },
 });

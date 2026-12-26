@@ -24,7 +24,7 @@ import { HeaderIconButton, InlineError, ListRow, MARK_INSET, Skeleton, type } fr
 import type { Credentials } from '../../lib/api/client';
 import { fetchSummary } from '../../lib/api/dashboard';
 import { fetchTransactions, type TransactionFilters } from '../../lib/api/transactions';
-import { formatCurrency } from '../../lib/format';
+import { formatCount, formatCurrency } from '../../lib/format';
 import { formatShortRange } from '../../lib/insights-copy';
 import { queryKeys } from '../../lib/query-keys';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
@@ -249,10 +249,10 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
           count ? (
             <View style={styles.header}>
               <View accessible style={styles.total}>
-                <Text style={type.name}>{sum === undefined ? `${count} payments` : formatCurrency(sum)}</Text>
+                <Text style={type.name}>{sum === undefined ? `${formatCount(count)} payments` : formatCurrency(sum)}</Text>
                 {sum === undefined ? null : (
                   <Text style={type.muted}>
-                    {count} {count === 1 ? 'payment' : 'payments'}
+                    {formatCount(count)} {count === 1 ? 'payment' : 'payments'}
                   </Text>
                 )}
               </View>

@@ -1,7 +1,7 @@
 import { Check, Info, type LucideIcon } from 'lucide-react-native';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import {
-  Pressable, StyleSheet, Switch, Text, View, type StyleProp, type SwitchProps, type TextStyle, type ViewStyle,
+  PixelRatio, Pressable, StyleSheet, Switch, Text, View, type StyleProp, type SwitchProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 
 import { colors, fonts, minTarget, radii, shadows } from '../theme';
@@ -153,7 +153,7 @@ export function ListRow({
           {title}
         </Text>
         {typeof subtitle === 'string' ? (
-          <Text style={type.muted} numberOfLines={2}>
+          <Text style={type.muted} numberOfLines={PixelRatio.getFontScale() >= 1.5 ? undefined : 2}>
             {subtitle}
           </Text>
         ) : (
@@ -445,6 +445,8 @@ const styles = StyleSheet.create({
   hairline: { height: 1, backgroundColor: colors.line },
   listRow: {
     flexWrap: 'wrap',
+    // Centers a row that is shorter than its minimum height; wrapping would pin it to the top.
+    alignContent: 'center',
     minHeight: 62,
     flexDirection: 'row',
     alignItems: 'center',

@@ -322,7 +322,13 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
             </Panel>
           )}
           {categories.isError ? (
-            <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
+            <InlineError
+              message={errorMessage(categories.error)}
+              onRetry={() => {
+                void categories.refetch();
+                if (accounts.isError) void accounts.refetch();
+              }}
+            />
           ) : null}
         </View>
 
@@ -352,7 +358,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
           ) : null}
         </Group>
         {(more || here.place) && !texts.locationRaw && !locked ? here.actions : null}
-        {accounts.isError ? (
+        {accounts.isError && !categories.isError ? (
           <InlineError message={errorMessage(accounts.error)} onRetry={() => void accounts.refetch()} />
         ) : null}
         {more ? null : (

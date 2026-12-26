@@ -40,6 +40,9 @@ function groupIndian(value: number) {
   return `${head},${digits.slice(-3)}`;
 }
 
+/** `2,250`, for counts that can pass a thousand. */
+export const formatCount = groupIndian;
+
 /** `₹1,25,000` — whole rupees with Indian digit grouping, like the web dashboard. */
 export function formatCurrency(value: number) {
   return `${value < 0 ? '-' : ''}₹${groupIndian(value)}`;

@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     top: -4,
     left: 34,
     minWidth: 20,
-    height: 20,
+    minHeight: 20,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
