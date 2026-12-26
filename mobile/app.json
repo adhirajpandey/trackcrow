@@ -2,7 +2,7 @@
   "expo": {
     "name": "TrackCrow",
     "slug": "trackcrow-mobile",
-    "version": "0.4.1",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/brand.png",
     "userInterfaceStyle": "automatic",
@@ -13,7 +13,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.trackcrow.mobile",
-      "versionCode": 7,
+      "versionCode": 8,
       "blockedPermissions": [
         "android.permission.READ_SMS",
         "android.permission.RECORD_AUDIO"
