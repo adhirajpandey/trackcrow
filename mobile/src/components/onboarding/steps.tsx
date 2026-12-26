@@ -1,7 +1,13 @@
 import { Check, Clock, MessageSquareText, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
-import { alwaysLocationLabel, installedFromFile } from '../../lib/android-setup';
+import { AppState, PermissionsAndroid, StyleSheet, Text, View } from 'react-native';
+import {
+  alwaysLocationLabel,
+  hideFloatingGuide,
+  installedFromFile,
+  showFloatingGuide,
+  type FloatingStep,
+} from '../../lib/android-setup';
 import { haptic } from '../../lib/haptics';
 import { smsGuide, type SmsGuide } from '../../lib/sms-guide';
 import { usePaymentLocation } from '../../lib/sms-ingestion';
@@ -13,6 +19,34 @@ import { PaymentExample } from './example';
 import { AppInfoSketch, ChoiceSketch, Granted, GuideSteps, RowSketch } from './guide';
 
 type Action = { busy: boolean; onContinue: () => void };
+
+/** Opening the floating guide briefly pauses and resumes the app, which isn't a return from settings. */
+const LEAVING_MS = 2500;
+
+/** Runs once when the person comes back from a settings page opened with `leave`. */
+function useReturn(onReturn: () => void) {
+  const left = useRef(0);
+  const back = useEffectEvent(() => {
+    if (!left.current || Date.now() - left.current < LEAVING_MS) return;
+    left.current = 0;
+    void hideFloatingGuide();
+    onReturn();
+  });
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') back();
+    });
+    return () => {
+      subscription.remove();
+      void hideFloatingGuide();
+    };
+  }, []);
+  return async (steps: FloatingStep[], permission: string, done: string, open: () => void) => {
+    left.current = Date.now();
+    await showFloatingGuide(steps, permission, done);
+    open();
+  };
+}
 
 /** Long enough to see the tick, short enough not to wait for it. */
 const TICK_MS = 900;
@@ -72,7 +106,7 @@ export function AutomaticPayments({
 }: Action & { banks?: string; onManual: () => void; onRequest: () => void }) {
   return (
     <>
-      <Text style={type.title}>Let payments add themselves</Text>
+      <Text style={type.title}>Track payments automatically</Text>
       <Text style={type.body}>
         {banks
           ? `When ${banks} texts you about a payment, TrackCrow adds it, even while the app is closed.`
@@ -85,7 +119,7 @@ export function AutomaticPayments({
           [Check, 'Android will ask to “send and view SMS messages”. Tap Allow. TrackCrow never sends any.'],
         ]}
       />
-      <Button label="Turn on automatic payments" disabled={busy || !banks} onPress={onContinue} />
+      <Button label="Automatically track payments" disabled={busy || !banks} onPress={onContinue} />
       <Button label="I’ll add payments myself" variant="quiet" disabled={busy} onPress={onManual} />
       <View style={styles.centered}>
         <TextLink label="My bank isn’t here" disabled={busy} onPress={onRequest} />
@@ -94,11 +128,17 @@ export function AutomaticPayments({
   );
 }
 
-const guides: Record<SmsGuide, { title: string; text: string; steps: Parameters<typeof GuideSteps>[0]['steps'] }> = {
+const guides: Record<SmsGuide, {
+  title: string;
+  text: string;
+  steps: Parameters<typeof GuideSteps>[0]['steps'];
+  floating: FloatingStep[];
+}> = {
   ask: {
     title: 'SMS access is off',
-    text: 'Payments can’t add themselves without it. Android will ask once more.',
+    text: 'TrackCrow can’t track payments automatically without it. Android will ask once more.',
     steps: [],
+    floating: [],
   },
   restricted: {
     title: 'Android is holding SMS back',
@@ -108,6 +148,10 @@ const guides: Record<SmsGuide, { title: string; text: string; steps: Parameters<
       { text: 'Choose this.', sketch: <RowSketch label="Allow restricted settings" /> },
       { text: 'Come back here. Android will then ask about SMS.' },
     ],
+    floating: [
+      { text: 'Tap the menu at the top right', label: 'App info', menu: true },
+      { text: 'Choose this, then go back', label: 'Allow restricted settings' },
+    ],
   },
   settings: {
     title: 'Turn on SMS in settings',
@@ -116,6 +160,11 @@ const guides: Record<SmsGuide, { title: string; text: string; steps: Parameters<
       { text: 'In App info, tap Permissions.', sketch: <RowSketch label="Permissions" /> },
       { text: 'Tap SMS.', sketch: <RowSketch label="SMS" /> },
       { text: 'Choose Allow, then come back here.', sketch: <ChoiceSketch options={['Allow', 'Don’t allow']} pick="Allow" /> },
+    ],
+    floating: [
+      { text: 'Tap Permissions', label: 'Permissions' },
+      { text: 'Tap SMS', label: 'SMS' },
+      { text: 'Choose Allow', label: 'Allow' },
     ],
   },
 };
@@ -131,23 +180,14 @@ export function PermissionHelp({
   const [fromFile] = useState(installedFromFile);
   const [chosen, setChosen] = useState<SmsGuide | null>(null);
   const [returned, setReturned] = useState(false);
-  const away = useRef(false);
   const kind = chosen ?? smsGuide({ permission, instant: rapid, fromFile });
   const granted = permission === 'granted';
   const moving = useMoveOn(granted, onContinue);
-  const comeBack = useEffectEvent(() => {
-    if (!away.current) return;
-    away.current = false;
+  const leave = useReturn(() => {
     setReturned(true);
     // Allowing restricted settings only lets Android ask, so ask right away.
     if (kind === 'restricted') onContinue();
   });
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') comeBack();
-    });
-    return () => subscription.remove();
-  }, []);
 
   if (moving) return <Granted title="SMS access is on" />;
   if (granted)
@@ -173,9 +213,8 @@ export function PermissionHelp({
           label="Open App info"
           disabled={busy}
           onPress={() => {
-            away.current = true;
             setReturned(false);
-            onSettings();
+            void leave(guide.floating, PermissionsAndroid.PERMISSIONS.RECEIVE_SMS, 'SMS access is on', onSettings);
           }}
         />
       )}
@@ -202,6 +241,7 @@ export function PaymentLocationStep({
   const on = location.state === 'on';
   // The first reading arrives after the step opens, so "already on" isn't an answer given here.
   const [asked, setAsked] = useState(false);
+  const leave = useReturn(() => undefined);
   const moving = useMoveOn(on && asked, onContinue);
   const skip = () =>
     work(async () => {
@@ -241,9 +281,14 @@ export function PaymentLocationStep({
           disabled={busy}
           onPress={() => {
             setAsked(true);
-            work(async () => {
-              if (!(await location.requestBackground())) onSettings();
-            });
+            void leave(
+              [{ text: 'Choose this, then go back', label: always }],
+              PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
+              'Location is on',
+              () => work(async () => {
+                if (!(await location.requestBackground())) onSettings();
+              }),
+            );
           }}
         />
         <Button label="Continue without location" variant="quiet" disabled={busy} onPress={skip} />
@@ -324,7 +369,7 @@ export function Done({
       <Button label="Look around first" variant="quiet" disabled={busy} onPress={onContinue} />
       {onAutomatic ? (
         <View style={styles.centered}>
-          <TextLink label="Turn on automatic payments instead" disabled={busy} onPress={onAutomatic} />
+          <TextLink label="Automatically track payments instead" disabled={busy} onPress={onAutomatic} />
         </View>
       ) : null}
     </>

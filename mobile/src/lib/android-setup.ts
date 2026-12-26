@@ -1,8 +1,11 @@
 import { requireOptionalNativeModule } from 'expo';
+import { colors } from '../theme';
 
 const native = requireOptionalNativeModule<{
   installedFromFile?(): boolean;
   alwaysLocationLabel?(): string | null;
+  showGuide?(config: string): Promise<boolean>;
+  hideGuide?(): Promise<void>;
 }>('TrackCrowSms');
 
 /** Android holds back SMS access for these installs until the person allows it. */
@@ -10,3 +13,26 @@ export const installedFromFile = () => native?.installedFromFile?.() ?? false;
 
 /** Android's own words for background location, in the phone's language. */
 export const alwaysLocationLabel = () => native?.alwaysLocationLabel?.() || 'Allow all the time';
+
+export type FloatingStep = { text: string; label: string; menu?: boolean };
+
+/**
+ * Keeps a small window with these steps over Android's settings. It resolves once the window is up, so
+ * settings opens underneath, or right away when the phone can't show one: the page has the same steps.
+ */
+export async function showFloatingGuide(steps: FloatingStep[], permission: string, done: string) {
+  try {
+    await native?.showGuide?.(JSON.stringify({
+      steps,
+      permission,
+      done,
+      colors: {
+        paper: colors.background, card: colors.card, ink: colors.foreground, muted: colors.mutedForeground,
+        line: colors.line, ring: colors.active, dot: colors.accent, done: colors.primary, onDone: colors.primaryForeground,
+      },
+    }));
+  } catch {
+    // The steps on the page are enough.
+  }
+}
+export const hideFloatingGuide = () => native?.hideGuide?.().catch(() => undefined);

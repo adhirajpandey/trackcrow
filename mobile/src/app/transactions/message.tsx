@@ -351,8 +351,8 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
       ) : null}
       {txn && sms.ready && !sms.enabled ? (
         <View style={styles.automatic}>
-          <Text style={type.muted}>TrackCrow can add this bank’s payments by itself.</Text>
-          <TextLink label="Turn on automatic payments" onPress={() => void startSetup(c.apiUrl).catch(() => undefined)} />
+          <Text style={type.muted}>TrackCrow can pick up this bank’s messages by itself.</Text>
+          <TextLink label="Automatically track payments" onPress={() => void startSetup(c.apiUrl).catch(() => undefined)} />
         </View>
       ) : null}
     </>

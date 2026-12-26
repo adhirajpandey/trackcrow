@@ -2,6 +2,8 @@ package app.trackcrow.sms
 
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -27,6 +29,13 @@ class TrackCrowSmsModule : Module() {
     Function("alwaysLocationLabel") {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null
       else appContext.reactContext?.packageManager?.backgroundPermissionOptionLabel?.toString()
+    }
+    AsyncFunction("showGuide") { config: String, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      activity.runOnUiThread { GuideActivity.show(activity, config) { promise.resolve(it) } }
+    }
+    AsyncFunction("hideGuide") { promise: Promise ->
+      Handler(Looper.getMainLooper()).post { GuideActivity.hide(); promise.resolve(null) }
     }
     AsyncFunction("lastLocation") { maxAgeMs: Double, timeoutMs: Double, promise: Promise ->
       val context = appContext.reactContext ?: return@AsyncFunction promise.resolve(null)
