@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bankDraft, readBankMessage, referenceWindow } from './bank-message';
+import { bankDraft, draftFromParams, readBankMessage, referenceWindow, sharedBankText } from './bank-message';
 
 const now = new Date('2026-12-25T18:32:14.123Z'); // Just after midnight in India.
 const samples = [
@@ -67,4 +67,32 @@ test('draft contains only editable hints and the day window crosses year boundar
     amount: '2300.5', time: '2026-10-01 12:34', reference: '000000000006', focus: 'payee',
   });
   assert.deepEqual(referenceWindow('2025-12-31T18:30:00Z'), { startDate: '2025-12-31', endDate: '2026-01-02' });
+});
+
+test('a share must be a single, bounded plain text payload', () => {
+  const item = { shareType: 'text', mimeType: 'text/plain', value: 'Paid ₹33' };
+  assert.equal(sharedBankText([item]), item.value);
+  for (const payload of [null, [], [null], [item, item], [{ ...item, shareType: 'url' }],
+    [{ ...item, mimeType: 'text/html' }], [{ ...item, value: 42 }], [{ ...item, value: 'content://file' }],
+    [{ ...item, value: item.value.padEnd(4001) }]])
+    assert.equal(sharedBankText(payload), '');
+});
+
+test('only valid draft fields prefill Add and malformed or future links keep defaults', () => {
+  const hints = bankDraft(readBankMessage(samples[6][0], now));
+  const draft = draftFromParams(hints, now);
+  assert.equal(draft.time, hints.time);
+  assert.equal(draft.amount, hints.amount);
+  assert.equal(draft.reference, hints.reference);
+  assert.deepEqual(draftFromParams({ ...hints, focus: undefined }, now), draftFromParams({}, now));
+  assert.deepEqual(draftFromParams({
+    focus: 'payee', amount: '1,23', reference: 'bad', time: '2026-12-26 09:00',
+  }, now), draftFromParams({}, now));
+});
+
+test('compact balance labels and reversal notices never supply a payment from the balance', () => {
+  assert.equal(readBankMessage('A/c X0000 AvlBal INR 999.00', now).amount, null);
+  assert.equal(readBankMessage('A/c X0000 UPI debit reversed for INR 50.00. Bal INR 1000.00.', now).kind, 'money_in');
+  assert.equal(readBankMessage('A/c X0000 credited INR 42.00 thru UPI.AvlBal INR 999.00', now).kind, 'money_in');
+  assert.equal(readBankMessage('Paid Rs 50. Transaction ID: 000000000012', now).reference, '000000000012');
 });
