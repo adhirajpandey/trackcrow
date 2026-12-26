@@ -58,6 +58,16 @@ def check_libraries(artifact, temp):
         raise SystemExit(f"Missing 64-bit ABI in {abis}")
 
 
+def check_kept_resources(apk):
+    # expo-sharing reads this by name. Resource shrinking drops it unless the keep file holds it.
+    scheme = subprocess.run(
+        ["apkanalyzer", "resources", "value", "--config", "default", "--type", "string", "--name", "share_into_scheme", apk],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    if not scheme:
+        raise SystemExit("share_into_scheme is missing, so sharing a message to the app would do nothing")
+
+
 def check(artifact, temp):
     apk = artifact
     if artifact.suffix == ".aab":
@@ -71,6 +81,7 @@ def check(artifact, temp):
         with ZipFile(archive) as apks:
             apk = Path(apks.extract("universal.apk", temp))
     check_manifest(output("apkanalyzer", "manifest", "print", apk))
+    check_kept_resources(apk)
     subprocess.run(["zipalign", "-c", "-P", "16", "4", apk], check=True)
     check_libraries(artifact, temp)
     print("Play artifact checks passed")

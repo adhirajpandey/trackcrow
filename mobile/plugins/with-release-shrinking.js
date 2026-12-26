@@ -1,7 +1,15 @@
 // Shrinks, optimises and obfuscates release builds with R8, and drops the resources nothing uses.
 // R8 writes mapping.txt and the build writes native debug symbols, which are needed to read a crash.
 // They are build outputs: keep them with the release, never in Git. See docs/android.md.
-const { withAppBuildGradle, withGradleProperties } = require('expo/config-plugins');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { withAppBuildGradle, withDangerousMod, withGradleProperties } = require('expo/config-plugins');
+
+// expo-sharing looks this one up by name, which the shrinker can't see. Without it a shared message opens the app
+// and is lost. scripts/check-play.py looks for it in the finished app.
+const KEEP = `<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/share_into_scheme" />
+`;
 
 const PROPERTIES = {
   'android.enableMinifyInReleaseBuilds': 'true',
@@ -37,6 +45,12 @@ module.exports = function withReleaseShrinking(config) {
     ];
     return result;
   });
+  config = withDangerousMod(config, ['android', async (result) => {
+    const raw = path.join(result.modRequest.platformProjectRoot, 'app/src/main/res/raw');
+    await fs.mkdir(raw, { recursive: true });
+    await fs.writeFile(path.join(raw, 'trackcrow_keep.xml'), KEEP);
+    return result;
+  }]);
   return withAppBuildGradle(config, (result) => {
     result.modResults.contents = shrinkRelease(result.modResults.contents);
     return result;

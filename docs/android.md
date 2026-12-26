@@ -317,7 +317,7 @@ The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. C
 
 ### Code shrinking and crash symbols
 
-R8 shrinks, optimises and obfuscates every release build, and unused resources are dropped (`plugins/with-release-shrinking.js`). Development builds are not shrunk, so test a change to native code, a native dependency or a keep rule on a release build. Libraries bring their own keep rules. Add one to the plugin only when a release build fails without it, as narrow as it can be and with its reason.
+R8 shrinks, optimises and obfuscates every release build, and unused resources are dropped (`plugins/with-release-shrinking.js`). Development builds are not shrunk, so test a change to native code, a native dependency or a keep rule on a release build. Libraries bring their own keep rules. Add one to the plugin only when a release build fails without it, as narrow as it can be and with its reason. Resources looked up by name in Kotlin or Java need a line in its `KEEP` file: the shrinker can't see that use, and sharing a message into the app broke that way once.
 
 Each release build also writes what is needed to read its crashes. Keep both files with the APK, outside Git, because they match only that build:
 
