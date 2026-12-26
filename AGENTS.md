@@ -9,7 +9,8 @@
 - `src/server/auth/` and `src/server/api/`: session helpers and shared API response helpers.
 - `src/lib/` and `src/common/`: cross-cutting utilities (auth, logger, Prisma client, parsers, shared helpers).
 - `prisma/`: schema, migration history, and `seed.sql` for the local database; update the schema and migrations for any data-model change.
-- `docs/`: active docs live flat at the top level (`architecture.md`, `api.md`, `data-model.md`, `development.md`, `roadmap.md`); historical material lives in `docs/archive/`.
+- `mobile/`: the Android app, a separate package with its own commands and checks. Read `mobile/AGENTS.md` before changing it.
+- `docs/`: active docs live flat at the top level (`architecture.md`, `api.md`, `data-model.md`, `android.md`, `state-machines.md`, `development.md`, `roadmap.md`).
 - `public/`: static assets. `scripts/` contains the local database reset and test scripts, screenshot automation, and data utilities.
 - `docker-compose.yml`: local Postgres 17 for development and tests.
 
@@ -54,7 +55,7 @@
 ## Docs Maintenance
 - Keep active docs implementation-grounded and update them with the code change, not afterward.
 - Update `docs/api.md` for HTTP contract changes, `docs/data-model.md` for Prisma/entity changes, `docs/architecture.md` for structural boundary changes, `docs/development.md` for workflow/tooling changes, and `docs/roadmap.md` for status/priority changes.
-- Archive superseded plans and reviews in `docs/archive/` instead of mixing them into active docs.
+- Delete superseded plans and reviews; Git history keeps them.
 
 ## Commit & Pull Request Guidelines
 - Follow the existing commit style: `<type>(<scope>): <summary>` (examples: `feat(transactions): ...`, `fix(route.ts): ...`, `docs(README.md): ...`).

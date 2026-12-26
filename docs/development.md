@@ -239,7 +239,7 @@ Apply `20260915_track_accounts` during a coordinated write pause after taking a 
 - Update `docs/architecture.md` when route surfaces, module boundaries, or data flow changes.
 - Update `docs/development.md` when setup, scripts, or contributor workflow changes.
 - Update `docs/roadmap.md` when priorities or product status change.
-- Move superseded plans and reviews into `docs/archive/` instead of extending live docs with historical context.
+- Delete superseded plans and reviews; Git history keeps them.
 
 ## Android development app
 
