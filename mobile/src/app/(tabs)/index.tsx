@@ -24,7 +24,7 @@ import { fetchPeriodSpending } from '../../lib/api/dashboard';
 import { useCredentials } from '../../lib/credentials';
 import { formatCurrency, getMonthToDate } from '../../lib/format';
 import { onboarding } from '../../lib/onboarding';
-import { collapseOverviewErrors, reviewSplit } from '../../lib/overview';
+import { collapseOverviewErrors, reviewCounts, reviewSplit, type ReviewCounts } from '../../lib/overview';
 import { monthPace } from '../../lib/pace';
 import { queryKeys } from '../../lib/query-keys';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
@@ -89,21 +89,13 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
     queryKey: queryKeys.transactions(c.apiUrl, recentFilters),
     queryFn: ({ signal }) => fetchRecentTransactions(c, RECENT, signal),
   });
-  const toFile = allTime.data?.uncategorizedCount ?? 0;
-  const split = reviewSplit(
-    {
-      count: allTime.data?.uncategorizedCount,
-      isPending: allTime.isPending,
-      isFetching: allTime.isFetching,
-      isError: allTime.isError,
-    },
-    {
-      count: summary.data?.uncategorizedCount,
-      isPending: summary.isPending,
-      isFetching: summary.isFetching,
-      isError: summary.isError,
-    },
+  const [shownCounts, setShownCounts] = useState<ReviewCounts | null>(null);
+  const counts = reviewCounts(
+    shownCounts,
+    { ...allTime, count: allTime.data?.uncategorizedCount },
+    { ...summary, count: summary.data?.uncategorizedCount },
   );
+  if (counts !== shownCounts) setShownCounts(counts);
   const options = useTransactionOptions(c);
   const filing = useFiling(c, options.categories.data ?? []);
 
@@ -231,9 +223,9 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
         <InlineError message={errors.sections.summary} onRetry={() => void summary.refetch()} />
       ) : null}
 
-      {toFile > 0 ? (
+      {counts && counts.total > 0 ? (
         <View style={styles.section}>
-          <ReviewCard count={toFile} detail={split} />
+          <ReviewCard count={counts.total} detail={reviewSplit(counts)} />
         </View>
       ) : null}
 

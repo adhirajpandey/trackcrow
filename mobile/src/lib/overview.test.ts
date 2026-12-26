@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { ApiError, OFFLINE_MESSAGE, TIMEOUT_MESSAGE } from './api/client';
-import { collapseOverviewErrors, reviewSplit } from './overview';
+import { collapseOverviewErrors, reviewCounts, reviewSplit } from './overview';
 
 const offline = () => new ApiError(OFFLINE_MESSAGE, null, 'NETWORK');
 const timeout = () => new ApiError(TIMEOUT_MESSAGE, null, 'TIMEOUT');
@@ -132,34 +132,40 @@ test('keeps unrelated section errors visible alongside a collapsed banner or eac
 });
 
 test('formats the monthly review split for mixed, current-only, and earlier-only counts', () => {
-  assert.equal(reviewSplit({ count: 140 }, { count: 76 }), '76 this month, 64 earlier');
-  assert.equal(reviewSplit({ count: 140 }, { count: 140 }), 'All from this month');
-  assert.equal(reviewSplit({ count: 1 }, { count: 1 }), 'All from this month');
-  assert.equal(reviewSplit({ count: 140 }, { count: 0 }), 'All from earlier months');
-  assert.equal(reviewSplit({ count: 1 }, { count: 0 }), 'All from earlier months');
+  assert.equal(reviewSplit({ total: 140, month: 76 }), '76 this month, 64 earlier');
+  assert.equal(reviewSplit({ total: 140, month: 140 }), 'All from this month');
+  assert.equal(reviewSplit({ total: 1, month: 0 }), 'All from earlier months');
+  assert.equal(reviewSplit({ total: 140 }), null);
+  assert.equal(reviewSplit({ total: 0, month: 0 }), null);
 });
 
-test('withholds the review split while either summary is loading, failed out of step, or inconsistent', () => {
-  assert.equal(reviewSplit({ count: 140 }, { count: undefined, isPending: true }), null);
-  assert.equal(reviewSplit({ count: undefined, isPending: true }, { count: 76 }), null);
-  assert.equal(reviewSplit({ count: 140 }, { count: undefined, isError: true }), null);
-  assert.equal(reviewSplit({ count: 140, isError: false }, { count: 76, isError: true }), null);
-  assert.equal(reviewSplit({ count: 140, isError: true }, { count: 76, isError: false }), null);
-  assert.equal(reviewSplit({ count: 139, isFetching: false }, { count: 76, isFetching: true }), null);
-  assert.equal(reviewSplit({ count: 140, isFetching: true }, { count: 75, isFetching: false }), null);
-  assert.equal(reviewSplit({ count: 140 }, { count: 141 }), null);
-  assert.equal(reviewSplit({ count: 0 }, { count: 0 }), null);
-  assert.equal(reviewSplit({ count: 10 }, { count: -1 }), null);
-  assert.equal(reviewSplit({ count: 10.5 }, { count: 5 }), null);
+test('the review card shows the total first and adds the split once both figures belong together', () => {
+  assert.equal(reviewCounts(null, { count: undefined, isPending: true }, { count: 76 }), null);
+  const first = reviewCounts(null, { count: 140 }, { count: undefined, isPending: true, isFetching: true });
+  assert.deepEqual(first, { total: 140, month: undefined });
+  const both = reviewCounts(first, { count: 140 }, { count: 76 });
+  assert.deepEqual(both, { total: 140, month: 76 });
+  assert.equal(reviewCounts(both, { count: 140 }, { count: 76 }), both, 'same figures keep the same object');
 });
 
-test('keeps a previously loaded review split when both summaries stay in sync', () => {
-  assert.equal(
-    reviewSplit({ count: 140, isError: true }, { count: 76, isError: true }),
-    '76 this month, 64 earlier',
-  );
-  assert.equal(
-    reviewSplit({ count: 140, isFetching: true }, { count: 76, isFetching: true }),
-    '76 this month, 64 earlier',
+test('a refresh keeps the last matching pair until both new figures are in', () => {
+  const shown = { total: 140, month: 76 };
+  assert.equal(reviewCounts(shown, { count: 140, isFetching: true }, { count: 76, isFetching: true }), shown);
+  assert.equal(reviewCounts(shown, { count: 139 }, { count: 76, isFetching: true }), shown);
+  assert.deepEqual(reviewCounts(shown, { count: 139 }, { count: 75 }), { total: 139, month: 75 });
+  assert.equal(reviewCounts(shown, { count: 139 }, { count: 76, isError: true }), shown);
+  assert.equal(reviewCounts(shown, { count: 140, isError: true }, { count: 76, isError: true }), shown);
+});
+
+test('a split that cannot be right is left out', () => {
+  assert.deepEqual(reviewCounts(null, { count: 3 }, { count: 4 }), { total: 3, month: undefined });
+  assert.deepEqual(reviewCounts(null, { count: 3 }, { count: 2, isError: true }), { total: 3, month: undefined });
+});
+
+test('a new month drops the old split at once', () => {
+  const shown = { total: 140, month: 76 };
+  assert.deepEqual(
+    reviewCounts(shown, { count: 140 }, { count: undefined, isPending: true, isFetching: true }),
+    { total: 140, month: undefined },
   );
 });

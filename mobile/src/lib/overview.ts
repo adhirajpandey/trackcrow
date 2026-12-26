@@ -94,25 +94,33 @@ export type SummaryCountState = {
   isFetching?: boolean;
   isError?: boolean;
 };
+/** `month` is missing until this month's own figure has loaded. */
+export type ReviewCounts = { total: number; month?: number };
 
 /**
- * Splits the all-time to-file count into this month vs earlier using the two Overview summaries.
- * Returns null whenever either summary is missing, loading out of step, failed out of step, or
- * inconsistent (such as thisMonth > total after a mid-refresh arrival), so a wrong split never shows.
+ * The to-file counts the review card shows. The all-time and monthly figures load separately, so while
+ * one is newer than the other the card keeps the last pair that belonged together. That way it never
+ * shows a wrong split, and never blinks on a refresh.
  */
-export function reviewSplit(
+export function reviewCounts(
+  shown: ReviewCounts | null,
   allTime: SummaryCountState,
   thisMonth: SummaryCountState,
-): string | null {
-  if (allTime.isPending || thisMonth.isPending) return null;
-  if (Boolean(allTime.isFetching) !== Boolean(thisMonth.isFetching)) return null;
-  if (Boolean(allTime.isError) !== Boolean(thisMonth.isError)) return null;
-  const total = allTime.count;
-  const current = thisMonth.count;
-  if (total === undefined || current === undefined) return null;
-  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(current)) return null;
-  if (total <= 0 || current < 0 || current > total) return null;
-  if (current === total) return 'All from this month';
-  if (current === 0) return 'All from earlier months';
-  return `${current} this month, ${total - current} earlier`;
+): ReviewCounts | null {
+  const { count: total } = allTime;
+  if (total === undefined) return shown;
+  const outOfStep =
+    Boolean(allTime.isFetching) !== Boolean(thisMonth.isFetching) ||
+    Boolean(allTime.isError) !== Boolean(thisMonth.isError);
+  const month = thisMonth.isPending ? undefined : thisMonth.count;
+  if (month !== undefined && outOfStep && shown?.month !== undefined) return shown;
+  const next = month === undefined || outOfStep || month > total ? undefined : month;
+  return shown?.total === total && shown.month === next ? shown : { total, month: next };
+}
+
+export function reviewSplit({ total, month }: ReviewCounts): string | null {
+  if (month === undefined || total <= 0) return null;
+  if (month === total) return 'All from this month';
+  if (month === 0) return 'All from earlier months';
+  return `${month} this month, ${total - month} earlier`;
 }
