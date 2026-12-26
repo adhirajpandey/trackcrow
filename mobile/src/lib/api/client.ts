@@ -32,27 +32,69 @@ export function normalizeApiUrl(value: string): string {
   return url.toString().replace(/\/+$/, '');
 }
 
-function errorForStatus(status: number): ApiError {
-  if (status === 401)
-    return new ApiError('Your sign-in has expired or was revoked. Sign in again.', status);
-  if (status === 403) return new ApiError('This sign-in does not have permission for this action.', status);
-  if (status === 503) return new ApiError('TrackCrow is temporarily unavailable. Try again shortly.', status);
-  return new ApiError(`TrackCrow returned an error (HTTP ${status}).`, status);
+export const OFFLINE_MESSAGE = "Can't reach TrackCrow. Check your internet connection.";
+export const OFFLINE_CONNECTION_MESSAGE =
+  "Can't reach TrackCrow. Check your internet connection and server URL.";
+export const TIMEOUT_MESSAGE = 'TrackCrow took too long to reply. Try again.';
+export const TIMEOUT_CONNECTION_MESSAGE =
+  'TrackCrow took too long to reply. Check your connection and server URL.';
+export const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Try again.';
+
+const REQUEST_TIMEOUT_MS = 20_000;
+
+export function isNetworkError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === null && error.code !== 'TIMEOUT';
 }
 
-export async function send(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+export function isTimeoutError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === null && error.code === 'TIMEOUT';
+}
+
+export function formatApiError(error: unknown, options?: { serverUrlHint?: boolean }): string {
+  if (error instanceof ApiError) {
+    if (options?.serverUrlHint && error.status === null) {
+      return error.code === 'TIMEOUT' ? TIMEOUT_CONNECTION_MESSAGE : OFFLINE_CONNECTION_MESSAGE;
+    }
+    return error.message.trim() || FALLBACK_ERROR_MESSAGE;
+  }
+  if (error instanceof Error) {
+    return error.message.trim() || FALLBACK_ERROR_MESSAGE;
+  }
+  return FALLBACK_ERROR_MESSAGE;
+}
+
+function errorForStatus(status: number): ApiError {
+  if (status === 401) return new ApiError('Your sign-in expired. Sign in again.', status);
+  if (status === 403) return new ApiError("This sign-in doesn't have permission for this action.", status);
+  if (status === 429) return new ApiError('Too many requests. Wait a moment and try again.', status);
+  if (status === 503) return new ApiError('TrackCrow is unavailable right now. Try again in a moment.', status);
+  if (status >= 500) return new ApiError('TrackCrow is having trouble right now. Try again in a moment.', status);
+  return new ApiError(FALLBACK_ERROR_MESSAGE, status);
+}
+
+export async function send(
+  url: string,
+  init: RequestInit,
+  signal?: AbortSignal,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
   const controller = new AbortController();
+  let timedOut = false;
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort);
   if (signal?.aborted) controller.abort();
-  const timeout = setTimeout(abort, 20000);
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   try {
     const response = await fetch(url, { ...init, signal: controller.signal, credentials: 'omit' });
     if (!response.ok) debugLog.write('api.error', { status: response.status, path: debugPath(new URL(url).pathname) }, 'error');
     return response;
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError('Could not reach TrackCrow. Check your connection and server URL.', null);
+    if (timedOut) throw new ApiError(TIMEOUT_MESSAGE, null, 'TIMEOUT');
+    throw new ApiError(OFFLINE_MESSAGE, null, 'NETWORK');
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -63,7 +105,7 @@ export async function readJson<T>(response: Response): Promise<T> {
   try {
     return (await response.json()) as T;
   } catch {
-    throw new ApiError('TrackCrow returned an unreadable response.', response.status);
+    throw new ApiError('TrackCrow sent an unexpected reply. Try again.', response.status);
   }
 }
 
@@ -84,12 +126,10 @@ export async function responseError(response: Response): Promise<ApiError> {
   } catch {
     /* Empty or non-JSON error. */
   }
+  const bodyMessage = typeof body.message === 'string' && body.message.trim() ? body.message.trim() : undefined;
+  const useFallback = response.status === 401 || response.status === 403 || response.status >= 500;
   return new ApiError(
-    response.status === 401 || response.status === 403
-      ? fallback.message
-      : typeof body.message === 'string'
-        ? body.message
-        : fallback.message,
+    useFallback ? fallback.message : (bodyMessage ?? fallback.message),
     response.status,
     typeof body.code === 'string' ? body.code : undefined,
     body.issues,

@@ -7,11 +7,11 @@ import { EmptyState } from '../empty-state';
 import { fetchSummary } from '../../lib/api/dashboard';
 import { fetchCategories } from '../../lib/api/categories';
 import { fetchAccounts } from '../../lib/api/accounts';
-import type { Credentials } from '../../lib/api/client';
+import { formatApiError, type Credentials } from '../../lib/api/client';
 import { useCredentials } from '../../lib/credentials';
 import { queryKeys } from '../../lib/query-keys';
-export function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Something went wrong. Try again.';
+export function errorMessage(error: unknown, options?: { serverUrlHint?: boolean }) {
+  return formatApiError(error, options);
 }
 export function TransactionSession({ children }: { children: (credentials: Credentials) => ReactNode }) {
   const { state } = useCredentials();

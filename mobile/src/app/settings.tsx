@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { FormField, FormInput } from '../components/form-controls';
 import { StackScreen } from '../components/screen';
 import { TokenSignIn } from '../components/token-sign-in';
+import { errorMessage } from '../components/transactions/shared';
 import { Button, InfoNote, type } from '../components/ui';
 import { DEFAULT_API_URL } from '../lib/api/client';
 import { useCredentials } from '../lib/credentials';
@@ -34,7 +35,7 @@ export default function SettingsScreen() {
       if (result.status === 'signed-in') connected();
       else setBusy(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not sign in to TrackCrow.');
+      setError(errorMessage(caught, { serverUrlHint: advanced }));
       setBusy(false);
     }
   }

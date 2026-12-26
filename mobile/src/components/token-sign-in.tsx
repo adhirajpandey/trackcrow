@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useCredentials } from '../lib/credentials';
 import { FormField, FormInput } from './form-controls';
+import { errorMessage } from './transactions/shared';
 import { Button } from './ui';
 
 export function TokenSignIn({
@@ -25,7 +26,7 @@ export function TokenSignIn({
       // The screen closes from here, so it is left as it is.
       onConnected();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not connect to TrackCrow.');
+      setError(errorMessage(caught, { serverUrlHint: true }));
       setBusy(false);
     }
   }
