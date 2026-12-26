@@ -178,49 +178,18 @@ export function stepBack(
   return next;
 }
 
-export type SetupProgress = {
-  current: number;
-  total: number;
-  percent: number;
-  label: string;
+/** The number is the stage, which never changes while someone is in setup. The bar moves at every step. */
+const stages: Record<SetupStep, { stage: number; percent: number }> = {
+  welcome: { stage: 1, percent: 20 },
+  sms: { stage: 2, percent: 40 },
+  unsupported: { stage: 2, percent: 50 },
+  permission: { stage: 2, percent: 50 },
+  location: { stage: 2, percent: 60 },
+  accounts: { stage: 3, percent: 80 },
+  done: { stage: 3, percent: 100 },
 };
 
-export function setupProgress(
-  step: SetupStep,
-  {
-    smsSupported,
-    mode,
-    history,
-  }: { smsSupported: boolean; mode: SetupState['mode']; history: SetupStep[] },
-): SetupProgress {
-  if (!smsSupported) {
-    const current = step === 'welcome' ? 1 : 2;
-    return { current, total: 2, percent: current === 1 ? 50 : 100, label: `Step ${current} of 2` };
-  }
-  const hasLocation = history.includes('location') || mode === 'sms';
-  const shownAccounts = history.includes('accounts') && (step === 'accounts' || history.includes('done'));
-  let current: number;
-  let total: number;
-  if (step === 'welcome') {
-    current = 1;
-    total = 3;
-  } else if (step === 'sms' || step === 'unsupported' || step === 'permission') {
-    current = 2;
-    total = 3;
-  } else if (step === 'location') {
-    current = 3;
-    total = 4;
-  } else if (step === 'accounts') {
-    current = hasLocation ? 4 : 3;
-    total = current + 1;
-  } else {
-    total = 3 + (hasLocation ? 1 : 0) + (shownAccounts ? 1 : 0);
-    current = total;
-  }
-  return {
-    current,
-    total,
-    percent: Math.round((current / total) * 100),
-    label: `Step ${current} of ${total}`,
-  };
+export function setupProgress(step: SetupStep, smsSupported: boolean) {
+  if (smsSupported) return { percent: stages[step].percent, label: `Step ${stages[step].stage} of 3` };
+  return step === 'welcome' ? { percent: 50, label: 'Step 1 of 2' } : { percent: 100, label: 'Step 2 of 2' };
 }

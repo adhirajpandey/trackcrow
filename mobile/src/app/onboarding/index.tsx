@@ -92,7 +92,7 @@ export default function OnboardingScreen() {
     enabled: ready && Boolean(credentials) && smsSupported && history.at(-1) === 'accounts',
   });
   const step = setupStep(history, Boolean(credentials), accounts.data, smsSupported);
-  const progress = setupProgress(step, { smsSupported, mode, history });
+  const progress = setupProgress(step, smsSupported);
   const barWidth = useSharedValue(progress.percent);
 
   useEffect(() => {

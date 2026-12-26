@@ -413,7 +413,7 @@ function NoPayments({
       <EmptyState
         icon={SearchX}
         title="No payments match"
-        message="Try another name, note or reference."
+        message="Try another name or note."
         action={{ label: 'Clear search', onPress: onClearSearch }}
       />
     );

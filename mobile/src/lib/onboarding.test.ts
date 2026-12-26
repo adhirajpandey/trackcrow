@@ -166,43 +166,15 @@ test('manual-only builds skip SMS steps and report two-step progress', () => {
   assert.equal(privacyPolicyUrl('https://example.com/'), 'https://example.com/privacy');
   assert.equal(setupStep([], false, undefined, false), 'welcome');
   assert.equal(setupStep([], true, undefined, false), 'done');
-  assert.deepEqual(setupProgress('welcome', { smsSupported: false, mode: 'manual', history: [] }), {
-    current: 1,
-    total: 2,
-    percent: 50,
-    label: 'Step 1 of 2',
-  });
-  assert.deepEqual(setupProgress('done', { smsSupported: false, mode: 'manual', history: [] }), {
-    current: 2,
-    total: 2,
-    percent: 100,
-    label: 'Step 2 of 2',
-  });
+  assert.deepEqual(setupProgress('welcome', false), { percent: 50, label: 'Step 1 of 2' });
+  assert.deepEqual(setupProgress('done', false), { percent: 100, label: 'Step 2 of 2' });
 });
 
-test('setupProgress advances monotonically on manual and SMS paths', () => {
-  const manualSteps = [
-    setupProgress('welcome', { smsSupported: true, mode: 'manual', history: [] }),
-    setupProgress('sms', { smsSupported: true, mode: 'manual', history: [] }),
-    setupProgress('done', { smsSupported: true, mode: 'manual', history: ['accounts'] }),
-  ];
+test('setup keeps one step count while the bar moves forward on every screen', () => {
+  const path = (['welcome', 'sms', 'location', 'accounts', 'done'] as const).map((step) => setupProgress(step, true));
   assert.deepEqual(
-    manualSteps.map((item) => item.label),
-    ['Step 1 of 3', 'Step 2 of 3', 'Step 3 of 3'],
+    path.map((item) => item.label),
+    ['Step 1 of 3', 'Step 2 of 3', 'Step 2 of 3', 'Step 3 of 3', 'Step 3 of 3'],
   );
-
-  const smsSteps = [
-    setupProgress('welcome', { smsSupported: true, mode: 'manual', history: [] }),
-    setupProgress('sms', { smsSupported: true, mode: 'manual', history: [] }),
-    setupProgress('location', { smsSupported: true, mode: 'sms', history: ['location'] }),
-    setupProgress('accounts', { smsSupported: true, mode: 'sms', history: ['location', 'accounts'] }),
-    setupProgress('done', { smsSupported: true, mode: 'sms', history: ['location', 'accounts', 'done'] }),
-  ];
-  assert.deepEqual(
-    smsSteps.map((item) => item.label),
-    ['Step 1 of 3', 'Step 2 of 3', 'Step 3 of 4', 'Step 4 of 5', 'Step 5 of 5'],
-  );
-  for (let i = 1; i < smsSteps.length; i++) {
-    assert.ok(smsSteps[i].percent > smsSteps[i - 1].percent);
-  }
+  for (let i = 1; i < path.length; i++) assert.ok(path[i].percent > path[i - 1].percent);
 });
