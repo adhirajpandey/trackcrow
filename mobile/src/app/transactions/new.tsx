@@ -18,6 +18,7 @@ import { CategoryMark, paymentTypes } from '../../components/category-mark';
 import { CategorySheet } from '../../components/category-sheet';
 import { ChoiceChip } from '../../components/choice-chip';
 import { ConfirmDialog } from '../../components/confirm-dialog';
+import { useExpensePlace } from '../../components/expense-place';
 import { StackScreen } from '../../components/screen';
 import { StickySaveBar } from '../../components/sticky-save-bar';
 import { useToast } from '../../components/toast-host';
@@ -83,6 +84,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   const [chosenAccount, setChosenAccount] = useState<string | null>();
   const [texts, setTexts] = useState({ remarks: '', reference: start.reference, locationRaw: '' });
   const [more, setMore] = useState(Boolean(start.reference));
+  const here = useExpensePlace(time, params.focus !== 'payee');
   const [field, setField] = useState<PaymentField | null>(null);
   const [picker, setPicker] = useState<'payee' | 'category' | null>(params.focus === 'payee' ? 'payee' : null);
   const [discarding, setDiscarding] = useState(false);
@@ -112,6 +114,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
     categoryUuid: category?.categoryUuid ?? null,
     subcategoryUuid: category?.subcategoryUuid ?? null,
     ...texts,
+    locationRaw: texts.locationRaw || here.place,
   });
 
   // Someone new is added together with the expense, so a discarded form leaves nobody behind. The ref
@@ -337,15 +340,16 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
               onPress={() => openField('reference')}
             />
           ) : null}
-          {more ? (
+          {more || here.place ? (
             <DetailRow
               label="Place"
-              value={texts.locationRaw}
+              value={texts.locationRaw || (here.place ? 'Where you are now' : '')}
               disabled={locked}
               onPress={() => openField('locationRaw')}
             />
           ) : null}
         </Group>
+        {(more || here.place) && !texts.locationRaw && !locked ? here.actions : null}
         {accounts.isError ? (
           <InlineError message={errorMessage(accounts.error)} onRetry={() => void accounts.refetch()} />
         ) : null}

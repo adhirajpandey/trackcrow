@@ -4,6 +4,7 @@ import { getConfig } from 'expo/config';
 
 const permissions = ['RECEIVE_SMS', 'WAKE_LOCK', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION',
   'ACCESS_BACKGROUND_LOCATION'].map((name) => 'android.permission.' + name);
+const onScreenLocation = permissions.slice(2, 4);
 
 for (const variant of ['production', 'development', 'play']) {
   test(`resolved Expo permissions and SMS capability for ${variant}`, (t) => {
@@ -16,9 +17,9 @@ for (const variant of ['production', 'development', 'play']) {
     const { exp } = getConfig(process.cwd());
     const sms = variant !== 'play';
     assert.equal(exp.android?.package, variant === 'development' ? 'app.trackcrow.mobile.dev' : 'app.trackcrow.mobile');
-    assert.deepEqual(exp.android?.permissions, sms ? permissions : []);
+    assert.deepEqual(exp.android?.permissions, sms ? permissions : onScreenLocation);
     assert.deepEqual(exp.android?.blockedPermissions, ['android.permission.READ_SMS', 'android.permission.RECORD_AUDIO',
-      ...(sms ? [] : [...permissions, 'android.permission.SYSTEM_ALERT_WINDOW',
+      ...(sms ? [] : [permissions[0], permissions[1], permissions[4], 'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT'])]);
     assert.equal(exp.extra?.bankSms, sms);

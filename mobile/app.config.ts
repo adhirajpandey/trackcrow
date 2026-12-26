@@ -7,16 +7,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   }
   const base = config as ExpoConfig;
   const extra = { ...base.extra, bankSms: variant !== 'play' };
+  // The Play build can save where an expense was paid while its form is open, never in the background.
+  const permissions = base.android?.permissions ?? [];
+  const onScreenLocation = ['android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'];
   if (variant === 'play') return {
     ...base,
     extra,
     plugins: base.plugins?.filter((plugin) => plugin !== './plugins/with-sms-ingestion'),
     android: {
       ...base.android,
-      permissions: [],
+      permissions: permissions.filter((name) => onScreenLocation.includes(name)),
       blockedPermissions: [
         ...(base.android?.blockedPermissions ?? []),
-        ...(base.android?.permissions ?? []),
+        ...permissions.filter((name) => !onScreenLocation.includes(name)),
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',
         'android.permission.WRITE_EXTERNAL_STORAGE',

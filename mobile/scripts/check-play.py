@@ -11,6 +11,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 PACKAGE = "app.trackcrow.mobile"
 ALLOWED = {
     "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.VIBRATE", PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 # Google Play asks for 16 KB pages on 64-bit devices only; the NDK keeps 32-bit libraries at 4 KB.

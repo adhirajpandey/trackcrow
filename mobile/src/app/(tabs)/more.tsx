@@ -22,6 +22,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Linking, View } from 'react-native';
 import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ExpensePlaceRow } from '../../components/expense-place';
 import { PaymentLocationRow } from '../../components/payment-location';
 import { TabScreen } from '../../components/screen';
 import { useRuleCount } from '../../components/rules/use-rule-count';
@@ -152,7 +153,7 @@ export default function MoreScreen() {
             />
           ))}
         </Section>
-        <Section title="Import">
+        <Section title={bankSms ? 'Import' : 'Adding payments'}>
           {!bankSms ? null : setup.ready && sms.ready ? (
             <Row
               title="Bank SMS"
@@ -172,6 +173,7 @@ export default function MoreScreen() {
           )}
           {bankSms ? <PaymentLocationRow /> : null}
           <Row title="Paste a bank message" icon={ClipboardPaste} onPress={() => router.push('/transactions/message')} />
+          {bankSms ? null : <ExpensePlaceRow />}
         </Section>
         <Section title="App">
           {bankSms ? <Row title="Run setup again" icon={RotateCcw} onPress={restart} /> : null}

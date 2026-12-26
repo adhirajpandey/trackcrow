@@ -1,6 +1,6 @@
 # TrackCrow on Google Play
 
-Release the manual ledger only. The Play build shares `app.trackcrow.mobile` with the standalone APK. It skips the SMS receiver, service, headless registration, permission setup, automatic location and Diagnostics. On upgrade it discards unsent alerts and the location preference. Synced history stays. Warn existing users before rollout.
+This build has no SMS permission. People add expenses by hand or paste or share a bank message. It shares `app.trackcrow.mobile` with the standalone APK and skips the SMS receiver, service, headless registration, permission setup, background location and Diagnostics. Location is optional and foreground only: it saves where the phone is with an expense added by hand, after the person turns it on. On upgrade it discards unsent alerts and the payment location preference. Synced history stays. Warn existing users before rollout.
 
 ## Prepare the bundle
 
@@ -20,8 +20,10 @@ Inspect `android/app/build/outputs/bundle/release/app-release.aab` with `jarsign
 ## Draft Data safety answers
 
 - Collects data, yes. Google account creation and personal token access. Account identity and email are required for account management. Name and picture link depend on Google. Account deletion is available in More and on the web.
-- Financial data for app functionality includes purchase history, amount, time, recipient and payment method. Account labels, payment identifiers, remarks, typed places or coordinates, aliases and search terms are user supplied. Include financial information, user content, search history and applicable location categories. Stored ledger data is non-ephemeral.
-- No phone SMS collection, device location capture, bank requests or diagnostic uploads in Play. Local structured events stay on the device. Recheck all active tracks, SDKs, advertising and device identifiers.
+- Financial data for app functionality includes purchase history, amount, time, recipient and payment method. Account labels, payment identifiers, remarks, typed places, device coordinates (approximate or precise, optional), aliases and search terms are user supplied. Include financial information, user content, search history and applicable location categories. Stored ledger data is non-ephemeral.
+- Messages: the text of a bank message the person pastes or shares is sent to the server, read and discarded. Check whether that qualifies as ephemeral processing before answering.
+- Location is collected only in the foreground while an expense is being added, for app functionality, and only when the person asks for it or turns it on. No background location. Declare approximate and precise location.
+- No automatic SMS collection, bank requests or diagnostic uploads in Play. Local structured events stay on the device. Recheck all active tracks, SDKs, advertising and device identifiers.
 - Release server URLs require HTTPS outside loopback. Verify actual traffic, redirects, SDKs, logs and retention before certifying encryption or ephemeral processing. Assess sharing under [Google’s definitions](https://support.google.com/googleplay/android-developer/answer/10787469), including custom servers, Google, Maps, hosting and authorized apps. No independent audit claim.
 
 ## Draft listing
@@ -32,9 +34,9 @@ Inspect `android/app/build/outputs/bundle/release/app-release.aab` with `jarsign
 
 **Full description**
 
-Enter expenses in rupees and see your month’s spending. Add a recipient, payment method, account or note. Search past payments, review uncategorized expenses and compare spending by category or date.
+Enter expenses in rupees or paste a bank message, and see your month’s spending. Add a recipient, payment method, account or note. Search past payments, review uncategorized expenses and compare spending by category or date.
 
-Sign in with Google or connect to a TrackCrow server with an access token. A server connection is required to save and sync payments. This edition uses manual entry. It does not read bank messages or move money.
+Sign in with Google or connect to a TrackCrow server with an access token. A server connection is required to save and sync payments. TrackCrow doesn’t read your SMS inbox. It sees only the messages you paste or share, and it can’t move money.
 
 ## Still unverified
 
