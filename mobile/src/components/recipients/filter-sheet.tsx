@@ -18,10 +18,11 @@ const sorts = [
   ['totalAmount', 'Total paid'],
 ] as const;
 
-const orders = [
-  ['asc', 'Ascending'],
-  ['desc', 'Descending'],
-] as const;
+const orders = {
+  displayName: [['asc', 'A to Z'], ['desc', 'Z to A']],
+  transactionCount: [['desc', 'Most first'], ['asc', 'Fewest first']],
+  totalAmount: [['desc', 'Highest first'], ['asc', 'Lowest first']],
+} as const;
 
 export function RecipientFilterSheet({
   value,
@@ -155,7 +156,7 @@ export function RecipientFilterSheet({
         <View style={styles.group}>
           <Text style={type.label}>Order</Text>
           <View style={styles.chips}>
-            {orders.map(([sortOrder, label]) => (
+            {orders[draft.sortBy].map(([sortOrder, label]) => (
               <ChoiceChip
                 key={sortOrder}
                 label={label}
