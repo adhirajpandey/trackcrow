@@ -1,6 +1,6 @@
 import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
-import { jsonError } from "@/server/api/responses";
+import { fromServiceError, jsonError } from "@/server/api/responses";
 import { requireSessionUser } from "@/server/auth/session";
 import { resolveApiToken } from "@/server/modules/api-tokens/service";
 import { deleteAccount, getMe } from "@/server/modules/users/service";
@@ -22,7 +22,8 @@ export async function POST(request: Request) {
   const identity = authorization === null
     ? await requireSessionUser()
     : await resolveApiToken(authorization.match(/^Bearer\s+(\S+)$/i)?.[1] ?? "");
-  if (!identity.ok) return jsonError("Sign in again", 401);
+  if (!identity.ok)
+    return identity.error === "UNAUTHORIZED" ? jsonError("Sign in again", 401) : fromServiceError(identity);
   const { userUuid } = identity.data;
   if (userUuid !== body.data.account) return jsonError("Account changed", 403);
 
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
     const { idToken } = body.data;
     if (!audience || !idToken) return jsonError("Verify your Google account", 403);
     const me = await getMe({ userUuid });
+    if (!me.ok && me.error === "INTERNAL_ERROR") return fromServiceError(me);
     const ticket = await google.verifyIdToken({ audience, idToken }).catch(() => null);
     const payload = ticket?.getPayload();
     if (!me.ok || !payload?.email_verified || payload.email !== me.data.email)
