@@ -319,7 +319,7 @@ The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. C
 
 ### Share a release by link
 
-`/install` on the website explains how to install the app from a file, for people the operator knows. It isn't linked from other pages and asks search engines not to list it. Its button downloads `trackcrow.apk` from the newest GitHub release, so publish each release that people should get:
+`/install` on the website explains how to install the app from a file, for people the operator knows. It isn't linked from other pages and asks search engines not to list it. Its button opens `/install/trackcrow.apk`, which starts the download of `trackcrow.apk` from the newest GitHub release without showing GitHub, so publish each release that people should get:
 
 ```bash
 cp <release.apk> trackcrow.apk

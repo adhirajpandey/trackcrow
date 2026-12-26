@@ -16,11 +16,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Every Android release uploads its APK under this name, so the link always gives the newest one.
-const APK_URL = "https://github.com/adhirajpandey/trackcrow/releases/latest/download/trackcrow.apk";
-
-export default function InstallPage() {
-  const operator = process.env.PRIVACY_ENTITY;
+export default async function InstallPage({ searchParams }: { searchParams: Promise<{ download?: string }> }) {
+  const unavailable = (await searchParams).download === "unavailable";
   const contact = process.env.PRIVACY_CONTACT_EMAIL;
   return (
     <main className="mx-auto max-w-xl px-5 pb-16 pt-8 leading-7">
@@ -33,27 +30,22 @@ export default function InstallPage() {
         On an iPhone or a computer? <Link className="font-bold underline underline-offset-4" href="/login">Use TrackCrow on the web</Link>.
       </p>
 
-      <section aria-labelledby="before" className="mt-8 rounded-[10px] border-2 bg-[var(--paper-yellow)] p-5">
-        <h2 id="before" className="text-xl font-extrabold">Before you install</h2>
-        <p className="mt-2">
-          Your payments, and their locations if you turn that on, are saved on a server run by {operator ?? "the person who runs this site"}, who could technically see them.
-        </p>
-        <p className="mt-3">
-          The app isn’t on Google Play yet, and Google blocks apps that read texts when they come from anywhere else. To install it, you turn off one phone protection for a minute. Only do this if you know and trust the person who sent you this link.
-        </p>
-      </section>
+      <p className="mt-6 border-t-2 pt-6">
+        We’re getting TrackCrow ready for the Google Play Store. Until it’s there, installing it takes a few extra steps. Sorry for the inconvenience, and thanks for bearing with us.
+      </p>
 
       <ol className="mt-10 space-y-10">
         <Step number={1} title="Download the app">
           <p>Save the file, but don’t open it yet. It’s about 40 MB. If your browser says the file might be harmful, choose to download it anyway.</p>
           <Button asChild className="mt-4 min-h-14 w-full text-base">
-            <a href={APK_URL}><Download aria-hidden="true" className="h-5 w-5" />Download TrackCrow</a>
+            <a href="/install/trackcrow.apk"><Download aria-hidden="true" className="h-5 w-5" />Download TrackCrow</a>
           </Button>
+          {unavailable ? <p role="alert" className="mt-4 font-bold text-[#b42318]">The download isn’t working right now. Try again in a few minutes.</p> : null}
         </Step>
 
         <Step number={2} title="Turn off Play Protect">
           <p>
-            Open the <strong>Play Store</strong> and tap your photo, then <strong>Play Protect</strong>, then the settings icon at the top. Turn off <strong>Scan apps with Play Protect</strong>.
+            Open the <strong>Play Store</strong> and tap your photo, then <strong>Play Protect</strong>, then the settings icon at the top. Turn off <strong>Scan apps with Play Protect</strong>. Google blocks apps that read texts unless they come from the Play Store, so it has to be off for a minute.
           </p>
           <Sketch>
             <Row icon={<ShieldCheck className="h-5 w-5" />} label="Play Protect" end={<Ring><Settings className="h-5 w-5" /></Ring>} />
