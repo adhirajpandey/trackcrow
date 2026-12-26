@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { EllipsisVertical, KeyRound } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { openAppInfo } from '../../lib/android-setup';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { AccountNames, BankRequest } from '../../components/onboarding/forms';
 import {
@@ -17,6 +16,7 @@ import { StackScreen } from '../../components/screen';
 import { SelectSheet } from '../../components/select-sheet';
 import { useToast } from '../../components/toast-host';
 import { Button, HeaderIconButton, InlineError, Skeleton, type } from '../../components/ui';
+import { openAppInfo } from '../../lib/android-setup';
 import { fetchAccounts } from '../../lib/api/accounts';
 import { useCredentials } from '../../lib/credentials';
 import { debugLog } from '../../lib/debug-log';
@@ -36,6 +36,7 @@ import { queryKeys } from '../../lib/query-keys';
 import { readCachedSmsConfig } from '../../lib/sms-config';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { colors, radii } from '../../theme';
+import { pendingShare, subscribeToShare } from '../+native-intent';
 
 export default function OnboardingScreen() {
   const { state, signInWithGoogle } = useCredentials();
@@ -124,6 +125,8 @@ export default function OnboardingScreen() {
     [apiUrl],
   );
 
+  // A message shared before sign-in waits here, and the app opens it when setup ends.
+  const shared = Boolean(useSyncExternalStore(subscribeToShare, pendingShare, pendingShare));
   const canCancel = router.canGoBack() && onboarding.canCancel(apiUrl);
   const canStepBack = history.length > 0 && step !== 'welcome';
   const back = useCallback(() => {
@@ -245,6 +248,7 @@ export default function OnboardingScreen() {
       {!ready ? <Skeleton height={160} /> : null}
       {ready && step === 'welcome' ? (
         <Welcome
+          shared={shared}
           busy={busy}
           onContinue={() => void work(signIn)}
           onPrivacy={openPrivacy}
@@ -308,6 +312,7 @@ export default function OnboardingScreen() {
       ) : null}
       {ready && step === 'done' ? (
         <Done
+          shared={shared}
           busy={busy}
           automatic={mode === 'sms'}
           onAdd={() => void work(() => finish('add'))}

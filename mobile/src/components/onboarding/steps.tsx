@@ -77,7 +77,7 @@ function Facts({ items }: { items: [LucideIcon, string][] }) {
   );
 }
 
-export function Welcome({ busy, onContinue, onPrivacy }: Action & { onPrivacy: () => void }) {
+export function Welcome({ shared, busy, onContinue, onPrivacy }: Action & { shared: boolean; onPrivacy: () => void }) {
   return (
     <>
       <Text style={type.title}>Your payments, written down for you</Text>
@@ -85,6 +85,7 @@ export function Welcome({ busy, onContinue, onPrivacy }: Action & { onPrivacy: (
       <Text style={type.body}>
         TrackCrow turns bank messages into expenses, so you can see where your money goes.
       </Text>
+      {shared ? <Text style={type.strong}>Sign in first. Then we’ll add the payment you shared.</Text> : null}
       <Button label="Sign in with Google" disabled={busy} onPress={onContinue} />
       <View style={styles.privacy}>
         <Text style={type.muted}>
@@ -369,6 +370,7 @@ export function PaymentLocationStep({
 }
 
 export function Done({
+  shared,
   busy,
   onContinue,
   onAdd,
@@ -376,6 +378,8 @@ export function Done({
   onAutomatic,
   automatic,
 }: Action & {
+  /** A shared message is waiting and opens after setup. */
+  shared: boolean;
   automatic: boolean;
   onAdd: () => void;
   onPaste: () => void;
@@ -398,7 +402,15 @@ export function Done({
             trailing={location.state === 'on' ? <Check size={20} color={colors.primaryInk} /> : undefined}
           />
         </Group>
-        <Button label="Open Overview" disabled={busy} onPress={onContinue} />
+        <Button label={shared ? 'Add the payment you shared' : 'Open Overview'} disabled={busy} onPress={onContinue} />
+      </>
+    );
+  if (shared)
+    return (
+      <>
+        <Text style={type.title}>You’re ready</Text>
+        <Text style={type.body}>Next, we’ll read the message you shared.</Text>
+        <Button label="Add the payment you shared" disabled={busy} onPress={onContinue} />
       </>
     );
   return (

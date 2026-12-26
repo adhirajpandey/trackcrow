@@ -41,7 +41,7 @@ export default function OverviewScreen() {
   if (state.status === 'ready')
     return <Overview key={state.figures.generation} credentials={state.credentials} figures={state.figures} />;
   return (
-    <TabScreen title="Overview">
+    <TabScreen title={state.status === 'loading' ? getMonthToDate(new Date()).monthName : 'Overview'}>
       {state.status === 'missing' ? (
         <View style={styles.signIn}>
           <Text style={type.body}>Sign in to see where your month stands.</Text>

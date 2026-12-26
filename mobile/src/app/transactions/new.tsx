@@ -289,7 +289,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
             <ChoiceChip
               role="button"
               icon={Search}
-              label="Someone else"
+              label={payees.length ? 'Someone else' : 'Add a name'}
               selected={false}
               disabled={locked}
               onPress={() => openPicker('payee')}
