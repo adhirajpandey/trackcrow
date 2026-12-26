@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { createCategory, type Category } from '../lib/api/categories';
 import { useCredentials } from '../lib/credentials';
@@ -45,6 +45,14 @@ export function CategoryChooser({
     made.current = (await createCategory(state.credentials, name)).uuid;
     await cache.invalidateQueries({ queryKey: queryKeys.categories(state.credentials.apiUrl) });
   }
+  // Chosen only once the list holds it: screens look the category up there.
+  const choose = useEffectEvent((categoryUuid: string) => onSelect({ categoryUuid, subcategoryUuid: null }));
+  useEffect(() => {
+    const uuid = made.current;
+    if (naming || !uuid || !categories.some((category) => category.uuid === uuid)) return;
+    made.current = null;
+    choose(uuid);
+  }, [naming, categories]);
   const choices = categories.reduce((count, category) => count + 1 + category.subcategories.length, 0);
   const needle = search.trim().toLocaleLowerCase();
   const rows = useMemo(
@@ -116,12 +124,7 @@ export function CategoryChooser({
           initialName={rows.length ? '' : search.trim()}
           maxLength={100}
           onSave={create}
-          onClose={() => {
-            setNaming(false);
-            const categoryUuid = made.current;
-            made.current = null;
-            if (categoryUuid) onSelect({ categoryUuid, subcategoryUuid: null });
-          }}
+          onClose={() => setNaming(false)}
         />
       ) : null}
     </View>
