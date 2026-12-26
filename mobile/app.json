@@ -38,6 +38,7 @@
       "expo-secure-store",
       "expo-font",
       "./plugins/with-release-signing",
+      "./plugins/with-release-shrinking",
       ["./plugins/with-launch-background", { "light": "#f8f2e7", "dark": "#1b1a16" }],
       "./plugins/with-sms-ingestion",
       "@react-native-community/datetimepicker"
