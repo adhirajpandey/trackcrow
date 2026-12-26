@@ -32,6 +32,7 @@ import {
   type DeckStep,
 } from '../../lib/review-deck';
 import { draftInput, transactionDraft } from '../../lib/transaction-draft';
+import { createWriteQueue } from '../../lib/write-queue';
 import { useToast } from '../toast-host';
 import { applyCategoryResult } from '../transactions/actions';
 import { errorMessage, useInvalidateLedger } from '../transactions/shared';
@@ -64,13 +65,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const current = pending.find((row) => row.uuid === deck.currentId) ?? null;
 
   const [choices, setChoices] = useState<Record<string, SessionChoice>>({});
-  // One chain per payment, so an undo or a note never overtakes the save before it.
-  const writes = useRef(new Map<string, Promise<unknown>>());
-  function write<T>(uuid: string, job: () => Promise<T>): Promise<T> {
-    const next = (writes.current.get(uuid) ?? Promise.resolve()).catch(() => undefined).then(job);
-    writes.current.set(uuid, next);
-    return next;
-  }
+  const [writes] = useState(createWriteQueue);
 
   const finish = useRef(invalidate);
   useEffect(() => {
@@ -79,13 +74,12 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   // Lists behind Review refresh once, after the last save has landed.
   const left = useRef(false);
   useEffect(() => {
-    const all = writes.current;
     left.current = false;
     return () => {
       left.current = true;
-      if (all.size) void Promise.allSettled([...all.values()]).then(() => finish.current());
+      if (writes.used()) void writes.settled().then(() => finish.current());
     };
-  }, []);
+  }, [writes]);
 
   const suggestionQuery = (uuid: string) => ({
     queryKey: [...queryKeys.transaction(c.apiUrl, uuid), 'suggestion'],
@@ -126,9 +120,9 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const agreed = Boolean(suggested) && samePair(settled, suggested);
   const sameRecipient = current ? order.filter((row) => row.recipientUuid === current.recipientUuid) : [];
   const waitingSame = current ? pending.filter((row) => row.recipientUuid === current.recipientUuid) : [];
-  // An unusually large payment is never swept along; it comes up as a card of its own.
+  // An unusually large payment is never swept along, not even from its own card.
   const unusual = amountOutliers(waitingSame);
-  const alike = waitingSame.filter((row) => row.uuid === current?.uuid || !unusual.has(row.uuid));
+  const alike = waitingSame.filter((row) => !unusual.has(row.uuid));
   // Judged against everything ever paid to them, so the last card still says why it was left behind.
   const paidThem = recipient.data?.linkedTransactions ?? [];
   const larger = Boolean(current) && paidThem.length > 2 && amountOutliers(paidThem).has(current!.uuid);
@@ -157,19 +151,24 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     }
   }
 
+  /** Resolves to whether every card was saved. */
   async function saveAll(cards: Transaction[], pair: DeckPair, asSuggestion: boolean) {
     const failed: Transaction[] = [];
     let reason: unknown;
-    for (const card of cards) {
-      try {
-        const result = await write(card.uuid, () => save(card, pair, asSuggestion));
-        applyCategoryResult(client, c.apiUrl, result);
-      } catch (error) {
-        failed.push(card);
-        reason = error;
-      }
-    }
-    if (!failed.length) return;
+    await Promise.all(
+      writes
+        .writeEach(cards, (card) => save(card, pair, asSuggestion))
+        .map((saved, index) =>
+          saved.then(
+            (result) => applyCategoryResult(client, c.apiUrl, result),
+            (error: unknown) => {
+              failed.push(cards[index]);
+              reason = error;
+            },
+          ),
+        ),
+    );
+    if (!failed.length) return true;
     setState((old) =>
       returnCards(
         old,
@@ -179,6 +178,12 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     toast({
       message: `${failed.length === 1 ? `${failed[0].recipientDisplayName} wasn’t saved` : `${failed.length} payments weren’t saved`}, so ${failed.length === 1 ? 'it’s' : 'they’re'} back in the pile. ${errorMessage(reason)}`,
     });
+    return false;
+  }
+
+  function refreshRules(recipientUuid: string) {
+    void client.invalidateQueries({ queryKey: ['recipient', c.apiUrl, recipientUuid] });
+    void client.invalidateQueries({ queryKey: ['rules', c.apiUrl] });
   }
 
   async function makeRule(card: Transaction, pair: DeckPair) {
@@ -189,7 +194,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
         conditions: { recipient: { equals: card.recipientUuid } },
         action: { type: 'CATEGORIZE', categoryUuid: pair.categoryUuid, subcategoryUuid: pair.subcategoryUuid },
       });
-      void client.invalidateQueries({ queryKey: ['recipient', c.apiUrl, card.recipientUuid] });
+      refreshRules(card.recipientUuid);
       return rule.uuid;
     } catch (error) {
       toast({ message: `Filed, but the rule wasn’t saved. ${errorMessage(error)}` });
@@ -201,6 +206,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     if (!current || settling.current) return;
     const cards = all ? alike : [current];
     const { recipientUuid, recipientDisplayName: name } = current;
+    const saved = saveAll(cards, pair, !all && samePair(pair, served));
     const step: Step = {
       kind: 'filed',
       uuids: cards.map((card) => card.uuid),
@@ -208,7 +214,8 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
       recipientUuid,
       outcome: `${cards.length > 1 ? `${cards.length} filed` : 'filed'} under ${pair.path}${always ? ', now and always' : ''}`,
       previousChoice: choices[recipientUuid],
-      rule: always ? makeRule(current, pair) : undefined,
+      // Only once the payment is filed: a card that comes back must not leave a rule behind.
+      rule: always ? saved.then((ok) => (ok ? makeRule(current, pair) : null)) : undefined,
     };
     setChoices((old) => ({
       ...old,
@@ -219,7 +226,6 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     }));
     setState((old) => takeStep(old, order, step));
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-    void saveAll(cards, pair, !all && samePair(pair, served));
   }
 
   const last = deck.steps.at(-1);
@@ -252,21 +258,20 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     void rule?.then(async (uuid) => {
       if (!uuid) return;
       await deleteRule(c, uuid).catch((error) => toast({ message: `The rule is still there. ${errorMessage(error)}` }));
-      void client.invalidateQueries({ queryKey: ['recipient', c.apiUrl, recipientUuid] });
+      refreshRules(recipientUuid);
     });
-    void (async () => {
-      for (const card of cards) {
-        try {
-          const result = await write(card.uuid, () =>
-            categorizeTransaction(c, card.uuid, { categoryUuid: null, subcategoryUuid: null }),
-          );
-          applyCategoryResult(client, c.apiUrl, result);
-        } catch (error) {
-          toast({ message: `Could not undo ${card.recipientDisplayName}. ${errorMessage(error)}` });
-        }
-      }
+    const undone = writes
+      .writeEach(cards, (card) => categorizeTransaction(c, card.uuid, { categoryUuid: null, subcategoryUuid: null }))
+      .map((result, index) =>
+        result.then(
+          (value) => applyCategoryResult(client, c.apiUrl, value),
+          (error: unknown) =>
+            toast({ message: `Could not undo ${cards[index].recipientDisplayName}. ${errorMessage(error)}` }),
+        ),
+      );
+    void Promise.all(undone).then(() => {
       if (left.current) void finish.current();
-    })();
+    });
   }
 
   async function saveNote(card: Transaction, remarks: string) {
@@ -274,7 +279,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     if (!input) return;
     source.replace(card.uuid, { ...card, remarks: input.remarks ?? null });
     try {
-      await write(card.uuid, () => updateTransaction(c, card.uuid, input));
+      await writes.write(card.uuid, () => updateTransaction(c, card.uuid, input));
     } catch (error) {
       source.replace(card.uuid, card);
       toast({ message: `The note wasn’t saved. ${errorMessage(error)}` });
@@ -330,7 +335,11 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     alike: alike.length,
     setAside: waitingSame.filter((row) => !alike.includes(row)),
     skipLabel: skipsRest ? `Skip all ${waitingSame.length}` : 'Skip',
-    canFileAll: alike.length > 1 && Boolean(suggested) && (agreed || Boolean(choice)),
+    canFileAll:
+      Boolean(current && !unusual.has(current.uuid)) &&
+      alike.length > 1 &&
+      Boolean(suggested) &&
+      (agreed || Boolean(choice)),
     canAutomate:
       Boolean(suggested && recipient.data && !recipient.data.existingRuleUuid) && (agreed || (choice?.count ?? 0) >= 2),
     file,
