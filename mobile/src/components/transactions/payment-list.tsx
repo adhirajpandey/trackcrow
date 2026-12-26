@@ -1,8 +1,8 @@
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, ReceiptText, Search, SearchX, X } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChoiceChip } from '../choice-chip';
 import { EmptyState } from '../empty-state';
@@ -81,7 +81,6 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
   const [searching, setSearching] = useState(params.search === '1');
   const [sheet, setSheet] = useState<'period' | 'dates' | 'filter' | 'sort' | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const list = useRef<FlashListRef<Row>>(null);
   const toFile = useReviewCount();
   const options = useTransactionOptions(c);
   const filing = useFiling(c, options.categories.data ?? []);
@@ -91,10 +90,6 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
     const timer = setTimeout(() => router.setParams(encodeFilters({ ...filters, q: search.trim() })), 300);
     return () => clearTimeout(timer);
   }, [search, routeQuery, filters]);
-  useEffect(() => {
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [serialized]);
-
   const query = useInfiniteQuery({
     queryKey: [...queryKeys.transactions(c.apiUrl, { ...filters, size: PAGE }), 'infinite'],
     initialPageParam: 1,
@@ -243,7 +238,8 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
         </ScrollView>
       </View>
       <FlashList
-        ref={list}
+        // A new search or filter is a new list, from the top. Scrolling the old one there leaves gaps.
+        key={serialized}
         data={items}
         extraData={rowState}
         keyExtractor={(item) => item.key}
