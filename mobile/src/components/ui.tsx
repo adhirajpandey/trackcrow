@@ -1,11 +1,9 @@
 import { Check, Info, type LucideIcon } from 'lucide-react-native';
-import { Children, Fragment, isValidElement, useEffect, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import {
   PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
-import Animated, {
-  interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
-} from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { colors, fonts, minTarget, radii, shadows } from '../theme';
 
@@ -310,19 +308,11 @@ export function Toggle({ value, disabled = false, onValueChange, accessibilityLa
   accessibilityLabel: string;
   accessibilityHint?: string;
 }) {
-  const still = useReducedMotion();
-  const on = useSharedValue(value ? 1 : 0);
-  useEffect(() => {
-    on.value = withTiming(value ? 1 : 0, { duration: still ? 0 : 160 });
-  }, [on, still, value]);
-  const track = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [colors.well, colors.active]),
-    borderColor: interpolateColor(on.value, [0, 1], [colors.field, colors.active]),
-  }));
-  const knob = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [colors.field, colors.thumb]),
-    transform: [{ translateX: on.value * 20 }, { scale: 0.75 + on.value * 0.25 }],
-  }));
+  // A CSS transition keeps the state in plain styles. An animated style is lost when its tab is hidden and shown again.
+  const slide: { transitionProperty: ('backgroundColor' | 'borderColor' | 'transform')[]; transitionDuration: number } = {
+    transitionProperty: ['backgroundColor', 'borderColor', 'transform'],
+    transitionDuration: useReducedMotion() ? 0 : 160,
+  };
   return (
     <Pressable
       accessibilityRole="switch"
@@ -333,8 +323,8 @@ export function Toggle({ value, disabled = false, onValueChange, accessibilityLa
       onPress={() => onValueChange(!value)}
       style={[styles.toggle, disabled && styles.disabled]}
     >
-      <Animated.View style={[styles.track, track]}>
-        <Animated.View style={[styles.knob, knob]} />
+      <Animated.View style={[styles.track, value && styles.trackOn, slide]}>
+        <Animated.View style={[styles.knob, value && styles.knobOn, slide]} />
       </Animated.View>
     </Pressable>
   );
@@ -527,8 +517,10 @@ const styles = StyleSheet.create({
   infoIcon: { marginTop: 1 },
   infoText: { flex: 1 },
   toggle: { height: minTarget, justifyContent: 'center' },
-  track: { width: 48, height: 28, borderRadius: 14, borderWidth: 2, padding: 2 },
-  knob: { width: 20, height: 20, borderRadius: 10 },
+  track: { width: 48, height: 28, borderRadius: 14, borderWidth: 2, padding: 2, backgroundColor: colors.well, borderColor: colors.field },
+  trackOn: { backgroundColor: colors.active, borderColor: colors.active },
+  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.field, transform: [{ translateX: 0 }, { scale: 0.75 }] },
+  knobOn: { backgroundColor: colors.thumb, transform: [{ translateX: 20 }, { scale: 1 }] },
   headerIcon: { width: minTarget, height: minTarget, alignItems: 'center', justifyContent: 'center' },
   headerDot: {
     position: 'absolute',
