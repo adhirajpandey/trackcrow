@@ -2,31 +2,31 @@
 // always looks the same. Yellow, mint, and red stay out: they mean "to file", "press", and "danger".
 // The bars vary in lightness as well as hue so neighbors stay apart for color-blind readers.
 export const categoryHues = {
-  orange: { background: '#ffe6cf', ink: '#8f4a0c', bar: '#c26e1f' },
-  teal: { background: '#d6f0ee', ink: '#17646a', bar: '#2fc6b9' },
-  blue: { background: '#dfecfa', ink: '#235f9e', bar: '#1f63c4' },
-  lilac: { background: '#e9e3fa', ink: '#5b3fa8', bar: '#ae88f8' },
+  orange: { background: '#ffe6cf', ink: '#8f4a0c', bar: '#994d0e' },
+  teal: { background: '#d6f0ee', ink: '#17646a', bar: '#148e83' },
+  blue: { background: '#dfecfa', ink: '#235f9e', bar: '#1f56a2' },
+  lilac: { background: '#e9e3fa', ink: '#5b3fa8', bar: '#9063cf' },
   pink: { background: '#fbe0ee', ink: '#96296a', bar: '#9a1c70' },
-  olive: { background: '#e9edd0', ink: '#55601a', bar: '#9bab35' },
+  olive: { background: '#e9edd0', ink: '#55601a', bar: '#7c8523' },
   brown: { background: '#eee0d0', ink: '#6d4a2a', bar: '#77532c' },
-  slate: { background: '#e2e5ea', ink: '#465164', bar: '#7d8a9c' },
+  slate: { background: '#e2e5ea', ink: '#465164', bar: '#6b7a90' },
 };
 export type CategoryHue = keyof typeof categoryHues;
 export const darkCategoryHues: typeof categoryHues = {
-  orange: { background: '#452c16', ink: '#ffbe85', bar: '#c4792a' },
+  orange: { background: '#452c16', ink: '#ffbe85', bar: '#d58837' },
   teal: { background: '#173b3a', ink: '#86dcd6', bar: '#45d8d2' },
-  blue: { background: '#1d3350', ink: '#a5cdf7', bar: '#2f6bd0' },
+  blue: { background: '#1d3350', ink: '#a5cdf7', bar: '#5489e6' },
   lilac: { background: '#352a55', ink: '#cbbcff', bar: '#bb8bff' },
-  pink: { background: '#472038', ink: '#ffb0d8', bar: '#ab3a80' },
-  olive: { background: '#33381a', ink: '#d2de91', bar: '#9ab565' },
-  brown: { background: '#3e2e1f', ink: '#e4c09b', bar: '#7f6040' },
-  slate: { background: '#30363f', ink: '#c5cedb', bar: '#8790a5' },
+  pink: { background: '#472038', ink: '#ffb0d8', bar: '#d55f9f' },
+  olive: { background: '#33381a', ink: '#d2de91', bar: '#b9d57a' },
+  brown: { background: '#3e2e1f', ink: '#e4c09b', bar: '#b38a64' },
+  slate: { background: '#30363f', ink: '#c5cedb', bar: '#aebcd4' },
 };
 export type CategoryIcon =
   | 'food' | 'essentials' | 'transport' | 'shopping' | 'health' | 'bills' | 'fun' | 'travel' | 'home'
   | 'education' | 'fitness' | 'money' | 'gift' | 'personal' | 'subscription' | 'fuel' | 'pets' | 'work' | 'other';
 
-export const uncategorizedVisual = { background: '#fff1bd', ink: '#6b4c00', bar: '#f6c84a' };
+export const uncategorizedVisual = { background: '#fff1bd', ink: '#6b4c00', bar: '#997109' };
 export const darkUncategorizedVisual: typeof uncategorizedVisual = { background: '#40350f', ink: '#ffdc7d', bar: '#f6c84a' };
 
 // Each entry matches the start of a word, so "rent" finds "Rent" but not "Parents".
