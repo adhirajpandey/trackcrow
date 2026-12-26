@@ -132,7 +132,7 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
     [footer, bottom],
   );
   const header = (
-    <View style={styles.header}>
+    <View style={[styles.header, onBack && styles.withBack]}>
       {onBack ? <HeaderIconButton icon={ChevronLeft} label="Back" onPress={onBack} /> : null}
       <Text accessibilityRole="header" style={[type.heading, styles.title]} numberOfLines={2}>
         {title}
@@ -193,6 +193,7 @@ const styles = StyleSheet.create({
   content: { flex: 1, paddingHorizontal: space.screen, gap: 12 },
   fit: { paddingHorizontal: space.screen, gap: 12 },
   header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: -10 },
+  withBack: { marginLeft: -12 },
   title: { flex: 1 },
   footer: { paddingHorizontal: space.screen, paddingTop: 12, gap: 10, backgroundColor: colors.background },
   inlineFooter: { gap: 10, marginTop: 4 },
