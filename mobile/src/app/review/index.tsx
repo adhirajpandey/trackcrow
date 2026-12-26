@@ -167,7 +167,7 @@ function Review({
       <ScrollView
         ref={scroll}
         contentContainerStyle={styles.content}
-        scrollEventThrottle={32}
+        // Every event counts: a dropped last one would leave the wrong title.
         onScroll={({ nativeEvent }) => setCardAway(cardHeight > 0 && nativeEvent.contentOffset.y > cardHeight / 2)}
       >
         <View onLayout={({ nativeEvent }) => setCardHeight(nativeEvent.layout.height)}>

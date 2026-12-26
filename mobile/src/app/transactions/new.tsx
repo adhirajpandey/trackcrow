@@ -7,6 +7,7 @@ import {
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
+  PixelRatio,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -252,7 +253,11 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         fallback={LEDGER}
         onBack={close}
         footer={inlineSave ? undefined : saveBar}
-        actions={inlineSave ? <TextLink label="Save" disabled={!input || !payee || locked} onPress={submit} /> : undefined}
+        actions={inlineSave ? (
+          <View style={styles.headerSave}>
+            <TextLink label="Save" disabled={!input || !payee || locked} onPress={submit} />
+          </View>
+        ) : undefined}
       >
         <AmountInput value={amount} editable={!locked} autoFocus={params.focus !== 'payee'} onChange={setAmount} />
         {!dirty && time === start.time && !chosenCategory && !chosenType && chosenAccount === undefined ? (
@@ -495,10 +500,11 @@ const styles = StyleSheet.create({
   centered: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   section: { marginTop: 8, gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { maxWidth: 220 },
+  headerSave: { paddingRight: 14 },
+  chip: { maxWidth: 220 * Math.max(1, PixelRatio.getFontScale()) },
   // One row keeps every name whole and the category in view. It runs to the screen's edge to show there is more.
   bleed: { marginHorizontal: -space.screen },
-  names: { gap: 8, paddingHorizontal: space.screen, paddingBottom: 2 },
+  names: { alignItems: 'flex-start', gap: 8, paddingHorizontal: space.screen, paddingBottom: 2 },
   link: { alignItems: 'flex-start' },
   footer: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.background },
   footerLine: { textAlign: 'center', paddingHorizontal: space.screen, paddingTop: 10 },
