@@ -66,7 +66,7 @@ test('invalid shares, balances, failed payments and reminders stay local', () =>
 
 test('draft contains only editable hints and the day window crosses year boundaries', () => {
   assert.deepEqual(bankDraft(readBankMessage(samples[6][0], now)), {
-    amount: '2300.5', time: '2026-10-01 12:34', reference: '000000000006', focus: 'payee',
+    payee: 'Store', amount: '2300.5', time: '2026-10-01 12:34', reference: '000000000006', focus: 'payee',
   });
   assert.deepEqual(referenceWindow('2025-12-31T18:30:00Z'), { startDate: '2025-12-31', endDate: '2026-01-02' });
 });
@@ -97,4 +97,25 @@ test('compact balance labels and reversal notices never supply a payment from th
   assert.equal(readBankMessage('A/c X0000 UPI debit reversed for INR 50.00. Bal INR 1000.00.', now).kind, 'money_in');
   assert.equal(readBankMessage('A/c X0000 credited INR 42.00 thru UPI.AvlBal INR 999.00', now).kind, 'money_in');
   assert.equal(readBankMessage('Paid Rs 50. Transaction ID: 000000000012', now).reference, '000000000012');
+});
+
+test('suggests who was paid from the wordings other banks use, and nothing when it is unclear', () => {
+  for (const [text, payee] of [
+    ['Dear UPI user A/C X0000 debited by 150.0 on date 26Dec26 trf to RAMESH TEA Refno 000000000003. If not u? call 1800000000. -SBI', 'RAMESH TEA'],
+    ['ICICI Bank Acct XX000 debited for Rs 240.00 on 26-Dec-26; BLUE TOKAI credited. UPI:000000000004. Call 1800000000 for dispute.', 'BLUE TOKAI'],
+    ['INR 135.00 debited\nA/c no. XX0000\n12-12-26, 10:11:12\nUPI/P2M/000000000009/METRO MART\nNot you? SMS BLOCKUPI', 'METRO MART'],
+    ['Paid ₹70 to Shop via UPI. Transaction reference number: 000000000010', 'Shop'],
+    ['Sent Rs.60 from A/c X0000 to CR Stores. UPI Ref 000000000013', 'CR Stores'],
+    ['Rs.90 debited from A/c X0000 to chai.point@okdemo on 26-12-26', 'chai.point@okdemo'],
+    ['Rs.90 sent to your account 0000', null],
+    ['Rs.90 debited. SMS BLOCK to 7300000000', null],
+    ['INR 24 spent on Kotak Credit Card x0000 on 02-Jul-26 at UPI-K-000000000003-Store.', null],
+  ] as const) assert.equal(readBankMessage(text, now).payee, payee, text);
+});
+
+test('a suggested name from a link must look like a name', () => {
+  assert.equal(draftFromParams({ focus: 'payee', payee: 'Ramesh Tea' }, now).suggestedPayee, 'Ramesh Tea');
+  for (const payee of ['http://x.example/', '<b>x</b>', '12345', 'x'.repeat(61), ''])
+    assert.equal(draftFromParams({ focus: 'payee', payee }, now).suggestedPayee, '');
+  assert.equal(draftFromParams({ payee: 'Ramesh Tea' }, now).suggestedPayee, '');
 });

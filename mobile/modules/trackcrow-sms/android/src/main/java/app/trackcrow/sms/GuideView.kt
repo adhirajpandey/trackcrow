@@ -108,10 +108,11 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
     }
   }
 
+  /** The way back shows up only if the app hasn't returned by itself. */
   fun finished() {
     loop.removeCallbacksAndMessages(null)
     removeAllViews()
-    contentDescription = "$done. $back"
+    contentDescription = done
     addView(LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER
@@ -121,7 +122,11 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color("done")) }
       }, LinearLayout.LayoutParams(dp(44), dp(44)))
       addView(text("Bold_700", 15f, "ink").apply { text = done; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), 0) })
-      addView(text("Medium_500", 13f, "muted").apply { text = back; gravity = Gravity.CENTER; setPadding(dp(8), dp(2), dp(8), 0) })
+      addView(text("Medium_500", 13f, "muted").apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(8), dp(2), dp(8), 0)
+        loop.postDelayed({ text = back }, RETURN_MS)
+      })
     }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
   }
 
@@ -145,5 +150,6 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
 
   private companion object {
     const val STEP_MS = 2600L
+    const val RETURN_MS = 2500L
   }
 }

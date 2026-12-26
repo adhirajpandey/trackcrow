@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../../components/confirm-dialog';
 import { useExpensePlace } from '../../components/expense-place';
 import { StackScreen } from '../../components/screen';
 import { StickySaveBar } from '../../components/sticky-save-bar';
+import { isSheetOpen } from '../../components/sheet';
 import { useToast } from '../../components/toast-host';
 import { PaymentFieldSheets, openIstPicker, type PaymentField } from '../../components/transactions/form-fields';
 import { RecipientPicker, useRecentPayments } from '../../components/transactions/recipient-picker';
@@ -79,6 +80,8 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   const [amount, setAmount] = useState(start.amount);
   const [time, setTime] = useState(start.time);
   const [payee, setPayee] = useState<Payee | null>(null);
+  // A name found in a bank message waits in the search box until the person picks or adds it.
+  const [suggested, setSuggested] = useState(start.suggestedPayee);
   // Undefined until the person picks; until then these follow the payee and the last manual payment.
   const [chosenCategory, setChosenCategory] = useState<CategoryChoice | null>();
   const [chosenType, setChosenType] = useState<TransactionType>();
@@ -165,6 +168,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (isSheetOpen()) return false;
         close();
         return true;
       });
@@ -394,9 +398,13 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
           credentials={c}
           title="Who did you pay?"
           createLater
-          autoFocus
+          autoFocus={!suggested}
+          initialSearch={suggested}
           onSelect={choosePayee}
-          onClose={() => setPicker(null)}
+          onClose={() => {
+            setPicker(null);
+            setSuggested('');
+          }}
         />
       ) : null}
       <ConfirmDialog

@@ -139,7 +139,7 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
         return (
           <>
             <Text accessibilityRole="alert" style={type.body}>
-              {stage.offline ? "Can't reach TrackCrow. Check your internet connection." : "Couldn't add this payment."}
+              {stage.offline ? 'Can’t reach TrackCrow. Check your internet connection.' : 'Couldn’t add this payment.'}
             </Text>
             <Text numberOfLines={4} style={type.muted}>{stage.attempt.message}</Text>
             <Button label="Try again" onPress={() => setStage({ kind: 'reading', attempt: stage.attempt })} />
@@ -178,6 +178,7 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
         return (
           <>
             <Text accessibilityLiveRegion="polite" style={type.heading}>{notices[stage.kind]}</Text>
+            <Button label="Paste another" onPress={another} />
             {stage.kind === 'not_a_payment' || stage.kind === 'money_in' ? (
               <Button label="Add an expense by hand" variant="secondary" onPress={() => manual()} />
             ) : null}
@@ -190,8 +191,8 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       <StackScreen title="Bank message" onBack={done}>
         {content()}
-        {stage.kind !== 'empty' && stage.kind !== 'reading' && stage.kind !== 'added' ? (
-          <Button label="Paste another" variant={stage.kind in notices ? 'primary' : 'secondary'} onPress={another} />
+        {stage.kind === 'duplicate' || stage.kind === 'unreadable' || stage.kind === 'failed' ? (
+          <Button label="Paste another" variant="secondary" onPress={another} />
         ) : null}
       </StackScreen>
     </KeyboardAvoidingView>

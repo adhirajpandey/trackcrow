@@ -33,6 +33,7 @@ export function RecipientPicker({
   title = 'Recipient',
   createLater = false,
   autoFocus = false,
+  initialSearch = '',
   onSelect,
   onClose,
 }: {
@@ -41,11 +42,12 @@ export function RecipientPicker({
   /** Hands a new name back with an empty `uuid` instead of adding it, for a form that may be discarded. */
   createLater?: boolean;
   autoFocus?: boolean;
+  initialSearch?: string;
   onSelect: (recipient: SelectedRecipient) => void;
   onClose: () => void;
 }) {
-  const [search, setSearch] = useState('');
-  const [debounced, setDebounced] = useState('');
+  const [search, setSearch] = useState(initialSearch);
+  const [debounced, setDebounced] = useState(initialSearch.trim());
   const [open, setOpen] = useState(true);
   const picked = useRef<SelectedRecipient | null>(null);
   const client = useQueryClient();

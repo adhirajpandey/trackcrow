@@ -20,6 +20,8 @@ import { HeaderIconButton, type } from './ui';
 // TalkBack by hand.
 const openSheets = new Set<object>();
 const listeners = new Set<() => void>();
+/** A screen's own Back handler should step aside for an open sheet: either can be registered last. */
+export const isSheetOpen = () => openSheets.size > 0;
 function setSheetOpen(sheet: object, open: boolean) {
   if (open) openSheets.add(sheet);
   else openSheets.delete(sheet);
