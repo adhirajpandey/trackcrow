@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { ChoiceChip } from '../../components/choice-chip';
 import { EmptyState } from '../../components/empty-state';
@@ -16,7 +16,13 @@ import type { Credentials } from '../../lib/api/client';
 import { fetchCategorySpending, fetchPeriodSpending, fetchSummary } from '../../lib/api/dashboard';
 import { fetchTransactions } from '../../lib/api/transactions';
 import { formatCurrency } from '../../lib/format';
-import { buildComparisonCopy, formatShortRange, paymentCountLabel, previousPeriodPhrase } from '../../lib/insights-copy';
+import {
+  buildComparisonCopy,
+  categoryComparisonState,
+  formatShortRange,
+  paymentCountLabel,
+  previousPeriodPhrase,
+} from '../../lib/insights-copy';
 import {
   insightGranularity,
   insightPeriods,
@@ -135,6 +141,12 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
   });
   const buckets = trendBuckets(days, granularity, trend.data ?? []);
   const hasTrendSpend = Boolean(trend.data?.some((row) => row.transactionCount > 0));
+  const previousLabel = previousPeriodPhrase(previousDays, days);
+  const categoryComparison = categoryComparisonState({
+    current: categories.data,
+    previous: previousCategories.data,
+    previousLabel,
+  });
 
   return (
     <TabScreen
@@ -241,8 +253,26 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
         <View style={styles.section}>
           <View>
             <SectionHeader title="Categories" />
-            {categories.data?.length && previousCategories.data?.length ? (
-              <Text style={type.muted}>Compared with {previousPeriodPhrase(previousDays, days)}</Text>
+            {categoryComparison.status === 'ready' ? (
+              <Text style={type.muted}>Compared with {previousLabel}</Text>
+            ) : categoryComparison.status === 'unfiled' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${categoryComparison.message} Open payments to file`}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                onPress={() =>
+                  router.push({
+                    pathname: '/review',
+                    params: encodeFilters(categoryComparison.target === 'current' ? days : previousDays),
+                  })
+                }
+                style={({ pressed }) => [styles.quietNotice, pressed && styles.pressed]}
+              >
+                <Text style={type.muted}>
+                  {categoryComparison.message}{' '}
+                  <Text style={styles.quietAction}>{categoryComparison.actionLabel}</Text>
+                </Text>
+              </Pressable>
             ) : null}
           </View>
           {categories.isPending ? (
@@ -252,7 +282,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
           ) : categories.data?.length ? (
             <CategoryBreakdown
               spending={categories.data}
-              previous={previousCategories.data}
+              previous={categoryComparison.status === 'ready' ? previousCategories.data : undefined}
               onSelect={(category) =>
                 category === 'Uncategorized'
                   ? router.push({ pathname: '/review', params: encodeFilters(days) })
@@ -333,4 +363,7 @@ const styles = StyleSheet.create({
   comparisonLead: { fontFamily: fonts.semibold, color: colors.foreground },
   comparisonLess: { color: colors.primaryInk },
   section: { gap: 12 },
+  quietNotice: { minHeight: 32, justifyContent: 'center' },
+  quietAction: { fontFamily: fonts.semibold, color: colors.primaryInk },
+  pressed: { opacity: 0.6 },
 });

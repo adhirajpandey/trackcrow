@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildComparisonCopy,
+  categoryComparisonState,
   chartAxisTicks,
   chartBucketTitle,
   chartScale,
@@ -254,4 +255,73 @@ test('formats compact rupee labels and places capped labels without overlap or e
       assert.ok(rightCluster[i].left >= rightCluster[i - 1].left + rightCluster[i - 1].width + 4);
     }
   }
+});
+
+test('categoryComparisonState blocks comparisons when over 10% of payments or money is unfiled in either period', () => {
+  const filed = [
+    { category: 'Food', totalSpend: 6000, transactionCount: 20 },
+    { category: 'Travel', totalSpend: 4000, transactionCount: 10 },
+  ];
+
+  // Missing previous or current period returns none.
+  assert.deepEqual(categoryComparisonState({ current: filed, previous: [], previousLabel: 'October' }), {
+    status: 'none',
+  });
+  assert.deepEqual(categoryComparisonState({ current: [], previous: filed, previousLabel: 'October' }), {
+    status: 'none',
+  });
+
+  // Exactly 10% of payments and 10% of money is allowed.
+  const exactTen = [
+    { category: 'Food', totalSpend: 9000, transactionCount: 90 },
+    { category: 'Uncategorized', totalSpend: 1000, transactionCount: 10 },
+  ];
+  assert.deepEqual(categoryComparisonState({ current: exactTen, previous: filed, previousLabel: 'October' }), {
+    status: 'ready',
+  });
+
+  // Over 10% of payments in the current period withholds deltas and targets current.
+  const mostlyUnfiled = [
+    { category: 'Food', totalSpend: 5000, transactionCount: 27 },
+    { category: 'Uncategorized', totalSpend: 12000, transactionCount: 76 },
+  ];
+  assert.deepEqual(categoryComparisonState({ current: mostlyUnfiled, previous: filed, previousLabel: 'October' }), {
+    status: 'unfiled',
+    target: 'current',
+    unfiledCount: 76,
+    totalCount: 103,
+    message: "76 of 103 payments are still to file, so categories can't be compared yet.",
+    actionLabel: 'File them',
+  });
+
+  // Under 10% of payments (1 of 20 = 5%) but over 10% of money (₹42,000 of ₹50,000 = 84%).
+  const oneBigUnfiled = [
+    { category: 'Food', totalSpend: 8000, transactionCount: 19 },
+    { category: 'Uncategorized', totalSpend: 42000, transactionCount: 1 },
+  ];
+  assert.deepEqual(categoryComparisonState({ current: oneBigUnfiled, previous: filed, previousLabel: 'October' }), {
+    status: 'unfiled',
+    target: 'current',
+    unfiledCount: 1,
+    totalCount: 20,
+    message: "₹42,000 of ₹50,000 is still to file, so categories can't be compared yet.",
+    actionLabel: 'File it',
+  });
+
+  // Current period is filed, but previous period has over 10% unfiled -> names and targets previous period.
+  const previousUnfiled = [
+    { category: 'Food', totalSpend: 9000, transactionCount: 50 },
+    { category: 'Uncategorized', totalSpend: 8000, transactionCount: 45 },
+  ];
+  assert.deepEqual(
+    categoryComparisonState({ current: filed, previous: previousUnfiled, previousLabel: 'October' }),
+    {
+      status: 'unfiled',
+      target: 'previous',
+      unfiledCount: 45,
+      totalCount: 95,
+      message: "45 of 95 payments in October are still to file, so categories can't be compared yet.",
+      actionLabel: 'File them',
+    },
+  );
 });

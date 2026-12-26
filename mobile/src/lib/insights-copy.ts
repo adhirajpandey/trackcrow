@@ -1,3 +1,4 @@
+import type { CategorySpend } from './api/dashboard';
 import { formatCurrency } from './format';
 import type { DayRange, Granularity, InsightPeriod, TrendBucket } from './insights-ranges';
 
@@ -319,4 +320,91 @@ export function placeCapLabels(
   }
 
   return placed;
+}
+
+export type CategoryComparisonState =
+  | { status: 'none' }
+  | { status: 'ready' }
+  | {
+      status: 'unfiled';
+      target: 'current' | 'previous';
+      unfiledCount: number;
+      totalCount: number;
+      message: string;
+      actionLabel: string;
+    };
+
+function unfiledShare(rows: CategorySpend[]) {
+  let totalCount = 0;
+  let totalSpend = 0;
+  let unfiledCount = 0;
+  let unfiledSpend = 0;
+  for (const row of rows) {
+    totalCount += row.transactionCount;
+    totalSpend += row.totalSpend;
+    if (row.category === 'Uncategorized') {
+      unfiledCount += row.transactionCount;
+      unfiledSpend += row.totalSpend;
+    }
+  }
+  const overCount = totalCount > 0 && unfiledCount * 10 > totalCount;
+  const overSpend = totalSpend > 0 && Math.round(unfiledSpend * 100) * 10 > Math.round(totalSpend * 100);
+  return { totalCount, totalSpend, unfiledCount, unfiledSpend, overCount, overSpend, blocked: overCount || overSpend };
+}
+
+function unfiledComparisonMessage(
+  share: ReturnType<typeof unfiledShare>,
+  periodQualifier?: string,
+): string {
+  const scope = periodQualifier ? ` in ${periodQualifier}` : '';
+  if (share.overCount) {
+    if (share.unfiledCount === 1 && share.totalCount === 1) {
+      return `1 payment${scope} is still to file, so categories can't be compared yet.`;
+    }
+    const verb = share.unfiledCount === 1 ? 'is' : 'are';
+    return `${share.unfiledCount} of ${share.totalCount} payments${scope} ${verb} still to file, so categories can't be compared yet.`;
+  }
+  return `${formatCurrency(share.unfiledSpend)} of ${formatCurrency(share.totalSpend)}${scope} is still to file, so categories can't be compared yet.`;
+}
+
+/**
+ * Withholds per-category differences when more than 10% of payments or of money in either period
+ * is still to file, returning one quiet prompt pointing to the unfiled period instead.
+ */
+export function categoryComparisonState({
+  current,
+  previous,
+  previousLabel,
+}: {
+  current?: CategorySpend[];
+  previous?: CategorySpend[];
+  previousLabel: string;
+}): CategoryComparisonState {
+  if (!current?.length || !previous?.length) return { status: 'none' };
+
+  const currentShare = unfiledShare(current);
+  if (currentShare.blocked) {
+    return {
+      status: 'unfiled',
+      target: 'current',
+      unfiledCount: currentShare.unfiledCount,
+      totalCount: currentShare.totalCount,
+      message: unfiledComparisonMessage(currentShare),
+      actionLabel: currentShare.unfiledCount === 1 ? 'File it' : 'File them',
+    };
+  }
+
+  const previousShare = unfiledShare(previous);
+  if (previousShare.blocked) {
+    return {
+      status: 'unfiled',
+      target: 'previous',
+      unfiledCount: previousShare.unfiledCount,
+      totalCount: previousShare.totalCount,
+      message: unfiledComparisonMessage(previousShare, previousLabel),
+      actionLabel: previousShare.unfiledCount === 1 ? 'File it' : 'File them',
+    };
+  }
+
+  return { status: 'ready' };
 }
