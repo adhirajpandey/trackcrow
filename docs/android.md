@@ -56,6 +56,8 @@ Insights offers this month, last month, the last 3, 6, or 12 months, this year, 
 
 More holds the account, Recipients, Rules, Categories, Accounts, bank SMS status, payment location, pasting a bank message, setup, Diagnostics, the advanced connection, and Sign out.
 
+The `expo-font` plugin in `app.json` builds the Bricolage Grotesque weights into the app, so text is right on the first frame. A font's file name is its `fontFamily`. A new weight needs a line in `app.json` and a native build of both apps; the development client shows the phone's own font until it is rebuilt. The app keeps its launch icon up until React has drawn the first screen, on a background that `plugins/with-launch-background.js` sets for light and dark. `plugins/with-private-recents.js` hides the app's screen in the recent-apps view on Android 13 and later.
+
 Shared components live in `src/components/`. `TabScreen` and `StackScreen` own headers, insets, and pinned footers. `Sheet`, `SelectSheet`, `TextEditSheet`, and `CategorySheet` cover every bottom sheet. `CategoryChooser` shows each category with its subcategories as chips, so filing takes one tap. Two Android limits shaped them: a mounted view that gains or loses a shadow is drawn wrongly, and `SafeAreaView` measures after the first frame, so screens use `useSafeAreaInsets()`.
 
 The exact native dependency pins are gesture-handler 2.32.0, bottom-sheet 5.2.14, FlashList 2.3.2, datetimepicker 9.1.0, and expo-haptics 57.0.3. `react-native-screens` is 4.28, one step ahead of the Expo SDK 57 pin, because 4.26 can crash on a cold start ([react-native-screens#4413](https://github.com/software-mansion/react-native-screens/pull/4413)). `expo.install.exclude` in `package.json` keeps Expo from moving it back.
@@ -180,6 +182,8 @@ Overview reads `GET /api/dashboard/summary`, `GET /api/dashboard/spending-by-per
 
 The Connection page has an editable server URL, prefilled with `https://trackcrow.in`. **Sign in with Google** fetches the server's web client ID from `GET /api/mobile/auth/google`, opens the Credential Manager account picker, and exchanges the Google ID token at `POST /api/mobile/auth/google`. The server returns a token labelled `Android app` with `transactions:read`, `transactions:write`, and `sms:import`, and it appears in web Settings. The Google ID token is never stored. **Sign out** revokes that token on the server, clears the Google credential state, and removes local credentials. If the server cannot be reached, the app still signs out locally and says the token could not be revoked; revoke it from web Settings.
 
+Android's key store can fail after an update or a restore. The app then tries the read three times, keeps the saved sign-in, and opens the Sign in page with an explanation. The next start tries again.
+
 **Use an access token instead** is a fallback. Use a personal access token with `transactions:read`, `transactions:write`, and `sms:import` to edit the ledger and import SMS. A token without `transactions:write` can read the ledger but cannot classify, add, edit, delete, or create rules. Saving validates dashboard access with a one-row transactions request before storing anything. A token without SMS access makes import show **Sign in again** after the first 403 response.
 
 ### Automatic SMS import
@@ -302,6 +306,17 @@ cd android
 `reactNativeArchitectures` limits native code to the two CPU types Android phones use. The default also includes `x86` and `x86_64`, which only emulators need. Leaving them in grew the APK from 60 MB to 106 MB when this was measured.
 
 The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. Copy it to a file named after the version.
+
+### Code shrinking and crash symbols
+
+R8 shrinks, optimises and obfuscates every release build, and unused resources are dropped (`plugins/with-release-shrinking.js`). Development builds are not shrunk, so test a change to native code, a native dependency or a keep rule on a release build. Libraries bring their own keep rules. Add one to the plugin only when a release build fails without it, as narrow as it can be and with its reason.
+
+Each release build also writes what is needed to read its crashes. Keep both files with the APK, outside Git, because they match only that build:
+
+- `android/app/build/outputs/mapping/release/mapping.txt` turns Java and Kotlin names back. Run `retrace mapping.txt crash.txt` from the SDK command-line tools.
+- `android/app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip` has the symbols of the native libraries, for `ndk-stack`.
+
+An app bundle carries both files to Google Play by itself.
 
 Build releases in the production build checkout, never in the development one. TrackCrow Dev has its own package name, so it stays installed beside the release app. A debug build of the production config would share `app.trackcrow.mobile` with a different signing key and require uninstalling the release app, which removes its saved sign-in. Do not build one.
 
