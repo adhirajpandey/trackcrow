@@ -26,6 +26,7 @@ export async function showFloatingGuide(steps: FloatingStep[], permission: strin
       steps,
       permission,
       done,
+      back: 'Tap here to go back',
       colors: {
         paper: colors.background, card: colors.card, ink: colors.foreground, muted: colors.mutedForeground,
         line: colors.line, ring: colors.active, dot: colors.accent, done: colors.primary, onDone: colors.primaryForeground,

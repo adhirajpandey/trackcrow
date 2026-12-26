@@ -23,6 +23,7 @@ class GuideActivity : Activity() {
   private val handler = Handler(Looper.getMainLooper())
   private lateinit var guide: GuideView
   private var permission: String? = null
+  private var stopped = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -39,7 +40,11 @@ class GuideActivity : Activity() {
 
   override fun onPictureInPictureModeChanged(small: Boolean, newConfig: Configuration) {
     super.onPictureInPictureModeChanged(small, newConfig)
-    if (small) report(true) else end(false)
+    when {
+      small -> report(true)
+      // Opened to full size by the person. Closed, it has already stopped.
+      !stopped -> backToApp()
+    }
   }
 
   override fun onResume() {
@@ -47,8 +52,14 @@ class GuideActivity : Activity() {
     if (isInPictureInPictureMode) report(true)
   }
 
+  override fun onStart() {
+    super.onStart()
+    stopped = false
+  }
+
   override fun onStop() {
     super.onStop()
+    stopped = true
     end(false)
   }
 
@@ -58,7 +69,7 @@ class GuideActivity : Activity() {
     super.onDestroy()
   }
 
-  /** Shows a tick and goes back to the app once access is on. */
+  /** Shows a tick once access is on. Android doesn't let a small window bring its app to the front. */
   private val watch = object : Runnable {
     override fun run() {
       if (permission?.let { checkSelfPermission(it) } != PackageManager.PERMISSION_GRANTED) {
@@ -66,12 +77,14 @@ class GuideActivity : Activity() {
         return
       }
       guide.finished()
-      handler.postDelayed({
-        packageManager.getLaunchIntentForPackage(packageName)?.let {
-          runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-      }, TICK_MS)
     }
+  }
+
+  private fun backToApp() {
+    packageManager.getLaunchIntentForPackage(packageName)?.let {
+      runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+    }
+    end(false)
   }
 
   private fun end(shown: Boolean) {
@@ -82,7 +95,6 @@ class GuideActivity : Activity() {
   companion object {
     private const val CONFIG = "config"
     private const val WATCH_MS = 400L
-    private const val TICK_MS = 900L
     private const val OPEN_LIMIT_MS = 1500L
     private var current: WeakReference<GuideActivity>? = null
     private var waiting: ((Boolean) -> Unit)? = null

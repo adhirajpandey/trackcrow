@@ -28,11 +28,13 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
     List(list.length()) { list.getJSONObject(it).run { Step(getString("text"), getString("label"), optBoolean("menu")) } }
   }
   private val done = config.getString("done")
+  private val back = config.getString("back")
   private var index = 0
 
   private val count = text("Medium_500", 11f, "muted")
   private val what = text("Bold_700", 16f, "ink").apply {
     maxLines = 2
+    gravity = Gravity.CENTER_VERTICAL
     setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
   }
   private val label = text("SemiBold_600", 13f, "ink").apply { maxLines = 1 }
@@ -109,7 +111,7 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
   fun finished() {
     loop.removeCallbacksAndMessages(null)
     removeAllViews()
-    contentDescription = done
+    contentDescription = "$done. $back"
     addView(LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER
@@ -119,6 +121,7 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color("done")) }
       }, LinearLayout.LayoutParams(dp(44), dp(44)))
       addView(text("Bold_700", 15f, "ink").apply { text = done; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), 0) })
+      addView(text("Medium_500", 13f, "muted").apply { text = back; gravity = Gravity.CENTER; setPadding(dp(8), dp(2), dp(8), 0) })
     }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
   }
 

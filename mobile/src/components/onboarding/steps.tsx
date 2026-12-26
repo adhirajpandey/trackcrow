@@ -96,6 +96,9 @@ export function Welcome({ busy, onContinue, onPrivacy }: Action & { onPrivacy: (
   );
 }
 
+/** "Kotak, HDFC, PNB" reads as "Kotak, HDFC or PNB" inside a sentence. */
+const eitherBank = (banks: string) => banks.replace(/, ([^,]+)$/, ' or $1');
+
 /** Says everything the access is used for, right before Android asks. Automatic is the way we recommend. */
 export function AutomaticPayments({
   banks,
@@ -109,7 +112,7 @@ export function AutomaticPayments({
       <Text style={type.title}>Track payments automatically</Text>
       <Text style={type.body}>
         {banks
-          ? `When ${banks} texts you about a payment, TrackCrow adds it, even while the app is closed.`
+          ? `When ${eitherBank(banks)} texts you about a payment, TrackCrow adds it, even while the app is closed.`
           : 'Checking which banks work…'}
       </Text>
       <Facts
