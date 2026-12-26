@@ -67,43 +67,15 @@ export const authOptions: NextAuthOptions = {
 
       return true;
     },
-    async jwt({ token, user, account }) {
-      const shouldHydrateFromDb =
-        Boolean(user?.email) ||
-        Boolean(token.email && (!token.uuid || !token.name || token.image == null));
-
-      if (shouldHydrateFromDb) {
-        const email = user?.email ?? token.email;
-
-        if (!email) {
-          return token;
-        }
-
-        const dbUser = await prisma.user.findUnique({
-          where: { email },
-          select: {
-            id: true,
-            uuid: true,
-            email: true,
-            name: true,
-            image: true,
-            subscription: true,
-          },
-        });
-
-        if (dbUser) {
-          token.id = dbUser.id;
-          token.uuid = dbUser.uuid;
-          token.email = dbUser.email;
-          token.name = dbUser.name;
-          token.image = user?.image ?? dbUser.image ?? token.image ?? null;
-          token.subscription = dbUser.subscription;
-        }
-      } else if (account && user?.image) {
-        token.image = user.image;
-      }
-
-      return token;
+    async jwt({ token, user }) {
+      // Only a new Google sign-in can bind by email. An old cookie must never
+      // acquire a replacement account created later with that same address.
+      if (!user?.email && !token.uuid) return {};
+      const current = await prisma.user.findUnique({
+        where: user?.email ? { email: user.email } : { uuid: token.uuid },
+        select: { id: true, uuid: true, email: true, name: true, image: true, subscription: true },
+      });
+      return current ? { ...token, ...current, image: user?.image ?? current.image } : {};
     },
     async session({ session, token }) {
       session.user.id = token.id;

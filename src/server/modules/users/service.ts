@@ -84,3 +84,22 @@ export async function getMe(
     return fail("INTERNAL_ERROR");
   }
 }
+
+export async function deleteAccount(userUuid: string) {
+  await prisma.$transaction(async (tx) => {
+    const where = { userUuid };
+    const tokens = await tx.apiToken.findMany({ where, select: { uuid: true } });
+    const connections = await tx.oAuthConnection.findMany({ where, select: { uuid: true } });
+    await tx.rateLimitBucket.deleteMany({
+      where: { key: { in: [
+        `diagnostics:${userUuid}`,
+        ...tokens.map(({ uuid }) => `mcp:token:${uuid}`),
+        ...connections.map(({ uuid }) => `mcp:connection:${uuid}`),
+      ] } },
+    });
+    // Remove references that restrict recipient and account deletion before cascading.
+    await tx.transaction.deleteMany({ where });
+    await tx.rule.deleteMany({ where });
+    await tx.user.delete({ where: { uuid: userUuid } });
+  });
+}
