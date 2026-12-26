@@ -33,6 +33,12 @@ import { ledgerItems, type LedgerItem } from '../../lib/transaction-days';
 import { decodeFilters, encodeFilters } from '../../lib/transaction-filters';
 import { colors, radii, space } from '../../theme';
 
+/**
+ * The total is the first row, not the list's header. FlashList only learns a header's height when it scrolls, so
+ * after a new search it pinned the first day on top of itself.
+ */
+type Row = { kind: 'total'; key: 'total' } | LedgerItem;
+const TOTAL: Row = { kind: 'total', key: 'total' };
 const PAGE = 50;
 const sorts = [
   { value: 'timestamp-desc', label: 'Newest first', chip: 'Newest' },
@@ -75,7 +81,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
   const [searching, setSearching] = useState(params.search === '1');
   const [sheet, setSheet] = useState<'period' | 'dates' | 'filter' | 'sort' | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const list = useRef<FlashListRef<LedgerItem>>(null);
+  const list = useRef<FlashListRef<Row>>(null);
   const toFile = useReviewCount();
   const options = useTransactionOptions(c);
   const filing = useFiling(c, options.categories.data ?? []);
@@ -96,14 +102,13 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
   });
   const byDay = filters.sortBy !== 'amount';
-  const items = useMemo(
-    () =>
-      ledgerItems(query.data?.pages.flatMap((page) => page.transactions) ?? [], {
-        byDay,
-        hasMore: query.hasNextPage,
-      }),
-    [query.data, query.hasNextPage, byDay],
-  );
+  const items = useMemo(() => {
+    const rows = ledgerItems(query.data?.pages.flatMap((page) => page.transactions) ?? [], {
+      byDay,
+      hasMore: query.hasNextPage,
+    });
+    return rows.length ? [TOTAL, ...rows] : [];
+  }, [query.data, query.hasNextPage, byDay]);
   const stickyHeaderIndices = useMemo(
     () => items.flatMap((item, index) => (item.kind === 'day' ? [index] : [])),
     [items],
@@ -127,6 +132,8 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
   const count = query.data?.pages[0]?.total;
   const loadedSum = items.reduce((sum, item) => (item.kind === 'transaction' ? sum + item.transaction.amount : sum), 0);
   const sum = narrowed ? (query.data && !query.hasNextPage ? loadedSum : undefined) : summary.data?.totalSpend;
+
+  const rowState = useMemo(() => [filing.busy, sum, count, onlyToFile], [filing.busy, sum, count, onlyToFile]);
 
   const periods = [0, -1, -2].map((offset) => monthPeriod(offset, now));
   const activePeriod = periods.find(
@@ -238,21 +245,23 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
       <FlashList
         ref={list}
         data={items}
-        extraData={filing.busy}
+        extraData={rowState}
         keyExtractor={(item) => item.key}
         getItemType={(item) => item.kind}
         stickyHeaderIndices={stickyHeaderIndices}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        ListHeaderComponent={
-          count ? (
+        renderItem={({ item }) =>
+          item.kind === 'total' ? (
             <View style={styles.header}>
               <View accessible style={styles.total}>
-                <Text style={type.name}>{sum === undefined ? `${formatCount(count)} payments` : formatCurrency(sum)}</Text>
+                <Text style={type.name}>
+                  {sum === undefined ? `${formatCount(count ?? 0)} payments` : formatCurrency(sum)}
+                </Text>
                 {sum === undefined ? null : (
                   <Text style={type.muted}>
-                    {formatCount(count)} {count === 1 ? 'payment' : 'payments'}
+                    {formatCount(count ?? 0)} {count === 1 ? 'payment' : 'payments'}
                   </Text>
                 )}
               </View>
@@ -272,10 +281,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
                 </View>
               ) : null}
             </View>
-          ) : null
-        }
-        renderItem={({ item }) =>
-          item.kind === 'day' ? (
+          ) : item.kind === 'day' ? (
             <View style={styles.day}>
               <Text accessibilityRole="header" style={type.strong}>
                 {dayHeading(item.day, now)}
