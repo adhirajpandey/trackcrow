@@ -25,6 +25,8 @@ import {
 import { fetchPeriodSpending } from '../../lib/api/dashboard';
 import { useCredentials } from '../../lib/credentials';
 import { formatCurrency, getMonthToDate } from '../../lib/format';
+import { eitherBank } from '../../lib/bank-names';
+import { useBankNames } from '../../lib/use-bank-names';
 import { overviewFigures, RECENT, type FigureSession } from '../../lib/last-figures';
 import { collapseOverviewErrors, reviewSplit, type ReviewCounts } from '../../lib/overview';
 import { monthPace } from '../../lib/pace';
@@ -211,6 +213,7 @@ function Overview({ credentials: c, figures }: { credentials: Credentials; figur
           ) : null}
           {fresh ? (
             <FreshMonth
+              apiUrl={c.apiUrl}
               brandNew={data.brandNew}
               hasReview={Boolean(counts && counts.total > 0)}
             />
@@ -334,18 +337,19 @@ function Comparison({ current, previous }: { current: number; previous: number |
   );
 }
 
-function FreshMonth({ brandNew, hasReview }: { brandNew: boolean; hasReview: boolean }) {
+function FreshMonth({ apiUrl, brandNew, hasReview }: { apiUrl: string; brandNew: boolean; hasReview: boolean }) {
   const sms = useSmsIngestion();
+  const banks = useBankNames(apiUrl);
   const importing = sms.enabled && !sms.authError;
-  const next = importing
-    ? 'Payments from your bank SMS will show up here.'
-    : 'Paste a bank message or add an expense yourself.';
+  const next = !importing
+    ? 'Paste a bank message or add an expense yourself.'
+    : `The next payment ${banks ? eitherBank(banks) : 'your bank'} texts you about shows up here by itself.${brandNew ? ' To see it work now, paste the last one.' : ''}`;
   return (
     <EmptyState
       icon={ReceiptText}
       title={brandNew ? 'Your ledger is ready' : 'A fresh month'}
       message={brandNew ? next : `No payments this month yet. ${next}`}
-      {...addActions(importing, hasReview ? 'secondary' : 'primary')}
+      {...addActions(importing && !brandNew, hasReview ? 'secondary' : 'primary')}
     />
   );
 }

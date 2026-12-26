@@ -35,7 +35,7 @@ import {
   type InsightPeriod,
 } from '../../lib/insights-ranges';
 import { queryKeys } from '../../lib/query-keys';
-import { readCachedSmsConfig } from '../../lib/sms-config';
+import { useBankNames } from '../../lib/use-bank-names';
 import { dateRange, istDateKey } from '../../lib/transaction-dates';
 import { encodeFilters } from '../../lib/transaction-filters';
 import { colors, fonts, space } from '../../theme';
@@ -95,10 +95,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
     // Transactions accepts IST date keys; dashboard endpoints accept ISO timestamps.
     queryFn: ({ signal }) => fetchTransactions(c, filters, signal),
   });
-  const banks = useQuery({
-    queryKey: ['sms-coverage', c.apiUrl],
-    queryFn: () => readCachedSmsConfig(c.apiUrl),
-  });
+  const banks = useBankNames(c.apiUrl);
 
   function openTransactions(selected = days, category?: string) {
     router.push({
@@ -122,7 +119,6 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
         previousCategories.refetch(),
         trend.refetch(),
         largest.refetch(),
-        banks.refetch(),
       ]);
     } finally {
       setRefreshing(false);
@@ -341,7 +337,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
               )}
             </View>
 
-            <InfoNote>Covers bank SMS from {banks.data ?? 'Kotak, HDFC'} and payments you add yourself.</InfoNote>
+            <InfoNote>Covers bank SMS from {banks ?? 'Kotak, HDFC'} and payments you add yourself.</InfoNote>
           </>
         )}
       </View>

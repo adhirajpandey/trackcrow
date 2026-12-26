@@ -105,7 +105,7 @@ export default function OnboardingScreen() {
   const banks = useQuery({
     queryKey: ['setup-banks', apiUrl],
     queryFn: () => readCachedSmsConfig(apiUrl),
-    enabled: ready && step === 'sms',
+    enabled: ready && (step === 'sms' || step === 'done'),
     staleTime: 0,
     // Sign-in starts the config refresh in parallel with the first cache read.
     refetchInterval: (query) => (step === 'sms' && query.state.dataUpdateCount < 6 ? 2000 : false),
@@ -315,6 +315,7 @@ export default function OnboardingScreen() {
           shared={shared}
           busy={busy}
           automatic={mode === 'sms'}
+          banks={banks.data}
           onAdd={() => void work(() => finish('add'))}
           onPaste={() => void work(() => finish('paste'))}
           onAutomatic={history.includes('unsupported') ? undefined : () => next('sms')}

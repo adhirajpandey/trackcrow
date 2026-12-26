@@ -10,7 +10,10 @@ import { locationLabels } from '../components/payment-location';
 import { formatTransactionTime } from '../lib/format';
 import { importStatus } from '../lib/import-status';
 import { useSetupMode } from '../lib/onboarding';
-import { Button, DetailRow, Group, InfoNote, Panel, type } from '../components/ui';
+import { Button, DetailRow, Group, InfoNote, ListRow, Panel, type } from '../components/ui';
+import { ChevronRight } from 'lucide-react-native';
+import { colors } from '../theme';
+import { useBankNames } from '../lib/use-bank-names';
 import { useToast } from '../components/toast-host';
 import { useCredentials } from '../lib/credentials';
 import { DEFAULT_API_URL, normalizeApiUrl } from '../lib/api/client';
@@ -103,7 +106,7 @@ export default function DiagnosticsScreen() {
     }
   }
   const setup = useSetupMode(apiUrl);
-  const status = importStatus(sms, Boolean(credentials), setup.mode === 'sms');
+  const status = importStatus(sms, Boolean(credentials), setup.mode === 'sms', useBankNames(apiUrl));
   const details: [string, string][] = [
     ['App version', `${appVersion} (${versionCode})`],
     ['Device', `Android ${device.androidVersion}, ${device.model}`],
@@ -112,8 +115,8 @@ export default function DiagnosticsScreen() {
       sms.permission === 'granted' ? 'Allowed' : sms.permission === 'never_ask_again' ? 'Blocked' : 'Denied',
     ],
     ['Bank SMS', status.label],
-    ['SMS config', String(config.version)],
-    ['Last config fetch', config.lastFetch ? formatTransactionTime(new Date(config.lastFetch).toISOString()) : 'Not recorded'],
+    ['Bank list version', String(config.version)],
+    ['Bank list checked', config.lastFetch ? formatTransactionTime(new Date(config.lastFetch).toISOString()) : 'Not recorded'],
     ['Payment location', locationLabels[location.state]],
     ['Waiting to be saved', String(sms.pending)],
     ['Last tracked', sms.lastImportAt ? formatTransactionTime(new Date(sms.lastImportAt).toISOString()) : 'Nothing yet'],
@@ -186,6 +189,14 @@ export default function DiagnosticsScreen() {
           </Panel>
         </View>
       ) : null}
+      <Group>
+        <ListRow
+          title="Advanced connection"
+          subtitle="For people who run their own TrackCrow server"
+          trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
+          onPress={() => router.push({ pathname: '/settings', params: { advanced: '1' } })}
+        />
+      </Group>
     </StackScreen>
   );
 }

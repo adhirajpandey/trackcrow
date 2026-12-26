@@ -439,7 +439,7 @@ function NoPayments({
           ? 'Payments from your bank SMS, and ones you add, will appear here.'
           : 'Payments you paste or add will appear here.'
       }
-      {...addActions(importing)}
+      {...addActions(false)}
     />
   );
 }

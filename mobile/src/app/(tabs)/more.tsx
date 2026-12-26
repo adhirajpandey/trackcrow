@@ -11,7 +11,6 @@ import {
   LogOut,
   MessageSquareText,
   RotateCcw,
-  SlidersHorizontal,
   Tags,
   UserRound,
   UsersRound,
@@ -31,6 +30,7 @@ import { Chip, DetailRow, Group, ListRow, SectionHeader, Skeleton } from '../../
 import { useCredentials } from '../../lib/credentials';
 import { importStatus } from '../../lib/import-status';
 import { DEFAULT_API_URL, useSetupMode } from '../../lib/onboarding';
+import { useBankNames } from '../../lib/use-bank-names';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { colors, space } from '../../theme';
 
@@ -91,7 +91,7 @@ export default function MoreScreen() {
   const apiUrl = saved?.apiUrl ?? DEFAULT_API_URL;
   const setup = useSetupMode(apiUrl);
   const sms = useSmsIngestion();
-  const status = importStatus(sms, Boolean(saved), setup.mode === 'sms');
+  const status = importStatus(sms, Boolean(saved), setup.mode === 'sms', useBankNames(apiUrl));
   const broken = useRuleCount(saved, 'needsRepair').data ?? 0;
   const cache = useQueryClient();
   const toast = useToast();
@@ -171,20 +171,12 @@ export default function MoreScreen() {
             <Skeleton height={62} />
           )}
           {sms.enabled ? <PaymentLocationRow /> : null}
-          {sms.ready && !sms.enabled ? (
-            <Row title="Paste a bank message" icon={ClipboardPaste} onPress={() => router.push('/transactions/message')} />
-          ) : null}
+          <Row title="Paste a bank message" icon={ClipboardPaste} onPress={() => router.push('/transactions/message')} />
           {sms.ready && !sms.enabled ? <ExpensePlaceRow /> : null}
         </Section>
         <Section title="App">
           <Row title="Run setup again" icon={RotateCcw} onPress={restart} />
           <Row title="Diagnostics" icon={Activity} onPress={() => router.push('/diagnostics')} />
-          <Row
-            title="Advanced"
-            subtitle="Server and access token"
-            icon={SlidersHorizontal}
-            onPress={() => router.push({ pathname: '/settings', params: { advanced: '1' } })}
-          />
           <Row title="Privacy policy" icon={ShieldCheck}
             onPress={() => void Linking.openURL(`${apiUrl}/privacy`).catch(() => toast({ message: 'Couldn’t open the privacy policy.' }))} />
           <DetailRow

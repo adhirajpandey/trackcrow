@@ -8,6 +8,7 @@ import {
   showFloatingGuide,
   type FloatingStep,
 } from '../../lib/android-setup';
+import { eitherBank } from '../../lib/bank-names';
 import { haptic } from '../../lib/haptics';
 import { smsGuide, type SmsGuide } from '../../lib/sms-guide';
 import { usePaymentLocation } from '../../lib/sms-ingestion';
@@ -97,9 +98,6 @@ export function Welcome({ shared, busy, onContinue, onPrivacy }: Action & { shar
   );
 }
 
-/** "Kotak, HDFC, PNB" reads as "Kotak, HDFC or PNB" inside a sentence. */
-const eitherBank = (banks: string) => banks.replace(/, ([^,]+)$/, ' or $1');
-
 /** Says everything the access is used for, right before Android asks. Automatic is the way we recommend. */
 export function AutomaticPayments({
   banks,
@@ -112,10 +110,11 @@ export function AutomaticPayments({
     <>
       <Text style={type.title}>Track payments automatically</Text>
       <Text style={type.body}>
-        {banks
-          ? `When ${eitherBank(banks)} texts you about a payment, TrackCrow adds it, even while the app is closed.`
-          : 'Checking which banks work…'}
+        {banks ? (
+          <>When <Text style={type.strong}>{eitherBank(banks)}</Text> texts you about a payment, TrackCrow adds it, even while the app is closed.</>
+        ) : 'Checking which banks work…'}
       </Text>
+      <TextLink label="My bank isn’t here" disabled={busy} onPress={onRequest} />
       <Facts
         items={[
           [MessageSquareText, 'Reads new messages from these banks only. Old messages and other chats stay unread.'],
@@ -125,9 +124,6 @@ export function AutomaticPayments({
       />
       <Button label="Automatically track payments" disabled={busy || !banks} onPress={onContinue} />
       <Button label="I’ll add them myself" variant="quiet" disabled={busy} onPress={onManual} />
-      <View style={styles.centered}>
-        <TextLink label="My bank isn’t here" disabled={busy} onPress={onRequest} />
-      </View>
     </>
   );
 }
@@ -223,13 +219,12 @@ export function PermissionHelp({
         />
       )}
       <Button label="Add payments myself" variant="quiet" disabled={busy} onPress={onManual} />
-      <View style={styles.centered}>
-        {kind === 'restricted' ? (
-          <TextLink label="I don’t see that choice" onPress={() => setChosen('settings')} />
-        ) : (
-          <TextLink label="Android said it’s restricted or denied" onPress={() => setChosen('restricted')} />
-        )}
-      </View>
+      {/* Android restricts only apps that came from a file, so nobody else needs the other steps. */}
+      {kind === 'restricted' ? (
+        <View style={styles.centered}><TextLink label="I don’t see that choice" onPress={() => setChosen('settings')} /></View>
+      ) : fromFile ? (
+        <View style={styles.centered}><TextLink label="Android says it’s restricted" onPress={() => setChosen('restricted')} /></View>
+      ) : null}
     </>
   );
 }
@@ -379,7 +374,9 @@ export function Done({
   onPaste,
   onAutomatic,
   automatic,
+  banks,
 }: Action & {
+  banks?: string;
   /** A shared message is waiting and opens after setup. */
   shared: boolean;
   automatic: boolean;
@@ -394,7 +391,7 @@ export function Done({
       <>
         <Text style={type.title}>You’re ready</Text>
         <Text style={type.body}>
-          Pay as you always do. The next payment your bank texts you about shows up here by itself.
+          Pay as you always do. The next payment {banks ? eitherBank(banks) : 'your bank'} texts you about shows up here by itself.
         </Text>
         <Group>
           <ListRow title="Bank SMS" value="On" trailing={<Check size={20} color={colors.primaryInk} />} />
@@ -405,6 +402,7 @@ export function Done({
           />
         </Group>
         <Button label={shared ? 'Add the payment you shared' : 'Open Overview'} disabled={busy} onPress={onContinue} />
+        {shared ? null : <Button label="Try it with your last bank message" variant="quiet" disabled={busy} onPress={onPaste} />}
       </>
     );
   if (shared)

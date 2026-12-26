@@ -1,3 +1,4 @@
+import { eitherBank } from './bank-names';
 import { formatTransactionTime } from './format';
 import type { SmsImportStatus } from './sms-import';
 
@@ -5,6 +6,7 @@ export function importStatus(
   sms: SmsImportStatus & { enabled: boolean; ready: boolean },
   signedIn: boolean,
   expectsSms: boolean,
+  banks?: string,
 ) {
   if (!sms.ready) return { label: 'Checking…', message: 'Checking bank SMS access.', action: 'wait' };
   if (!signedIn) return { label: 'Off', message: 'Sign in to track payments from bank SMS.', action: 'signin' };
@@ -18,6 +20,6 @@ export function importStatus(
     ? `${sms.pending} bank ${sms.pending === 1 ? 'message' : 'messages'} waiting to be saved.`
     : sms.lastImportAt
       ? `Last tracked: ${formatTransactionTime(new Date(sms.lastImportAt).toISOString())}.`
-      : 'Waiting for your first bank SMS.';
+      : `Waiting for a message from ${banks ? eitherBank(banks) : 'your bank'}.`;
   return { label: 'On', message, action: 'details' };
 }

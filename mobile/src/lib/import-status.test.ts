@@ -16,7 +16,7 @@ test('manual mode, missing permission and rejected sessions have distinct recove
 });
 test('active import distinguishes waiting, pending and last success', () => {
   const active = { ...status, enabled: true };
-  assert.match(importStatus(active, true, true).message, /first/);
+  assert.match(importStatus(active, true, true).message, /Waiting for a message from your bank/);
   assert.match(importStatus({ ...active, lastImportAt: 123 }, true, true).message, /Last tracked/);
   assert.match(importStatus({ ...active, pending: 2, lastImportAt: 123 }, true, true).message, /2 bank messages waiting/);
 });

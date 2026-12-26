@@ -62,7 +62,6 @@ import {
 import { formatTransactionTime } from '../../lib/format';
 import type { PaymentChange } from '../../lib/payment-change';
 import { queryKeys } from '../../lib/query-keys';
-import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { parseIstDateTime } from '../../lib/transaction-dates';
 import { draftInput } from '../../lib/transaction-draft';
 import { colors, space } from '../../theme';
@@ -89,7 +88,6 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   const [texts, setTexts] = useState({ remarks: '', reference: start.reference, locationRaw: '' });
   const [more, setMore] = useState(Boolean(start.reference));
   const here = useExpensePlace(time, params.focus !== 'payee');
-  const sms = useSmsIngestion();
   const [field, setField] = useState<PaymentField | null>(null);
   const [picker, setPicker] = useState<'payee' | 'category' | null>(params.focus === 'payee' ? 'payee' : null);
   const [discarding, setDiscarding] = useState(false);
@@ -253,9 +251,10 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         fallback={LEDGER}
         onBack={close}
         footer={inlineSave ? undefined : saveBar}
+        actions={inlineSave ? <TextLink label="Save" disabled={!input || !payee || locked} onPress={submit} /> : undefined}
       >
         <AmountInput value={amount} editable={!locked} autoFocus={params.focus !== 'payee'} onChange={setAmount} />
-        {sms.ready && !sms.enabled && !dirty && time === start.time && !chosenCategory && !chosenType && chosenAccount === undefined ? (
+        {!dirty && time === start.time && !chosenCategory && !chosenType && chosenAccount === undefined ? (
           <View style={styles.centered}>
             <TextLink label="Paste a bank message" onPress={() => {
               Keyboard.dismiss();
