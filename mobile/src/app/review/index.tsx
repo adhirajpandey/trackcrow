@@ -228,9 +228,6 @@ function Review({
             }}
           />
         )}
-        {!categories.isPending && !categories.isError && !categories.data.length ? (
-          <Button label="Create a category" variant="secondary" onPress={() => router.push('/categories')} />
-        ) : null}
       </ScrollView>
       <SelectSheet
         open={menuOpen}

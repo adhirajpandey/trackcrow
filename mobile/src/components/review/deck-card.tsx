@@ -41,9 +41,8 @@ export function DeckCard({
   const method = paymentTypes[txn.type]?.label ?? txn.type;
   const paidWith = txn.accountName && txn.accountName !== method ? `${method} from ${txn.accountName}` : method;
   const lines = [
-    txn.remarks ? `“${txn.remarks}”` : null,
     context ?? 'Couldn’t load their past payments',
-    position ? `${position} of ${groupSize} payments to them` : null,
+    position ? `${position} of ${groupSize} to them still to file` : null,
   ].filter(Boolean);
   return (
     <Animated.View key={txn.uuid} entering={reducedMotion ? undefined : FadeInRight.duration(180)}>
@@ -70,6 +69,8 @@ export function DeckCard({
         <View style={styles.context}>
           <View style={styles.flex}>
             {larger ? <Text style={[type.strong, styles.larger]}>Larger than usual for them</Text> : null}
+            {/* A long note may not push the answer off the screen. */}
+            {txn.remarks ? <Text style={type.muted} numberOfLines={2}>“{txn.remarks}”</Text> : null}
             <Text style={type.muted}>{lines.join('\n')}</Text>
           </View>
           <TextLink

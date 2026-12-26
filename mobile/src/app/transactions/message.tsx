@@ -10,6 +10,7 @@ import { FormInput } from '../../components/form-controls';
 import { StackScreen } from '../../components/screen';
 import { applyCategoryResult } from '../../components/transactions/actions';
 import { leaveAdding, TransactionSession, useInvalidateLedger } from '../../components/transactions/shared';
+import { NamePayee } from '../../components/recipients/name-payee';
 import { Button, InlineError, Panel, Skeleton, TextLink, type } from '../../components/ui';
 import { importBankMessage } from '../../lib/api/bank-message';
 import { fetchCategories } from '../../lib/api/categories';
@@ -319,6 +320,7 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
           <>
             <Text style={type.amount} numberOfLines={1} adjustsFontSizeToFit>{typedCurrency(txn.amount)}</Text>
             <Text style={type.name}>{txn.recipientDisplayName}</Text>
+            <NamePayee credentials={c} recipientUuid={txn.recipientUuid} name={txn.recipientDisplayName} disabled={busy} />
             <Text style={type.body}>{formatTransactionTime(txn.timestamp)}</Text>
           </>
         ) : payment.isPending ? <Skeleton height={120} /> : null}

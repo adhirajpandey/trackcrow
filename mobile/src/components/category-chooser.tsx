@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react-native';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Category } from '../lib/api/categories';
+import { createCategory, type Category } from '../lib/api/categories';
+import { useCredentials } from '../lib/credentials';
+import { queryKeys } from '../lib/query-keys';
 import { colors, fonts, minTarget, radii } from '../theme';
+import { NameSheet } from './categories/name-sheet';
 import { CategoryMark } from './category-mark';
 import { SearchField } from './search-field';
 import { type } from './ui';
@@ -16,7 +21,7 @@ const SEARCH_FROM = 30;
 
 const catchAll = (name: string) => /^others?$/i.test(name.trim());
 
-/** Every category with its subcategories beside it, so any pair is one tap. */
+/** Every category with its subcategories beside it, so any pair is one tap. A new one is chosen once it's named. */
 export function CategoryChooser({
   categories,
   selected,
@@ -30,7 +35,16 @@ export function CategoryChooser({
   disabled?: boolean;
   inSheet?: boolean;
 }) {
+  const { state } = useCredentials();
+  const cache = useQueryClient();
   const [search, setSearch] = useState('');
+  const [naming, setNaming] = useState(false);
+  const made = useRef<string | null>(null);
+  async function create(name: string) {
+    if (state.status !== 'ready') return;
+    made.current = (await createCategory(state.credentials, name)).uuid;
+    await cache.invalidateQueries({ queryKey: queryKeys.categories(state.credentials.apiUrl) });
+  }
   const choices = categories.reduce((count, category) => count + 1 + category.subcategories.length, 0);
   const needle = search.trim().toLocaleLowerCase();
   const rows = useMemo(
@@ -82,7 +96,34 @@ export function CategoryChooser({
           </View>
         </View>
       ))}
-      {!rows.length ? <Text style={type.muted}>No category matches “{search.trim()}”.</Text> : null}
+      {!rows.length && needle ? <Text style={type.muted}>No category matches “{search.trim()}”.</Text> : null}
+      <View style={styles.row}>
+        <View style={styles.mark}><Plus size={20} color={colors.primaryInk} /></View>
+        <View style={styles.chips}>
+          <Choice
+            label={!rows.length && needle ? `Add “${search.trim()}”` : 'New category'}
+            accessibilityLabel={!rows.length && needle ? `Add the category ${search.trim()}` : 'New category'}
+            strong
+            disabled={disabled}
+            selected={false}
+            onPress={() => setNaming(true)}
+          />
+        </View>
+      </View>
+      {naming ? (
+        <NameSheet
+          title="New category"
+          initialName={rows.length ? '' : search.trim()}
+          maxLength={100}
+          onSave={create}
+          onClose={() => {
+            setNaming(false);
+            const categoryUuid = made.current;
+            made.current = null;
+            if (categoryUuid) onSelect({ categoryUuid, subcategoryUuid: null });
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -124,6 +165,7 @@ function Choice({
 const styles = StyleSheet.create({
   list: { gap: 14 },
   row: { flexDirection: 'row', gap: 12 },
+  mark: { width: CHOICE, height: CHOICE, alignItems: 'center', justifyContent: 'center' },
   chips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     minHeight: CHOICE,

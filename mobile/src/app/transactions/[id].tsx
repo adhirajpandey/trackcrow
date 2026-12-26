@@ -43,6 +43,7 @@ import {
   type,
 } from '../../components/ui';
 import { ApiError, type Credentials } from '../../lib/api/client';
+import { NamePayee } from '../../components/recipients/name-payee';
 import { fetchRecipientDetail, type RecipientDetail } from '../../lib/api/recipients';
 import {
   deleteTransaction,
@@ -334,6 +335,7 @@ function Payment({
         >
           <Text style={type.name}>{name}</Text>
         </Pressable>
+        <NamePayee credentials={c} recipientUuid={txn.recipientUuid} name={name} disabled={busy} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${formatTransactionTime(txn.timestamp)}, change date or amount`}
