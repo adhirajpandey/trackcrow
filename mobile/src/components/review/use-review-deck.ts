@@ -11,7 +11,7 @@ import {
   updateTransaction,
   type Transaction,
 } from '../../lib/api/transactions';
-import { amountOutliers } from '../../lib/amount-outliers';
+import { amountOutliers, unusualAmong } from '../../lib/amount-outliers';
 import { categoryPath } from '../../lib/category-visuals';
 import { filingHistory, historyLine, samePair, settledPair } from '../../lib/filing-history';
 import { queryKeys } from '../../lib/query-keys';
@@ -123,11 +123,11 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const agreed = Boolean(suggested) && samePair(settled, suggested);
   const sameRecipient = current ? order.filter((row) => row.recipientUuid === current.recipientUuid) : [];
   const waitingSame = current ? pending.filter((row) => row.recipientUuid === current.recipientUuid) : [];
+  const paidThem = recipient.data?.linkedTransactions ?? [];
   // An unusually large payment is never swept along, not even from its own card.
-  const unusual = amountOutliers(waitingSame);
+  const unusual = unusualAmong(waitingSame, paidThem);
   const alike = waitingSame.filter((row) => !unusual.has(row.uuid));
   // Judged against everything ever paid to them, so the last card still says why it was left behind.
-  const paidThem = recipient.data?.linkedTransactions ?? [];
   const larger = Boolean(current) && paidThem.length > 2 && amountOutliers(paidThem).has(current!.uuid);
 
   const suggestedKey = suggested ? `${suggested.categoryUuid}:${suggested.subcategoryUuid}` : '';

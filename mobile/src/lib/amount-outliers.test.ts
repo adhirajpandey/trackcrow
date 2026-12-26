@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amountOutliers } from './amount-outliers';
+import { amountOutliers, unusualAmong } from './amount-outliers';
 
 const found = (...amounts: number[]) => [
   ...amountOutliers(amounts.map((amount, index) => ({ uuid: String(index), amount }))),
@@ -23,4 +23,12 @@ test('needs a wide gap to flag one of two payments', () => {
 test('has nothing to compare a single payment with', () => {
   assert.deepEqual(found(5000), []);
   assert.deepEqual(found(), []);
+});
+
+test('leaves large ones out of a bulk filing even when most of those waiting are large', () => {
+  const row = (amount: number, index: number) => ({ uuid: `${index}:${amount}`, amount });
+  const filed = Array.from({ length: 20 }, () => 100).map(row);
+  const waiting = [62, 108, 289, 320, 325, 333].map((amount, index) => row(amount, 100 + index));
+  assert.deepEqual([...unusualAmong(waiting, [])], []);
+  assert.deepEqual([...unusualAmong(waiting, [...filed, ...waiting])], ['102:289', '103:320', '104:325', '105:333']);
 });

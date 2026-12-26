@@ -20,3 +20,12 @@ export function amountOutliers(payments: { uuid: string; amount: number }[]): Se
       : payments.filter(({ amount }) => amount >= usual * 1.8 && amount - usual >= 50).map(({ uuid }) => uuid),
   );
 }
+
+type Payment = { uuid: string; amount: number };
+
+/** Which waiting payments to leave out of a bulk filing: far above what they are usually paid, or above the rest here. */
+export function unusualAmong(waiting: Payment[], everPaid: Payment[]): Set<string> {
+  const usual = everPaid.length > 2 ? amountOutliers(everPaid) : new Set<string>();
+  const here = amountOutliers(waiting);
+  return new Set(waiting.filter(({ uuid }) => usual.has(uuid) || here.has(uuid)).map(({ uuid }) => uuid));
+}

@@ -4,7 +4,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Credentials } from '../../lib/api/client';
 import type { RecipientDetail } from '../../lib/api/recipients';
 import { categorizeTransaction, fetchTransaction, fetchTransactions } from '../../lib/api/transactions';
-import { amountOutliers } from '../../lib/amount-outliers';
+import { unusualAmong } from '../../lib/amount-outliers';
 import { queryKeys } from '../../lib/query-keys';
 import { canApplyRecipientCategory } from '../../lib/recipient-category';
 import { colors, fonts, minTarget, radii } from '../../theme';
@@ -34,7 +34,7 @@ export function ApplyRecipientCategory({
     enabled: Boolean(category && recipient.stats.uncategorizedCount),
   });
   // One tap can't be taken back here, so payments well above their usual wait for a look, as in Review.
-  const larger = pending.data?.hasNext ? 0 : amountOutliers(pending.data?.transactions ?? []).size;
+  const larger = pending.data?.hasNext ? 0 : unusualAmong(pending.data?.transactions ?? [], recipient.linkedTransactions).size;
   const apply = useMutation({
     mutationFn: async () => {
       if (!category) return;
@@ -46,7 +46,7 @@ export function ApplyRecipientCategory({
         result.transactions.forEach((row) => rows.set(row.uuid, row));
         if (!result.hasNext) break;
       }
-      const unusual = amountOutliers([...rows.values()]);
+      const unusual = unusualAmong([...rows.values()], recipient.linkedTransactions);
       const ids = new Set([...rows.keys()].filter((id) => !unusual.has(id)));
       let filed = 0;
       let checked = 0;
