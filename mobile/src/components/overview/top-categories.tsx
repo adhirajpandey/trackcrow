@@ -42,7 +42,7 @@ export function TopCategories({
           <CategoryMark category={row.category} />
           <View style={styles.body}>
             <View style={styles.line}>
-              <Text style={[type.strong, styles.name]} numberOfLines={1}>
+              <Text style={[type.strong, styles.name]} numberOfLines={2}>
                 {label(row)}
               </Text>
               <Text style={type.number}>{formatCurrency(row.totalSpend)}</Text>
@@ -68,8 +68,8 @@ export function TopCategories({
 const styles = StyleSheet.create({
   row: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   body: { flex: 1, gap: 7 },
-  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  name: { flexShrink: 1 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  name: { flexGrow: 1, flexBasis: '40%' },
   track: { height: 8, borderRadius: radii.pill, backgroundColor: colors.muted, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radii.pill },
 });

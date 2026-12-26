@@ -48,7 +48,7 @@ export function TabScreen({
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={[styles.tabHeader, line]}>
-        <Text accessibilityRole="header" style={[type.title, styles.shrink]} numberOfLines={1}>
+        <Text accessibilityRole="header" style={[type.title, styles.shrink]} numberOfLines={2}>
           {title}
         </Text>
         <View style={styles.actions}>{actions}</View>
@@ -110,7 +110,7 @@ export function StackScreen({
         ) : (
           <HeaderIconButton icon={close ? X : ChevronLeft} label={close ? 'Close' : 'Back'} onPress={back} />
         )}
-        <Text accessibilityRole="header" style={[type.heading, styles.stackTitle]} numberOfLines={1}>
+        <Text accessibilityRole="header" style={[type.heading, styles.stackTitle]} numberOfLines={2}>
           {title ?? ''}
         </Text>
         <View style={styles.actions}>{actions}</View>
@@ -140,6 +140,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   scrolled: { borderBottomColor: colors.line },
   tabHeader: {
+    flexWrap: 'wrap',
     minHeight: 60,
     borderBottomWidth: 1,
     borderBottomColor: colors.background,

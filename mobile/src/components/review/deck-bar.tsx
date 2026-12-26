@@ -46,6 +46,7 @@ const styles = StyleSheet.create({
   bar: {
     minHeight: 64,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 4,
     paddingTop: 8,
@@ -55,5 +56,5 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
     backgroundColor: colors.card,
   },
-  text: { flex: 1 },
+  text: { flexGrow: 1, flexBasis: '40%' },
 });

@@ -79,7 +79,7 @@ export const TransactionRow = memo(function TransactionRow<T extends Transaction
         style={styles.body}
       >
         <View style={styles.heading}>
-          <Text style={[type.strong, styles.flex]} numberOfLines={hideRecipient ? undefined : 1}>
+          <Text style={[type.strong, styles.title]} numberOfLines={hideRecipient ? undefined : 2}>
             {title}
           </Text>
           <Text style={type.number}>{formatCurrency(txn.amount)}</Text>
@@ -118,8 +118,9 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     paddingVertical: 10,
   },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  detail: { flexDirection: 'row', alignItems: 'baseline' },
+  heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  title: { flexGrow: 1, flexBasis: '40%' },
+  detail: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
   // Notes take spare space only. The category can shrink, the timestamp cannot.
   flex: { flex: 1, minWidth: 0 },
   category: { flexShrink: 1 },
