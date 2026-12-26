@@ -54,7 +54,7 @@ Overview answers where the month stands: the total, the difference from the same
 
 Insights offers this month, last month, the last 3, 6, or 12 months, this year, and a custom IST range as chips. It shows the total, the difference from the previous period in rupees, a daily, weekly, or monthly bar chart with a selected bar, category shares, and the largest payments. Categories, bars, and **See all** open Transactions with the same period and filter. Payments without a category open Review for that period.
 
-More holds the account, Recipients, Rules, Categories, Accounts, bank SMS status, payment location, setup, Diagnostics, the advanced connection, and Sign out.
+More holds the account, Recipients, Rules, Categories, Accounts, bank SMS status, payment location, pasting a bank message, setup, Diagnostics, the advanced connection, and Sign out.
 
 Shared components live in `src/components/`. `TabScreen` and `StackScreen` own headers, insets, and pinned footers. `Sheet`, `SelectSheet`, `TextEditSheet`, and `CategorySheet` cover every bottom sheet. `CategoryChooser` shows each category with its subcategories as chips, so filing takes one tap. Two Android limits shaped them: a mounted view that gains or loses a shadow is drawn wrongly, and `SafeAreaView` measures after the first frame, so screens use `useSafeAreaInsets()`.
 
@@ -64,7 +64,7 @@ The exact native dependency pins are gesture-handler 2.32.0, bottom-sheet 5.2.14
 
 ## Onboarding and Diagnostics
 
-First run opens setup, one question per page with a progress bar: welcome and sign-in, bank SMS, an optional payment location step when SMS access was granted, account naming when an account has no name, and a final page. Each page explains before Android asks. **I'll add expenses myself** and a denied permission both lead to manual mode, which never requests SMS access. **My bank isn't here** can send the bank name as a request.
+First run opens setup, one question per page with a progress bar: welcome and sign-in, how payments get in, an optional payment location step when SMS access was granted, account naming when an account has no name, and a first payment. **Automatically from bank SMS** asks Android for SMS access and shows what the app does with it first. **I’ll paste bank messages** and a denied permission both lead to manual mode, which never requests SMS access and offers pasting on empty screens. **My bank isn’t here** can send the bank name as a request. Closing setup keeps the current step.
 
 Setup completion and manual or SMS mode are saved per server URL. Existing signed-in users with an SMS permission decision or granted permission skip setup on upgrade. **More → Run setup again** resets completion. The server URL and token fallback stay in **More → Advanced**.
 
