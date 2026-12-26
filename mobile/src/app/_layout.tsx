@@ -21,7 +21,10 @@ import { CredentialsProvider, useCredentials } from '../lib/credentials';
 import { SmsIngestionProvider } from '../lib/sms-ingestion';
 import { Button, type } from '../components/ui';
 import { debugLog } from '../lib/debug-log';
+import { followPhoneClock } from '../lib/android-setup';
 import { colors, dark, space } from '../theme';
+
+followPhoneClock();
 
 export default function Layout() {
   const reducedMotion = useReducedMotion();

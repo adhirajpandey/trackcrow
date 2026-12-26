@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import type { Account } from '../../lib/api/accounts';
 import type { Transaction, TransactionType } from '../../lib/api/transactions';
+import { isTwelveHour } from '../../lib/clock';
 import { cleanAmount } from '../../lib/expense-defaults';
 import type { PaymentChange } from '../../lib/payment-change';
 import { dayLabel, istDateTime, parseIstDateTime } from '../../lib/transaction-dates';
@@ -25,7 +26,7 @@ export function openIstPicker(mode: 'date' | 'time', time: string, onPick: (time
   DateTimePickerAndroid.open({
     value: new Date(parseIstDateTime(time) ?? Date.now()),
     mode,
-    is24Hour: true,
+    is24Hour: !isTwelveHour(),
     timeZoneName: 'Asia/Kolkata',
     onValueChange: (_event, date) => {
       if (date) onPick(istDateTime(date.toISOString()));

@@ -1,14 +1,19 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Linking } from 'react-native';
 import { colors } from '../theme';
+import { setTwelveHour } from './clock';
 
 const native = requireOptionalNativeModule<{
+  is24HourClock?(): boolean;
   installedFromFile?(): boolean;
   alwaysLocationLabel?(): string | null;
   showGuide?(config: string): Promise<boolean>;
   hideGuide?(): Promise<void>;
   openAppInfo?(): Promise<boolean>;
 }>('TrackCrowSms');
+
+/** Times read like the phone's own clock. */
+export const followPhoneClock = () => setTwelveHour(native?.is24HourClock?.() === false);
 
 /** Android holds back SMS access for these installs until the person allows it. */
 export const installedFromFile = () => native?.installedFromFile?.() ?? false;

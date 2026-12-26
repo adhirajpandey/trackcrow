@@ -1,5 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { CategorySpend, DashboardSummary, PeriodSpend, Transaction } from './api';
+import { clockTime } from './clock';
 import { reviewCounts, type ReviewCounts } from './overview';
 import { dayLabel, isDateKey, istDateKey, istDateTime } from './transaction-dates';
 import { createWriteQueue } from './write-queue';
@@ -32,8 +33,10 @@ type Storage = {
 
 export function updatedLabel(savedAt: number, now: Date) {
   const [day, time] = istDateTime(new Date(savedAt).toISOString()).split(' ');
-  if (day === istDateKey(now)) return `Updated ${time}`;
-  if (day === istDateKey(new Date(now.getTime() - 86_400_000))) return `Updated yesterday, ${time}`;
+  const [hours, minutes] = time.split(':').map(Number);
+  const clock = clockTime(hours, minutes);
+  if (day === istDateKey(now)) return `Updated ${clock}`;
+  if (day === istDateKey(new Date(now.getTime() - 86_400_000))) return `Updated yesterday, ${clock}`;
   return `Updated ${dayLabel(day).slice(0, -5)}`;
 }
 

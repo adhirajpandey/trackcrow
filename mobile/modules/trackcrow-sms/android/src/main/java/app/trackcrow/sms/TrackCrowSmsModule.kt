@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.text.format.DateFormat
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -22,6 +23,9 @@ class TrackCrowSmsModule : Module() {
     Function("sessionFingerprint") { apiUrl: String, token: String ->
       MessageDigest.getInstance("SHA-256").digest("$apiUrl\u0000$token".toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+    Function("is24HourClock") {
+      appContext.reactContext?.let(DateFormat::is24HourFormat) ?: true
     }
     Function("installedFromFile") {
       val context = appContext.reactContext
