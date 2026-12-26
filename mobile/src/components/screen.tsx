@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { ChevronLeft, X } from 'lucide-react-native';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode, type Ref } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -82,6 +82,7 @@ export function StackScreen({
   onBack,
   hideBack = false,
   refreshControl,
+  scrollRef,
 }: {
   title?: string;
   actions?: ReactNode;
@@ -95,6 +96,8 @@ export function StackScreen({
   onBack?: () => void;
   hideBack?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
+  /** For a page that has to bring something it just added into view. */
+  scrollRef?: Ref<ScrollView>;
 }) {
   const insets = useSafeAreaInsets();
   const { line, onScroll } = useScrolled();
@@ -114,6 +117,7 @@ export function StackScreen({
       </View>
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.stackContent, footer ? null : { paddingBottom: 32 + insets.bottom }]}
           onScroll={onScroll}

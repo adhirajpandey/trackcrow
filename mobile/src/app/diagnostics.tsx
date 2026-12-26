@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { Linking, Platform, Text } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FormField, FormInput } from '../components/form-controls';
 import { StackScreen } from '../components/screen';
 import { locationLabels } from '../components/payment-location';
@@ -30,6 +30,7 @@ export default function DiagnosticsScreen() {
   const [preview, setPreview] = useState<DiagnosticReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const page = useRef<ScrollView>(null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -118,7 +119,7 @@ export default function DiagnosticsScreen() {
     ['Account', credentials ? 'Signed in' : 'Signed out'],
   ];
   return (
-    <StackScreen title="Diagnostics" fallback="/(tabs)/more">
+    <StackScreen title="Diagnostics" fallback="/(tabs)/more" scrollRef={page}>
       <Text style={type.heading}>{status.message}</Text>
       <Group>
         {details.map(([label, value]) => (
@@ -162,7 +163,11 @@ export default function DiagnosticsScreen() {
         </Text>
       ) : null}
       {preview ? (
-        <>
+        // The report is added below the button, usually off screen, so the page moves down to it.
+        <View
+          style={styles.report}
+          onLayout={({ nativeEvent }) => page.current?.scrollTo({ y: nativeEvent.layout.y - 12, animated: true })}
+        >
           {credentials ? (
             <Button
               label={busy ? 'Sending…' : 'Send report'}
@@ -178,8 +183,10 @@ export default function DiagnosticsScreen() {
               {JSON.stringify(preview, null, 2)}
             </Text>
           </Panel>
-        </>
+        </View>
       ) : null}
     </StackScreen>
   );
 }
+
+const styles = StyleSheet.create({ report: { gap: 16 } });
