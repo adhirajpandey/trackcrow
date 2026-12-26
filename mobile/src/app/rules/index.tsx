@@ -14,6 +14,7 @@ import { TransactionSession, errorMessage } from '../../components/transactions/
 import { Button, InlineError, Skeleton, Toggle, ripple, type } from '../../components/ui';
 import { ApiError, type Credentials } from '../../lib/api/client';
 import { fetchRules, updateRule, type Rule, type RuleFilters } from '../../lib/api/rules';
+import { distinctRuleName } from '../../lib/format';
 import { queryKeys } from '../../lib/query-keys';
 import { ruleSentence } from '../../lib/rule-summary';
 import { colors, fonts, radii, space } from '../../theme';
@@ -233,6 +234,8 @@ function RuleRow({
 }) {
   const repair = rule.actionStatus === 'NEEDS_REPAIR';
   const subtitle = ruleSentence(rule);
+  const name = distinctRuleName(rule.name, rule.recipient.displayName, subtitle, rule.action, repair);
+  const label = [rule.recipient.displayName, name, subtitle].filter(Boolean).join('. ');
   return (
     <View
       style={[
@@ -246,7 +249,7 @@ function RuleRow({
       <View style={styles.rowInner}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${rule.recipient.displayName}. ${subtitle}. ${enabled ? 'On' : 'Paused'}. Open rule editor`}
+          accessibilityLabel={`${label}. ${enabled ? 'On' : 'Paused'}. Open rule editor`}
           android_ripple={ripple}
           onPress={() => openRule(rule.uuid)}
           style={styles.rowBody}
@@ -254,7 +257,8 @@ function RuleRow({
           <Text style={type.strong} numberOfLines={1}>
             {rule.recipient.displayName}
           </Text>
-          <Text style={repair ? styles.repairText : type.muted} numberOfLines={2}>
+          {name ? <Text style={type.body}>{name}</Text> : null}
+          <Text style={repair ? styles.repairText : type.muted}>
             {subtitle}
           </Text>
         </Pressable>
