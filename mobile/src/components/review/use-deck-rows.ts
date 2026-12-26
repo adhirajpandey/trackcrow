@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Credentials } from '../../lib/api/client';
 import { fetchTransactions, type Transaction } from '../../lib/api/transactions';
-import { largestCount } from '../../lib/review-deck';
+import { LARGEST, startsWithLargest } from '../../lib/review-deck';
 
 const PAGE = 100;
 
@@ -24,6 +24,10 @@ export function useDeckRows(c: Credentials, startDate?: string, endDate?: string
     request.current = controller;
     try {
       const filters = { category: ['Uncategorized'], startDate, endDate, sortOrder: 'desc' as const };
+      // Asked for together with the first page, so the first card doesn't wait for two trips.
+      const top = initialized.current
+        ? null
+        : fetchTransactions(c, { ...filters, sortBy: 'amount', size: LARGEST, page: 1 }, controller.signal).catch(() => null);
       for (let page = 1; ; page++) {
         const result = await fetchTransactions(
           c,
@@ -33,16 +37,9 @@ export function useDeckRows(c: Credentials, startDate?: string, endDate?: string
         if (controller.signal.aborted) return;
         // Pick the first five before revealing any card. Retries and end-of-deck reads keep this snapshot.
         if (!initialized.current) {
-          const size = largestCount(result.total);
-          if (size) {
-            const extra = await fetchTransactions(
-              c,
-              { ...filters, sortBy: 'amount', size, page: 1 },
-              controller.signal,
-            ).catch(() => null);
-            if (controller.signal.aborted) return;
-            if (extra) setLargest(extra.transactions.filter((row) => !row.categoryUuid).slice(0, size));
-          }
+          const extra = startsWithLargest(result.total) ? await top : null;
+          if (controller.signal.aborted) return;
+          if (extra) setLargest(extra.transactions.filter((row) => !row.categoryUuid));
           initialized.current = true;
         }
         if (page === 1) setTotal((current) => Math.max(current, result.total));

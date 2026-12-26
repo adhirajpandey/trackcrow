@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { EllipsisVertical, EyeOff, FileText } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { CategoryChooser } from '../../components/category-chooser';
 import { DeckBar } from '../../components/review/deck-bar';
 import { DeckCard } from '../../components/review/deck-card';
@@ -117,7 +118,10 @@ function Review({
   if ((!current || progress.complete) && deck.saving)
     return (
       <StackScreen title="Review" footer={bar}>
-        <Text style={type.muted}>Saving payments</Text>
+        {/* Most saves land before this shows, so the round ends without a flash. */}
+        <Animated.View entering={FadeIn.delay(400)}>
+          <Text style={type.muted}>Saving your last choices</Text>
+        </Animated.View>
       </StackScreen>
     );
   if (!current || progress.complete)

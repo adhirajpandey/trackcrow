@@ -52,7 +52,6 @@ type Step = DeckStep & {
   rule?: Promise<string | null>;
 };
 
-
 /** Taps this soon after a new card appears were meant for the one before it. */
 const SETTLE_MS = 350;
 
@@ -131,6 +130,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
   const paidThem = recipient.data?.linkedTransactions ?? [];
   const larger = Boolean(current) && paidThem.length > 2 && amountOutliers(paidThem).has(current!.uuid);
 
+  const suggestedKey = suggested ? `${suggested.categoryUuid}:${suggested.subcategoryUuid}` : '';
   const settling = useRef(false);
   useEffect(() => {
     settling.current = true;
@@ -138,7 +138,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
       settling.current = false;
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [current?.uuid, suggesting]);
+  }, [current?.uuid, suggesting, suggestedKey]);
 
   async function save(txn: Transaction, pair: DeckPair, asSuggestion: boolean) {
     return saveChoice(asSuggestion, (suggested) =>

@@ -8,7 +8,7 @@ import {
   dropStep,
   emptyDeck,
   filedCount,
-  largestCount,
+  startsWithLargest,
   orderDeck,
   pendingRows,
   ruleAfterSave,
@@ -123,22 +123,24 @@ const attempt = (pair: DeckPair, ...ids: string[]): Step => ({
 const start: DeckState<Step> = emptyDeck;
 const choice = (deck: DeckState<Step>) => sessionChoice(deck.steps, 'a');
 
-test('partial failure counts only saved cards and marks returned cards until skipped or retried', () => {
+test('a group counts at once, then a partial failure leaves only saved cards and marks returned cards until skipped or retried', () => {
   const rows = many(8);
   const group = attempt(food, ...rows.map((item) => item.uuid));
   let deck = takeStep(start, rows, group);
-  assert.equal(choice(deck), undefined);
-  assert.equal(filedCount(deck), 0);
-  assert.equal(stepOutcome(group), 'Saving');
+  assert.deepEqual(choice(deck), { pair: food, count: 8 });
+  assert.equal(filedCount(deck), 8);
+  assert.equal(stepOutcome(group), '8 filed under Food');
   deck = settleStep(deck, group, ['r6', 'r2']);
   assert.deepEqual(choice(deck), { pair: food, count: 6 });
   assert.equal(stepOutcome(deck.steps[0]), '6 filed under Food');
   assert.equal(deck.currentId, 'r2');
   deck = takeStep(deck, rows, { ...skipped('r2'), recipientUuid: 'a' });
   assert.deepEqual(deck.failed, ['r6']);
-  deck = takeStep(deck, rows, attempt(travel, 'r6'));
+  const retry = attempt(travel, 'r6');
+  deck = takeStep(deck, rows, retry);
   assert.deepEqual(deck.failed, []);
-  assert.deepEqual(choice(deck), { pair: food, count: 6 });
+  assert.deepEqual(choice(deck), { pair: travel, count: 1 });
+  assert.deepEqual(choice(settleStep(deck, retry, ['r6'])), { pair: food, count: 6 });
 });
 
 test('undo then refile ignores either late result from the first attempt', () => {
@@ -193,9 +195,9 @@ test('a stale suggestion retries once and counts just the final result', async (
   }
 });
 
-test('only queues over ten promote five cards, with ordinary ordering on fallback', () => {
-  assert.equal(largestCount(10), 0);
-  assert.equal(largestCount(11), 5);
+test('only queues over ten promote the largest cards, with ordinary ordering on fallback', () => {
+  assert.equal(startsWithLargest(10), false);
+  assert.equal(startsWithLargest(11), true);
   const rows = [row('a1', 'a'), row('b1', 'b'), row('a2', 'a')];
   assert.deepEqual(orderDeck(rows, []).map((item) => item.uuid), ['a1', 'a2', 'b1']);
 });

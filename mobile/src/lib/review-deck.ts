@@ -26,11 +26,14 @@ export type DeckRow = { uuid: string; recipientUuid: string };
 export type DeckStep = { kind: 'filed' | 'skipped'; uuids: string[]; saving?: boolean; attempt?: AbortController };
 type ChoiceStep = DeckStep & { recipientUuid: string; pair?: DeckPair };
 
-/** Replay surviving saves in tap order, regardless of response order. */
+/**
+ * Replay surviving choices in tap order, regardless of response order. A save still on its way counts,
+ * so the next card's suggestion never changes under a finger. A failed one is gone once it settles.
+ */
 export function sessionChoice(steps: ChoiceStep[], recipientUuid: string) {
   let choice: { pair: DeckPair; count: number } | undefined;
-  for (const { kind, saving, pair, recipientUuid: payee, uuids } of steps) {
-    if (kind !== 'filed' || saving || !pair || payee !== recipientUuid) continue;
+  for (const { kind, pair, recipientUuid: payee, uuids } of steps) {
+    if (kind !== 'filed' || !pair || payee !== recipientUuid) continue;
     const previous: number = choice && samePair(choice.pair, pair) ? choice.count : 0;
     choice = { pair, count: previous + uuids.length };
   }
@@ -40,7 +43,6 @@ export function sessionChoice(steps: ChoiceStep[], recipientUuid: string) {
 export function stepOutcome(step: DeckStep & { pair?: DeckPair; automated?: boolean }) {
   const count = step.uuids.length > 1 ? `${step.uuids.length} ` : '';
   if (step.kind === 'skipped') return `${count}skipped for now`;
-  if (step.saving) return 'Saving';
   return `${count}filed under ${step.pair?.path}${step.automated ? ', now and always' : ''}`;
 }
 export type DeckState<S extends DeckStep = DeckStep> = {
@@ -60,7 +62,9 @@ const BATCH_SLACK = 5;
 
 export const emptyDeck: DeckState<never> = { steps: [], failed: [], currentId: null, batchStart: 0, batchSize: 0 };
 
-export const largestCount = (total: number) => (total > 10 ? 5 : 0);
+/** A long queue opens with its largest payments, because they change the month the most. */
+export const LARGEST = 5;
+export const startsWithLargest = (total: number) => total > LARGEST * 2;
 
 /** Keeps the newest-first order of recipients, with each recipient's payments together. */
 export function orderDeck<T extends DeckRow>(rows: T[], largest: T[] = []): T[] {
@@ -77,7 +81,7 @@ export function orderDeck<T extends DeckRow>(rows: T[], largest: T[] = []): T[] 
 }
 
 const uuidsOf = (state: DeckState, kind: DeckStep['kind']) =>
-  state.steps.filter((step) => step.kind === kind && !step.saving).flatMap((step) => step.uuids);
+  state.steps.filter((step) => step.kind === kind).flatMap((step) => step.uuids);
 export const filedCount = (state: DeckState) => uuidsOf(state, 'filed').length;
 export const skippedCount = (state: DeckState) => uuidsOf(state, 'skipped').length;
 const handledCount = (state: DeckState) => state.steps.reduce((count, step) => count + step.uuids.length, 0);
