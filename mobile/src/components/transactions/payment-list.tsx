@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChoiceChip } from '../choice-chip';
 import { EmptyState } from '../empty-state';
+import { OfflineLine } from '../offline-line';
 import { StackScreen, TabScreen } from '../screen';
 import { SearchField } from '../search-field';
 import { SelectSheet } from '../select-sheet';
@@ -146,8 +147,8 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
   // Without the newest payments, say so above the list. A page that fails further down says so there.
   const refreshFailed = query.isError && !query.isFetchNextPageError;
   const rowState = useMemo(
-    () => [filing.busy, sum, count, onlyToFile, saved, refreshFailed],
-    [filing.busy, sum, count, onlyToFile, saved, refreshFailed],
+    () => [filing.busy, sum, count, onlyToFile, saved, refreshFailed, query.isFetching],
+    [filing.busy, sum, count, onlyToFile, saved, refreshFailed, query.isFetching],
   );
 
   const periods = [0, -1, -2].map((offset) => monthPeriod(offset, now));
@@ -271,9 +272,15 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
         renderItem={({ item }) =>
           item.kind === 'total' ? (
             <View style={styles.header}>
-              {refreshFailed ? (
+              {!refreshFailed ? null : saved ? (
+                <OfflineLine
+                  updated={updatedLabel(saved.savedAt, now)}
+                  retrying={query.isFetching}
+                  onRetry={() => void query.refetch()}
+                />
+              ) : (
                 <InlineError message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
-              ) : null}
+              )}
               <View accessible style={styles.total}>
                 <Text style={type.name}>
                   {sum === undefined ? `${formatCount(count ?? 0)} ${count === 1 ? 'payment' : 'payments'}` : formatCurrency(sum)}
@@ -283,7 +290,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
                     {formatCount(count ?? 0)} {count === 1 ? 'payment' : 'payments'}
                   </Text>
                 )}
-                {saved ? <Text style={type.muted}>{updatedLabel(saved.savedAt, now)}</Text> : null}
+                {saved && !refreshFailed ? <Text style={type.muted}>{updatedLabel(saved.savedAt, now)}</Text> : null}
               </View>
               {onlyToFile ? (
                 <View style={styles.review}>

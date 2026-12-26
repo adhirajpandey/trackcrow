@@ -4,6 +4,7 @@ import { ReceiptText, Search } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
+import { OfflineLine } from '../../components/offline-line';
 import { ImportNotice } from '../../components/overview/import-notice';
 import { PaceChart } from '../../components/overview/pace-chart';
 import { ReviewCard } from '../../components/overview/review-card';
@@ -183,14 +184,7 @@ function Overview({ credentials: c, figures }: { credentials: Credentials; figur
     >
       <ImportNotice apiUrl={c.apiUrl} />
       {offline ? (
-        <View style={styles.offline}>
-          <Text style={[type.muted, styles.status]}>{`Can’t connect. ${data.updated}`}</Text>
-          <TextLink
-            label={retrying ? 'Trying again…' : 'Try again'}
-            disabled={retrying}
-            onPress={() => void retryFailed()}
-          />
-        </View>
+        <OfflineLine updated={data.updated!} retrying={retrying} onRetry={() => void retryFailed()} />
       ) : errors.banner ? (
         <InlineError
           message={data.updated ? `${errors.banner} ${data.updated}` : errors.banner}
@@ -359,8 +353,6 @@ const styles = StyleSheet.create({
   banner: { marginBottom: 16 },
   // Use the space above the chart so the total and plot stay in place as live figures arrive.
   chartGap: { minHeight: type.caption.lineHeight },
-  offline: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48 },
-  status: { flex: 1 },
   section: { marginTop: space.section },
   sectionError: { marginBottom: 12 },
   comparison: { ...type.body, color: colors.mutedForeground },
