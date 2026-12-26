@@ -149,7 +149,7 @@ export function Done({ busy, onContinue, automatic }: Action & { automatic: bool
       <Text style={type.body}>
         {automatic
           ? 'New payments from supported bank SMS will appear in your ledger automatically.'
-          : 'Tap Add on Overview to record your first expense.'}
+          : 'Tap + to record your first expense.'}
       </Text>
       <Button label="Open Overview" disabled={busy} onPress={onContinue} />
     </>

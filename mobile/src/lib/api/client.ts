@@ -34,7 +34,7 @@ export function normalizeApiUrl(value: string): string {
 
 function errorForStatus(status: number): ApiError {
   if (status === 401)
-    return new ApiError('Your sign-in has expired or was revoked. Sign in again in Settings.', status);
+    return new ApiError('Your sign-in has expired or was revoked. Sign in again.', status);
   if (status === 403) return new ApiError('This sign-in does not have permission for this action.', status);
   if (status === 503) return new ApiError('TrackCrow is temporarily unavailable. Try again shortly.', status);
   return new ApiError(`TrackCrow returned an error (HTTP ${status}).`, status);

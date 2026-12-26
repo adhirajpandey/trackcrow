@@ -34,7 +34,7 @@ export function TokenSignIn({
       <FormField
         label="Access token"
         error={error}
-        hint="Create a token with transactions:read and sms:import in web Settings. This phone keeps it in secure storage."
+        hint="Create a token with transactions:read, transactions:write and sms:import in web Settings. This phone keeps it in secure storage."
       >
         <FormInput
           accessibilityLabel="Access token"
