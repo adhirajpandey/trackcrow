@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Credentials } from '../../lib/api/client';
@@ -6,6 +7,7 @@ import type { RecipientDetail } from '../../lib/api/recipients';
 import { categorizeTransaction, fetchTransaction, fetchTransactions } from '../../lib/api/transactions';
 import { unusualAmong } from '../../lib/amount-outliers';
 import { queryKeys } from '../../lib/query-keys';
+import { encodeFilters } from '../../lib/transaction-filters';
 import { canApplyRecipientCategory } from '../../lib/recipient-category';
 import { colors, fonts, minTarget, radii } from '../../theme';
 import { useToast } from '../toast-host';
@@ -78,8 +80,11 @@ export function ApplyRecipientCategory({
 
   if (!category || (!recipient.stats.uncategorizedCount && !apply.isError)) return null;
   const count = recipient.stats.uncategorizedCount;
-  const now = count - larger;
-  const actionLabel = apply.isPending ? 'Filing…' : count === 1 ? 'File 1 payment' : larger ? `File ${now}` : `File all ${count}`;
+  const now = Math.max(0, count - larger);
+  const onlyLarger = Boolean(larger) && !now;
+  const actionLabel = apply.isPending ? 'Filing…'
+    : onlyLarger ? (count === 1 ? 'Check it' : 'Check them')
+    : count === 1 ? 'File 1 payment' : larger ? `File ${now}` : `File all ${count}`;
 
   return (
     <Panel tone="review" raised style={styles.panel}>
@@ -87,15 +92,18 @@ export function ApplyRecipientCategory({
         <Text style={type.strong}>
           {count} {count === 1 ? 'payment' : 'payments'} to file. Usually {category.name}.
         </Text>
-        {larger ? <Text style={type.muted}>{stays(larger)}</Text> : null}
+        {larger && now ? <Text style={type.muted}>{stays(larger)}</Text> : null}
+        {onlyLarger ? <Text style={type.muted}>{count === 1 ? 'It’s larger than usual for them.' : 'They’re larger than usual for them.'}</Text> : null}
       </View>
       {/* Flat mint button keeps the review panel as the single inked element on screen. */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${actionLabel} under ${category.name}`}
+        accessibilityLabel={onlyLarger ? `${actionLabel} in Transactions` : `${actionLabel} under ${category.name}`}
         accessibilityState={{ disabled: apply.isPending || !count }}
         disabled={apply.isPending || !count}
-        onPress={() => apply.mutate()}
+        onPress={() => onlyLarger
+          ? router.push({ pathname: '/payments', params: encodeFilters(waiting) })
+          : apply.mutate()}
         style={({ pressed }) => [
           styles.action,
           pressed && styles.pressed,
