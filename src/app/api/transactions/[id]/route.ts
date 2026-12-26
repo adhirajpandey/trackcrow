@@ -1,3 +1,4 @@
+import { withCsrfProtection } from "@/server/api/csrf";
 import { withRouteLogging } from "@/server/api/logging";
 import {
   getTransaction as getTransactionHandler,
@@ -6,5 +7,5 @@ import {
 } from "@/server/modules/transactions/controller";
 
 export const GET = withRouteLogging(getTransactionHandler);
-export const PATCH = withRouteLogging(patchTransactionHandler);
-export const DELETE = withRouteLogging(removeTransactionHandler);
+export const PATCH = withRouteLogging(withCsrfProtection(patchTransactionHandler));
+export const DELETE = withRouteLogging(withCsrfProtection(removeTransactionHandler));

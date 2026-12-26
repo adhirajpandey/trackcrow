@@ -1,21 +1,31 @@
-import { headers } from "next/headers";
-
 import { requirePageSessionUser } from "@/server/auth/session";
-import { listApiTokens } from "@/server/modules/api-tokens/service";
 import { listAccounts } from "@/server/modules/accounts/service";
+import { listApiTokens } from "@/server/modules/api-tokens/service";
 
 import { TokenSettings } from "./token-settings";
 
+function resolveTrustedOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      return null;
+    }
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function getTrustedMcpUrl(): string {
+  const origin =
+    resolveTrustedOrigin(process.env.OAUTH_ISSUER_URL) ??
+    resolveTrustedOrigin(process.env.NEXTAUTH_URL);
+  return origin ? `${origin}/mcp` : "/mcp";
+}
+
 export default async function SettingsPage() {
-  const requestHeaders = await headers();
-  const host = (
-    requestHeaders.get("x-forwarded-host") ??
-    requestHeaders.get("host") ??
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-  )?.split(",")[0].trim();
-  const forwardedProtocol = requestHeaders.get("x-forwarded-proto")?.split(",")[0].trim();
-  const protocol = forwardedProtocol === "http" ? "http" : "https";
-  const mcpUrl = host ? `${protocol}://${host}/mcp` : "/mcp";
+  const mcpUrl = getTrustedMcpUrl();
   const user = await requirePageSessionUser();
   const [tokenResult, accountResult] = await Promise.all([
     listApiTokens({ userUuid: user.userUuid }),
@@ -31,5 +41,11 @@ export default async function SettingsPage() {
     revokedAt: token.revokedAt?.toISOString() ?? null,
   }));
 
-  return <TokenSettings initialTokens={tokens} initialAccounts={accountResult.data} mcpUrl={mcpUrl} />;
+  return (
+    <TokenSettings
+      initialTokens={tokens}
+      initialAccounts={accountResult.data}
+      mcpUrl={mcpUrl}
+    />
+  );
 }

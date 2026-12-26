@@ -3,36 +3,42 @@ import "server-only";
 import { notFound } from "next/navigation";
 
 import type { TransactionDetailPageInitialData } from "@/features/transactions/types";
-import {
-  getTransaction,
-  getCategories,
-  getAccounts,
-  isInternalApiError,
-} from "@/lib/internal-api";
 import { requirePageSessionUser } from "@/server/auth/session";
+import { listAccounts } from "@/server/modules/accounts/service";
+import { toCategoryOption } from "@/server/modules/categories/helpers";
+import { listCategoriesForUser } from "@/server/modules/categories/service";
+import { getTransactionById } from "@/server/modules/transactions/service";
 
 export async function getTransactionDetailPageData(
   transactionUuid: string
 ): Promise<TransactionDetailPageInitialData> {
-  await requirePageSessionUser();
+  const sessionUser = await requirePageSessionUser();
 
-  const categoriesPromise = getCategories().catch(() => []);
-  const accountsPromise = getAccounts().catch(() => []);
-
-  try {
-    const transaction = await getTransaction(transactionUuid);
-
-    return {
+  const [transactionResult, categoriesResult, accountsResult] = await Promise.all([
+    getTransactionById({
+      userUuid: sessionUser.userUuid,
       transactionUuid,
-      initialTransactionData: transaction,
-      initialCategoriesData: await categoriesPromise,
-      initialAccountsData: await accountsPromise,
-    };
-  } catch (error) {
-    if (isInternalApiError(error) && error.status === 404) {
+    }),
+    listCategoriesForUser({ userUuid: sessionUser.userUuid }).catch(() => null),
+    listAccounts({ userUuid: sessionUser.userUuid }).catch(() => null),
+  ]);
+
+  if (!transactionResult.ok) {
+    if (transactionResult.error === "NOT_FOUND") {
       notFound();
     }
 
-    throw error;
+    throw new Error("Transaction is temporarily unavailable.");
   }
+
+  return {
+    transactionUuid,
+    initialTransactionData: transactionResult.data,
+    initialCategoriesData:
+      categoriesResult && categoriesResult.ok
+        ? categoriesResult.data.map(toCategoryOption)
+        : [],
+    initialAccountsData:
+      accountsResult && accountsResult.ok ? accountsResult.data : [],
+  };
 }

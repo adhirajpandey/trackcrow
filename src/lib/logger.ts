@@ -27,23 +27,49 @@ const isDevelopment = process.env.NODE_ENV === "development";
 const isDebugEnabled = process.env.LOG_LEVEL === "debug" || isDevelopment;
 
 const redactedKeys = new Set([
+  // Financial & account identifiers
   "accountnumber",
-  "authorization",
-  "body",
   "cardnumber",
+  "reference",
+  // Raw SMS & message payloads
+  "body",
+  "messagebody",
+  "rawmessage",
+  "rawsms",
+  "rawtext",
+  "smsbody",
+  "smstext",
+  // Auth headers, cookies & sessions
+  "authorization",
   "cookie",
   "cookies",
-  "password",
-  "rawtext",
-  "reference",
+  "proxyauthorization",
   "session",
-  "token",
+  "setcookie",
+  // Tokens & OAuth state
   "accesstoken",
-  "refreshtoken",
+  "apitoken",
+  "bearertoken",
   "code",
   "codeverifier",
   "consent",
+  "csrftoken",
+  "idtoken",
+  "plaintoken",
+  "refreshtoken",
+  "sessiontoken",
   "state",
+  "token",
+  "tokenhash",
+  // Secrets, keys & passwords
+  "apikey",
+  "clientsecret",
+  "nextauthsecret",
+  "oauthconsentsecret",
+  "password",
+  "privatekey",
+  "secret",
+  "xapikey",
 ]);
 
 const redactedValue = "[REDACTED]";

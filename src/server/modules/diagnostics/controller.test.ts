@@ -1,8 +1,11 @@
 jest.mock("@/server/modules/api-tokens/service", () => ({
   resolveApiToken: jest.fn(),
+  hasApiTokenScope: (identity: { scopes: string[] }, scope: string) =>
+    identity.scopes.includes(scope),
 }));
 jest.mock("./service", () => ({ saveDiagnosticReport: jest.fn() }));
 
+import { ApiTokenScope } from "@/generated/prisma-rewrite";
 import { resolveApiToken } from "@/server/modules/api-tokens/service";
 import { saveDiagnosticReport } from "./service";
 import { MAX_DIAGNOSTIC_BYTES, postMobileDiagnostics } from "./controller";
@@ -28,22 +31,56 @@ function request(
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(resolveApiToken)
-    .mockResolvedValue({
-      ok: true,
-      data: { userUuid: "user-1", tokenUuid: "token-1", scopes: [] },
-    });
+  jest.mocked(resolveApiToken).mockResolvedValue({
+    ok: true,
+    data: {
+      userUuid: "user-1",
+      tokenUuid: "token-1",
+      scopes: [
+        ApiTokenScope.TRANSACTIONS_READ,
+        ApiTokenScope.TRANSACTIONS_WRITE,
+        ApiTokenScope.SMS_IMPORT,
+      ],
+    },
+  });
   jest
     .mocked(saveDiagnosticReport)
     .mockResolvedValue({ status: "created", uuid: "report-1" });
 });
 
-it("accepts a bearer token regardless of scope and derives ownership from it", async () => {
+it("accepts mobile session tokens and derives ownership from them", async () => {
   const response = await postMobileDiagnostics(request());
   expect(response.status).toBe(201);
   expect(await response.json()).toEqual({ uuid: "report-1" });
   expect(saveDiagnosticReport).toHaveBeenCalledWith("user-1", payload);
+});
+
+it.each([
+  [ApiTokenScope.SMS_IMPORT],
+  [ApiTokenScope.TRANSACTIONS_WRITE],
+])("accepts PATs with %s scope", async (scope) => {
+  jest.mocked(resolveApiToken).mockResolvedValueOnce({
+    ok: true,
+    data: { userUuid: "user-1", tokenUuid: "token-1", scopes: [scope] },
+  });
+
+  const response = await postMobileDiagnostics(request());
+  expect(response.status).toBe(201);
+  expect(saveDiagnosticReport).toHaveBeenCalledWith("user-1", payload);
+});
+
+it.each([
+  { label: "read-only PAT", scopes: [ApiTokenScope.TRANSACTIONS_READ] },
+  { label: "empty-scope token", scopes: [] },
+])("returns 403 for $label without write or SMS import scope", async ({ scopes }) => {
+  jest.mocked(resolveApiToken).mockResolvedValueOnce({
+    ok: true,
+    data: { userUuid: "user-1", tokenUuid: "token-1", scopes },
+  });
+
+  const response = await postMobileDiagnostics(request());
+  expect(response.status).toBe(403);
+  expect(saveDiagnosticReport).not.toHaveBeenCalled();
 });
 
 it.each([null, "Token valid", "Bearer", "Basic valid"])(
@@ -133,12 +170,10 @@ it.each([
 });
 
 it("returns 429 and Retry-After when the shared daily limit is exhausted", async () => {
-  jest
-    .mocked(saveDiagnosticReport)
-    .mockResolvedValue({
-      status: "limited",
-      resetAt: new Date(Date.now() + 60000),
-    });
+  jest.mocked(saveDiagnosticReport).mockResolvedValue({
+    status: "limited",
+    resetAt: new Date(Date.now() + 60000),
+  });
   const response = await postMobileDiagnostics(request());
   expect(response.status).toBe(429);
   expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);

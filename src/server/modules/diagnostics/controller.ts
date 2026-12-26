@@ -1,5 +1,9 @@
+import { ApiTokenScope } from "@/generated/prisma-rewrite";
 import { jsonError, jsonOk } from "@/server/api/responses";
-import { resolveApiToken } from "@/server/modules/api-tokens/service";
+import {
+  hasApiTokenScope,
+  resolveApiToken,
+} from "@/server/modules/api-tokens/service";
 import { diagnosticReportSchema } from "./schemas";
 import { saveDiagnosticReport } from "./service";
 
@@ -41,6 +45,12 @@ export async function postMobileDiagnostics(request: Request) {
       unavailable ? "Service unavailable" : "Unauthorized",
       unavailable ? 503 : 401,
     );
+  }
+  const hasDiagnosticScope =
+    hasApiTokenScope(authentication.data, ApiTokenScope.SMS_IMPORT) ||
+    hasApiTokenScope(authentication.data, ApiTokenScope.TRANSACTIONS_WRITE);
+  if (!hasDiagnosticScope) {
+    return jsonError("Forbidden", 403);
   }
   let json: unknown;
   try {

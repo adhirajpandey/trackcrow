@@ -1,3 +1,4 @@
+import { withCsrfProtection } from "@/server/api/csrf";
 import { withRouteLogging } from "@/server/api/logging";
 import {
   getTransactions as getTransactionsHandler,
@@ -5,4 +6,4 @@ import {
 } from "@/server/modules/transactions/controller";
 
 export const GET = withRouteLogging(getTransactionsHandler);
-export const POST = withRouteLogging(postTransactionHandler);
+export const POST = withRouteLogging(withCsrfProtection(postTransactionHandler));

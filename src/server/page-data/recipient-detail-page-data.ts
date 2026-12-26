@@ -3,9 +3,10 @@ import "server-only";
 import { notFound } from "next/navigation";
 
 import type { RecipientDetailPageInitialData } from "@/features/recipients/types";
-import { getCategories } from "@/lib/internal-api";
 import prisma from "@/lib/prisma-rewrite";
 import { requirePageSessionUser } from "@/server/auth/session";
+import { toCategoryOption } from "@/server/modules/categories/helpers";
+import { listCategoriesForUser } from "@/server/modules/categories/service";
 import { getRecipientDetail } from "@/server/modules/recipients/service";
 
 import { buildRecipientDetailPageData } from "@/app/(app)/recipients/[id]/_components/recipient-detail-model";
@@ -14,11 +15,13 @@ export async function getRecipientDetailPageData(
   recipientUuid: string
 ): Promise<RecipientDetailPageInitialData> {
   const sessionUser = await requirePageSessionUser();
-  const categoriesPromise = getCategories().catch(() => []);
-  const result = await getRecipientDetail({
-    userUuid: sessionUser.userUuid,
-    recipientUuid,
-  });
+  const [categoriesResult, result] = await Promise.all([
+    listCategoriesForUser({ userUuid: sessionUser.userUuid }).catch(() => null),
+    getRecipientDetail({
+      userUuid: sessionUser.userUuid,
+      recipientUuid,
+    }),
+  ]);
 
   if (!result.ok) {
     if (result.error === "NOT_FOUND") {
@@ -42,6 +45,9 @@ export async function getRecipientDetailPageData(
   return {
     existingRuleUuid: existingRule?.uuid ?? null,
     initialRecipientDetailData: buildRecipientDetailPageData(result.data),
-    initialCategoriesData: await categoriesPromise,
+    initialCategoriesData:
+      categoriesResult && categoriesResult.ok
+        ? categoriesResult.data.map(toCategoryOption)
+        : [],
   };
 }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { logger } from "@/lib/logger";
+import { getTrustedClientIp } from "@/server/api/client-ip";
 import { resolveMcpToken } from "./auth";
 import { oauthConfig } from "@/server/modules/oauth/config";
 import { PostgresRateLimiter } from "@/server/rate-limit/postgres";
@@ -27,16 +28,8 @@ function errorResponse(message: string, status: number, limit?: RateLimitResult)
   });
 }
 
-function clientIp(request: Request) {
-  return (
-    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown"
-  );
-}
-
 function ipBucket(request: Request) {
-  return `mcp:auth-failure:${createHash("sha256").update(clientIp(request)).digest("hex")}`;
+  return `mcp:auth-failure:${createHash("sha256").update(getTrustedClientIp(request)).digest("hex")}`;
 }
 
 function bearerToken(request: Request) {

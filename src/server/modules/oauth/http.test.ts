@@ -29,6 +29,17 @@ describe("OAuth HTTP helpers", () => {
     expect(oauthClientIp(request)).toBe("192.0.2.8");
   });
 
+  it("rejects malformed non-IP header values to prevent bucket spoofing", () => {
+    const request = new Request("https://trackcrow.example/oauth/authorize", {
+      headers: {
+        "x-vercel-forwarded-for": "spoofed-garbage",
+        "x-real-ip": "more-garbage",
+      },
+    });
+
+    expect(oauthClientIp(request)).toBe("unknown");
+  });
+
   it("logs unexpected failures and returns a temporary error", async () => {
     const error = new Error("database unavailable");
 

@@ -1,5 +1,6 @@
 export type ServiceErrorCode =
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "VALIDATION_ERROR"
   | "NOT_FOUND"
   | "CONFLICT"

@@ -1,3 +1,4 @@
+import { withCsrfProtection } from "@/server/api/csrf";
 import { withRouteLogging } from "@/server/api/logging";
 import {
   getRecipients as getRecipientsHandler,
@@ -5,4 +6,4 @@ import {
 } from "@/server/modules/recipients/controller";
 
 export const GET = withRouteLogging(getRecipientsHandler);
-export const POST = withRouteLogging(postRecipientHandler);
+export const POST = withRouteLogging(withCsrfProtection(postRecipientHandler));

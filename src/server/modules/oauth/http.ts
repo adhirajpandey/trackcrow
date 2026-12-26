@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
+import { getTrustedClientIp } from "@/server/api/client-ip";
 import { PostgresRateLimiter } from "@/server/rate-limit/postgres";
 import { oauthConfig } from "./config";
 import { OAuthError, parameters } from "./schemas";
@@ -51,11 +52,7 @@ export async function limitOAuth(
     );
 }
 export function oauthClientIp(request: Request) {
-  return (
-    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown"
-  );
+  return getTrustedClientIp(request);
 }
 export function sameOrigin(request: Request) {
   if (request.headers.get("origin") !== oauthConfig().issuer)

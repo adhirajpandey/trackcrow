@@ -15,7 +15,7 @@ export async function requireSessionOrTokenUser(
 ): Promise<{ userUuid: string } | Response> {
   // Even an empty or malformed supplied header must not fall back to cookies.
   if (!request.headers.has("authorization")) {
-    return unwrapOrResponse(await requireSessionUser());
+    return unwrapOrResponse(await requireSessionUser(request));
   }
   const token = request.headers.get("authorization")?.match(/^(?:Token|Bearer)\s+(\S+)$/i)?.[1];
   if (!token) return jsonError("Unauthorized", 401);

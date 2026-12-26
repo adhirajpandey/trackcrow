@@ -57,7 +57,8 @@ export function TransactionCreatePageView({
   initialCategoriesData,
   initialRecipientsData,
   initialAccountsData,
-}: TransactionCreatePageInitialData) {
+  initialLoadError = null,
+}: TransactionCreatePageInitialData & { initialLoadError?: string | null }) {
   const router = useRouter();
   const categoriesQuery = useCategoriesQuery({
     initialData: initialCategoriesData,
@@ -197,6 +198,27 @@ export function TransactionCreatePageView({
           }
         />
       </div>
+
+      {initialLoadError ? (
+        <section
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border-2 border-destructive bg-destructive/10 px-4 py-3 text-sm text-foreground"
+        >
+          <span>{initialLoadError}</span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void categoriesQuery.refetch();
+              void accountsQuery.refetch();
+              router.refresh();
+            }}
+          >
+            Retry
+          </Button>
+        </section>
+      ) : null}
 
       {banner ? (
         <section

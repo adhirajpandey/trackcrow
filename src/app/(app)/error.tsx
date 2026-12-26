@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function AppError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -20,6 +21,11 @@ export default function AppError({
         Retry the request or return to the dashboard. Internal error details are
         intentionally hidden from the product UI.
       </p>
+      {error.digest ? (
+        <p className="mt-3 font-mono text-xs text-muted-foreground">
+          Error ID: {error.digest}
+        </p>
+      ) : null}
       <div className="mt-6 flex flex-wrap gap-3">
         <Button onClick={reset}>Retry</Button>
         <Button asChild variant="secondary">

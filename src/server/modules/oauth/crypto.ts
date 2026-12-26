@@ -20,8 +20,12 @@ export function verifyPkce(verifier: string, challenge: string) {
   );
 }
 function stateKey() {
-  const secret = process.env.NEXTAUTH_SECRET;
-  if (!secret) throw new Error("NEXTAUTH_SECRET is required");
+  const secret =
+    process.env.OAUTH_CONSENT_SECRET?.trim() ||
+    process.env.NEXTAUTH_SECRET?.trim();
+  if (!secret) {
+    throw new Error("OAUTH_CONSENT_SECRET or NEXTAUTH_SECRET is required");
+  }
   return createHash("sha256")
     .update(`trackcrow:oauth:consent:v1:${secret}`)
     .digest();

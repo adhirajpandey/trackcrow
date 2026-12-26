@@ -14,6 +14,8 @@ export function fromServiceError(result: ServiceFailure) {
   switch (result.error) {
     case "UNAUTHORIZED":
       return jsonError("Unauthorized", 401);
+    case "FORBIDDEN":
+      return jsonError("Forbidden", 403);
     case "VALIDATION_ERROR":
       return jsonError("Invalid request", 400, result.details ? { issues: result.details } : undefined);
     case "NOT_FOUND":

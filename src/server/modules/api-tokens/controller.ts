@@ -7,8 +7,8 @@ import { createApiToken, listApiTokens, revokeApiToken } from "./service";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-async function getSessionUserUuid() {
-  return unwrapOrResponse(await requireSessionUser());
+async function getSessionUserUuid(request?: Request) {
+  return unwrapOrResponse(await requireSessionUser(request));
 }
 
 export async function getApiTokens() {
@@ -20,7 +20,7 @@ export async function getApiTokens() {
 }
 
 export async function postApiToken(request: Request) {
-  const session = await getSessionUserUuid();
+  const session = await getSessionUserUuid(request);
   if (session instanceof Response) return session;
 
   let body: unknown;
@@ -46,8 +46,8 @@ export async function postApiToken(request: Request) {
   return data instanceof Response ? data : jsonOk(data, 201);
 }
 
-export async function removeApiToken(_request: Request, context: RouteContext) {
-  const session = await getSessionUserUuid();
+export async function removeApiToken(request: Request, context: RouteContext) {
+  const session = await getSessionUserUuid(request);
   if (session instanceof Response) return session;
   const parsed = apiTokenIdParamsSchema.safeParse(await context.params);
   if (!parsed.success) return jsonError("Invalid request", 400);

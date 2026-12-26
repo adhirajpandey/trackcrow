@@ -5,11 +5,26 @@ import { redirect } from "next/navigation";
 
 import { authOptions } from "@/lib/auth";
 import { logger } from "@/lib/logger";
+import { checkSameOriginCsrf } from "@/server/api/csrf";
 import { fail, ok, type ServiceResult } from "@/server/shared/result";
 
-export async function requireSessionUser(): Promise<
-  ServiceResult<{ userUuid: string }, "UNAUTHORIZED" | "INTERNAL_ERROR">
+export async function requireSessionUser(request?: Request): Promise<
+  ServiceResult<{ userUuid: string }, "UNAUTHORIZED" | "FORBIDDEN" | "INTERNAL_ERROR">
 > {
+  if (request) {
+    const csrf = checkSameOriginCsrf(request);
+    if (!csrf.ok) {
+      logger.warn({
+        event: "csrf.rejected",
+        reason: csrf.reason,
+        method: request.method.toUpperCase(),
+        path: new URL(request.url).pathname,
+        message: "Cross-origin cookie mutation rejected",
+      });
+      return fail("FORBIDDEN");
+    }
+  }
+
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.uuid) {

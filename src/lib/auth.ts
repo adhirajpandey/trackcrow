@@ -29,10 +29,14 @@ declare module "next-auth/jwt" {
   }
 }
 
+export const SESSION_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
+
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
   session: {
     strategy: "jwt",
+    maxAge: SESSION_MAX_AGE_SECONDS,
+    updateAge: 24 * 60 * 60,
   },
   providers: [
     GoogleProvider({
@@ -50,11 +54,25 @@ export const authOptions: NextAuthOptions = {
         return false;
       }
 
+      const provider = params.account?.provider ?? "google";
+      if (provider === "google") {
+        const emailVerified = (
+          params.profile as { email_verified?: unknown } | undefined
+        )?.email_verified;
+        if (emailVerified !== true) {
+          logger.warn({
+            event: "auth.failed",
+            message: "Sign-in denied because the Google email is not verified",
+          });
+          return false;
+        }
+      }
+
       const bootstrap = await ensureUserBootstrap({
         email: params.user.email,
         name: params.user.name ?? "No Name",
         image: params.user.image ?? null,
-        provider: params.account?.provider ?? "google",
+        provider,
       });
 
       if (!bootstrap.ok) {

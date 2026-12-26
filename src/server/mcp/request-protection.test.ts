@@ -80,6 +80,43 @@ describe("MCP request protection", () => {
     if (!result.ok) expect(result.response.status).toBe(503);
   });
 
+  it("prefers x-vercel-forwarded-for over x-real-ip and ignores x-forwarded-for", async () => {
+    const limiter = new FakeLimiter();
+    const requestA = new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "x-vercel-forwarded-for": "203.0.113.50, 10.0.0.1",
+        "x-real-ip": "198.51.100.1",
+      },
+    });
+    const requestB = new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "x-vercel-forwarded-for": "203.0.113.50",
+        "x-real-ip": "198.51.100.2",
+      },
+    });
+    await protectMcpRequest(requestA, limiter);
+    await protectMcpRequest(requestB, limiter);
+    const failureKeys = [...limiter.counts.keys()].filter((key) =>
+      key.startsWith("mcp:auth-failure:")
+    );
+    expect(failureKeys).toHaveLength(1);
+    expect(limiter.counts.get(failureKeys[0])).toBe(2);
+
+    const spoofed = new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: { "x-forwarded-for": "203.0.113.99" },
+    });
+    const unknown = new Request("http://localhost/mcp", { method: "POST" });
+    await protectMcpRequest(spoofed, limiter);
+    await protectMcpRequest(unknown, limiter);
+    const updatedKeys = [...limiter.counts.keys()].filter((key) =>
+      key.startsWith("mcp:auth-failure:")
+    );
+    expect(updatedKeys).toHaveLength(2);
+  });
+
   it("limits streamed bodies without Content-Length", async () => {
     const tooLarge = new Request("http://localhost/mcp", { method: "POST", body: new Uint8Array(65 * 1024), duplex: "half" } as RequestInit);
     expect(await enforceMcpBodyLimit(tooLarge)).toBeNull();
