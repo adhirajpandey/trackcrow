@@ -11,8 +11,14 @@ export type IncomingSms = { sender: string; body: string; receivedAt: number; id
 // Location is captured at arrival, so retries send where the payment happened, not where it uploaded.
 export type SmsQueueItem = IncomingSms & { enqueuedAt: number; location: string | null };
 export type SmsCredentials = { apiUrl: string; token: string; owner: string };
-export type SmsImportStatus = { pending: number; lastImportAt: number | null; authError: 401 | 403 | null };
-type QueueState = Omit<SmsImportStatus, 'pending'> & { owner: string; items: SmsQueueItem[] };
+export type SmsImportStatus = {
+  pending: number;
+  lastImportAt: number | null;
+  authError: 401 | 403 | null;
+  /** The newest payment made while this process ran, for a word about it on screen. Never stored. */
+  lastCreated: string | null;
+};
+type QueueState = Omit<SmsImportStatus, 'pending' | 'lastCreated'> & { owner: string; items: SmsQueueItem[] };
 export type SmsImportPayload = {
   data: { message: string; sender: string; idempotencyKey: string; timestamp: string };
   metadata: { storeMessageBody: false; location: string | null };
@@ -23,14 +29,14 @@ export type SmsImportDeps = {
   readState: () => Promise<string | null>;
   writeState: (state: string) => Promise<void>;
   removeState: () => Promise<void>;
-  post: (credentials: SmsCredentials, payload: SmsImportPayload) => Promise<number>;
+  post: (credentials: SmsCredentials, payload: SmsImportPayload) => Promise<{ status: number; created?: string | null }>;
   locationEnabled: () => Promise<boolean>;
   /** Returns "lat,long" or null within a short bound; never throws. */
   locate: () => Promise<string | null>;
   now: () => number;
 };
 
-const EMPTY_STATUS: SmsImportStatus = { pending: 0, lastImportAt: null, authError: null };
+const EMPTY_STATUS: SmsImportStatus = { pending: 0, lastImportAt: null, authError: null, lastCreated: null };
 
 function isIncomingSms(value: unknown): value is IncomingSms {
   if (!value || typeof value !== 'object') return false;
@@ -87,10 +93,11 @@ export function createSmsImporter(deps: SmsImportDeps) {
   let tail: Promise<unknown> = Promise.resolve();
   let generation = 0;
   let status: SmsImportStatus = EMPTY_STATUS;
+  let lastCreated: string | null = null;
   const listeners = new Set<() => void>();
 
   function publish(state?: QueueState) {
-    status = state ? { pending: state.items.length, lastImportAt: state.lastImportAt, authError: state.authError } : EMPTY_STATUS;
+    status = state ? { pending: state.items.length, lastImportAt: state.lastImportAt, authError: state.authError, lastCreated } : EMPTY_STATUS;
     listeners.forEach((listener) => listener());
   }
 
@@ -172,7 +179,7 @@ export function createSmsImporter(deps: SmsImportDeps) {
       // Turning the setting off must stop locations captured earlier from being sent.
       const location = item.location && (await deps.locationEnabled()) ? item.location : null;
       if (run !== generation) return;
-      let response: number;
+      let response: Awaited<ReturnType<SmsImportDeps['post']>>;
       try {
         response = await deps.post(current, {
           data: {
@@ -186,21 +193,22 @@ export function createSmsImporter(deps: SmsImportDeps) {
         break;
       }
       if (run !== generation || (await deps.readCredentials())?.owner !== credentials.owner) return;
-      const outcome = smsResponseOutcome(response);
+      const outcome = smsResponseOutcome(response.status);
       if (outcome.type === 'retry') {
-        debugLog.write('sms.drain.retry', { status: response, pending: state.items.length }, 'warn');
+        debugLog.write('sms.drain.retry', { status: response.status, pending: state.items.length }, 'warn');
         break;
       }
       if (outcome.type === 'auth-rejected') {
         // This queue belongs to the rejected session. Do not retain or keep sending its SMS.
         state.items = [];
         state.authError = outcome.status;
-        debugLog.write('sms.drain.auth_error', { status: response }, 'error');
+        debugLog.write('sms.drain.auth_error', { status: response.status }, 'error');
       } else {
         state.items.shift();
-        debugLog.write('sms.drain.ok', { status: response, pending: state.items.length });
+        debugLog.write('sms.drain.ok', { status: response.status, pending: state.items.length });
         // Created, ignored and duplicate succeed. 422 is terminal but not an import.
         if (outcome.type === 'imported') state.lastImportAt = deps.now();
+        if (response.created) lastCreated = response.created;
       }
       await save(state, run);
       if (state.authError) break;
@@ -215,6 +223,7 @@ export function createSmsImporter(deps: SmsImportDeps) {
     clearLocations: () => serial(clearLocations),
     clear: () => {
       generation += 1;
+      lastCreated = null;
       publish();
       return serial(async () => { await deps.removeState(); });
     },

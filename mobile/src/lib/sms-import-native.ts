@@ -45,7 +45,9 @@ export const smsImporter = createSmsImporter({
         headers: { Authorization: `Bearer ${credentials.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      return response.status;
+      // A new payment is the only answer that is a 201 with an id.
+      const created: unknown = response.status === 201 ? (await response.json().catch(() => null))?.uuid : null;
+      return { status: response.status, created: typeof created === 'string' ? created : null };
     } finally {
       clearTimeout(timeout);
     }

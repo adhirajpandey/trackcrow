@@ -18,6 +18,7 @@ function fixture() {
   let locates = 0;
   let now = NOW;
   let post: (payload: SmsImportPayload) => Promise<number> = async () => 201;
+  let created: string | null = null;
   const requests: SmsImportPayload[] = [];
   const writes: string[] = [];
   const importer = createSmsImporter({
@@ -32,7 +33,7 @@ function fixture() {
     post: async (_, payload) => {
       assert.ok(stored?.includes(payload.data.idempotencyKey), 'must persist the key before sending');
       requests.push(payload);
-      return post(payload);
+      return { status: await post(payload), created };
     },
   });
   return {
@@ -42,6 +43,7 @@ function fixture() {
     setCredentials(value: SmsCredentials | null) { credentials = value; },
     setEnabled(value: boolean) { enabled = value; },
     setPost(value: typeof post) { post = value; },
+    setCreated(value: string | null) { created = value; },
     setNow(value: number) { now = value; },
     setLocationEnabled(value: boolean) { locationEnabled = value; },
     setLocate(value: typeof locate) { locate = value; },
@@ -407,4 +409,14 @@ test('items queued before location support still upload without a location', asy
   await f.importer.drain();
   assert.equal(f.requests.length, 1);
   assert.equal(f.requests[0].metadata.location, null);
+});
+
+test('names the newest payment it made until sign-out, and never stores it', async () => {
+  const f = fixture();
+  f.setCreated('payment-1');
+  await f.importer.handleIncoming(message());
+  assert.equal(f.importer.getSnapshot().lastCreated, 'payment-1');
+  assert.doesNotMatch(f.stored!, /payment-1/);
+  await f.importer.clear();
+  assert.equal(f.importer.getSnapshot().lastCreated, null);
 });

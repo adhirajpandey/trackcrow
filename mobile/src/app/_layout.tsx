@@ -48,9 +48,9 @@ export default function Layout() {
         <QueryClientProvider client={queryClient}>
           <CredentialsProvider>
             <SmsIngestionProvider>
-              <LiveLedger />
               <BottomSheetModalProvider>
                 <ToastHost>
+                  <LiveLedger />
                   <BehindSheets>
                     <SessionBoundary>
                       <FirstRunRedirect />

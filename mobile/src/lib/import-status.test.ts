@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { importStatus } from './import-status';
 
-const status = { ready: true, enabled: false, authError: null, pending: 0, lastImportAt: null };
+const status = { ready: true, enabled: false, authError: null, pending: 0, lastImportAt: null, lastCreated: null };
 test('manual mode, missing permission and rejected sessions have distinct recovery actions', () => {
   assert.equal(importStatus(status, true, false).label, 'Off');
   assert.equal(importStatus(status, true, true).label, 'Needs attention');
