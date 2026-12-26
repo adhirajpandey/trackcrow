@@ -179,7 +179,7 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
                     ? 'Try another search or show all rules.'
                     : hasFilters
                       ? 'Try another name or clear your search.'
-                      : 'Rules file or ignore future payments to a recipient automatically.'
+                      : 'A rule files or ignores payments to someone as their bank messages arrive.'
                 }
                 action={
                   hasFilters

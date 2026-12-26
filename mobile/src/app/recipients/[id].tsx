@@ -296,7 +296,7 @@ function RecipientView({
             : {
                 value: 'rule',
                 label: 'Make a rule',
-                description: 'File or ignore future payments to this recipient',
+                description: 'File or ignore their payments from bank messages',
                 icon: ListChecks,
               },
           {

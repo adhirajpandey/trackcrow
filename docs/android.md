@@ -6,7 +6,9 @@ The `mobile/` package is the TrackCrow Android app. It shares the web app's colo
 
 Google Play gets the same production app as a direct install. See the [Play release guide](play-store.md). Release builds reject HTTP outside loopback.
 
-Automatic pickup is the main way in: with SMS access, new bank messages become payments, and **Payment location** can save where each one happened. Only someone who declines SMS access, or chooses to add payments themselves in setup, sees **Paste a bank message** and **Save where I paid**. The second is off until they turn it on, reads the location only while the Add screen is open, and only for a payment made about now. A message shared to TrackCrow opens the same screen for everyone.
+Automatic pickup is the main way in: with SMS access, new bank messages become payments, and **Payment location** can save where each one happened. **Paste a bank message** is always in **More** and **Add expense**, because SMS access covers only the supported banks. Only someone who declines SMS access, or chooses to add payments themselves in setup, sees **Save where I paid**. It is off until they turn it on, reads the location only while the Add screen is open, and only for a payment made about now. A message shared to TrackCrow opens the same screen.
+
+Overview's figures and the newest 50 payments are kept on the phone, without notes, places, accounts or references, so both tabs open without internet. Sign-out clears them.
 
 More links to the selected server’s privacy policy. **Delete account** asks for confirmation and Google verification, then clears credentials, the query cache and pending messages after server deletion. People without the app can sign in at `/delete-account`.
 
@@ -78,7 +80,7 @@ First run opens setup, one question per page with a progress bar. Welcome shows 
 
 **I’ll add them myself**, or staying with a denial, leads to manual mode, which never requests SMS access and offers pasting on empty screens. It can be changed from the last setup page, after a pasted payment, or in More. **My bank isn’t here** can send the bank name as a request. Account naming appears when an account has no name. Closing setup keeps the current step.
 
-Setup completion and manual or SMS mode are saved per server URL. Existing signed-in users with an SMS permission decision or granted permission skip setup on upgrade. **More → Run setup again** resets completion. The server URL and token fallback stay in **More → Advanced**.
+Setup completion and manual or SMS mode are saved per server URL. Existing signed-in users with an SMS permission decision or granted permission skip setup on upgrade. **More → Run setup again** resets completion. The server URL and token fallback stay in **More → Diagnostics → Advanced connection**.
 
 If a sideloaded APK is denied immediately without a system dialog, Android may have blocked restricted settings. Open **App info → ⋮ → Allow restricted settings**, return to setup, and retry. If permission was permanently denied, enable SMS under **App info → Permissions**. A rapid denial is a hint, not proof of a restriction.
 
@@ -239,7 +241,7 @@ For a local backend, run it on port 3000 on the development computer, then:
 adb -s <device> reverse tcp:3000 tcp:3000
 ```
 
-In **More → Advanced**, change the server URL to `http://127.0.0.1:3000` before signing in.
+In **More → Diagnostics → Advanced connection**, change the server URL to `http://127.0.0.1:3000` before signing in.
 
 For JavaScript changes, keep Metro running and edit the checkout it serves. Verify Fast Refresh by changing a visible label, then reverting it, without reloading or restarting Metro. A JavaScript or TypeScript change never needs Gradle.
 

@@ -118,7 +118,7 @@ export function AutomaticPayments({
       <Facts
         items={[
           [MessageSquareText, 'Reads new messages from these banks only. Old messages and other chats stay unread.'],
-          [ShieldCheck, 'Skips one-time passwords on this phone. Payment messages go to your TrackCrow account to be read, and the text isn’t kept.'],
+          [ShieldCheck, 'Skips one-time passwords. A payment message waits on this phone until it reaches your TrackCrow account, and its text isn’t kept after that.'],
           [Check, 'Android will ask to “send and view SMS messages”. Tap Allow. TrackCrow never sends any.'],
         ]}
       />

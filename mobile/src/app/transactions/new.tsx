@@ -8,6 +8,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -286,7 +287,13 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         <View style={styles.section}>
           <Text style={type.label}>Paid to</Text>
           {recent.isPending ? <Skeleton height={40} /> : null}
-          <View style={styles.chips}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.bleed}
+            contentContainerStyle={styles.names}
+          >
             <ChoiceChip
               role="button"
               icon={Search}
@@ -305,7 +312,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
                 />
               </View>
             ))}
-          </View>
+          </ScrollView>
         </View>
 
         <View style={styles.section}>
@@ -488,7 +495,10 @@ const styles = StyleSheet.create({
   centered: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   section: { marginTop: 8, gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { maxWidth: '100%' },
+  chip: { maxWidth: 220 },
+  // One row keeps every name whole and the category in view. It runs to the screen's edge to show there is more.
+  bleed: { marginHorizontal: -space.screen },
+  names: { gap: 8, paddingHorizontal: space.screen, paddingBottom: 2 },
   link: { alignItems: 'flex-start' },
   footer: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.background },
   footerLine: { textAlign: 'center', paddingHorizontal: space.screen, paddingTop: 10 },

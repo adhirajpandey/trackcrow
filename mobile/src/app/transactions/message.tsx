@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { getStringAsync } from 'expo-clipboard';
 import { uuid } from 'expo-modules-core';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -8,7 +8,7 @@ import { Keyboard, KeyboardAvoidingView, StyleSheet, Text, View } from 'react-na
 import { CategoryChooser } from '../../components/category-chooser';
 import { FormInput } from '../../components/form-controls';
 import { StackScreen } from '../../components/screen';
-import { applyCategoryResult } from '../../components/transactions/actions';
+import { useFiling } from '../../components/transactions/actions';
 import { leaveAdding, TransactionSession, useInvalidateLedger } from '../../components/transactions/shared';
 import { NamePayee } from '../../components/recipients/name-payee';
 import { Button, InlineError, Panel, Skeleton, TextLink, type } from '../../components/ui';
@@ -16,7 +16,6 @@ import { importBankMessage } from '../../lib/api/bank-message';
 import { fetchCategories } from '../../lib/api/categories';
 import { ApiError, isNetworkError, isTimeoutError, type Credentials } from '../../lib/api/client';
 import {
-  categorizeTransaction,
   deleteTransaction,
   fetchCategorySuggestion,
   fetchTransaction,
@@ -28,7 +27,6 @@ import { typedCurrency } from '../../lib/expense-defaults';
 import { formatTransactionTime } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { queryKeys } from '../../lib/query-keys';
-import { saveChoice } from '../../lib/review-deck';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { startSetup } from '../../components/onboarding/start-setup';
 import { clearShare, peekShare } from '../+native-intent';
@@ -154,12 +152,7 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
             <Text accessibilityLiveRegion="polite" style={type.name}>
               {stage.id ? 'You already have this payment' : 'You’ve used this message before'}
             </Text>
-            {stage.attempt.hints.amount ? (
-              <Text style={type.muted}>
-                {typedCurrency(stage.attempt.hints.amount)}
-                {stage.attempt.hints.payee ? ` to ${stage.attempt.hints.payee}` : ''}
-              </Text>
-            ) : null}
+            <Existing credentials={c} id={stage.id} hints={stage.attempt.hints} />
             {stage.id ? <Button label="Open payment" onPress={() => open(stage.id!)} /> : null}
             {stage.unreadable ? <Button label="Add it by hand" onPress={() => manual(stage.attempt.hints)} /> : null}
             {stage.id ? <Text style={type.muted}>Is this a different payment?</Text> : null}
@@ -225,7 +218,7 @@ function Entry({ onSubmit }: { onSubmit: (text: string) => void }) {
   }
   return (
     <>
-      <Text style={type.body}>Copy the message in your messages app, then tap Paste.</Text>
+      <Text style={type.body}>Copy the message in your messages app, then tap below. TrackCrow reads it and adds the payment.</Text>
       <FormInput
         accessibilityLabel="Bank message"
         placeholder="Paste or type the message"
@@ -242,11 +235,29 @@ function Entry({ onSubmit }: { onSubmit: (text: string) => void }) {
       <Text style={type.muted}>Your message goes to your TrackCrow account to be read. The text isn’t kept.</Text>
       {error ? <Text accessibilityRole="alert" style={type.error}>Copy a message first, then try again.</Text> : null}
       {text.trim() ? (
-        <Button label="Add payment" onPress={() => { Keyboard.dismiss(); onSubmit(text); }} />
+        <Button label="Add expense" onPress={() => { Keyboard.dismiss(); onSubmit(text); }} />
       ) : (
-        <Button label="Paste" disabled={pasting} onPress={paste} />
+        <Button label="Paste and add" disabled={pasting} onPress={paste} />
       )}
     </>
+  );
+}
+
+/** Two payments to one shop can cost the same, so the time says which one this is. */
+function Existing({ credentials: c, id, hints }: { credentials: Credentials; id: string | null; hints: BankMessage }) {
+  const payment = useQuery({
+    queryKey: queryKeys.transaction(c.apiUrl, id ?? ''),
+    queryFn: ({ signal }) => fetchTransaction(c, id!, signal),
+    enabled: Boolean(id),
+  }).data;
+  const amount = payment?.amount ?? hints.amount;
+  const payee = payment?.recipientDisplayName ?? hints.payee;
+  if (!amount) return null;
+  return (
+    <View>
+      <Text style={type.body}>{typedCurrency(amount)}{payee ? ` to ${payee}` : ''}</Text>
+      {payment ? <Text style={type.muted}>{formatTransactionTime(payment.timestamp)}</Text> : null}
+    </View>
   );
 }
 
@@ -257,7 +268,6 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
   done: () => void;
   another: () => void;
 }) {
-  const client = useQueryClient();
   const sms = useSmsIngestion();
   const invalidate = useInvalidateLedger(c);
   const key = queryKeys.transaction(c.apiUrl, id);
@@ -283,18 +293,10 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
     queryFn: ({ signal }) => fetchCategorySuggestion(c, id, signal),
     enabled: Boolean(txn && !txn.categoryUuid),
   });
-  const file = useMutation({
-    mutationFn: ({ categoryUuid, subcategoryUuid, classificationIntent }: CategoryInput) =>
-      saveChoice(Boolean(classificationIntent), (suggested) => categorizeTransaction(c, id, {
-        categoryUuid, subcategoryUuid, ...(suggested ? { classificationIntent: 'SUGGESTION' } : {}),
-      })),
-    onSuccess: (result) => {
-      applyCategoryResult(client, c.apiUrl, result);
-      haptic('filed');
-      void invalidate();
-    },
-  });
-  const busy = undo.isPending || file.isPending;
+  const filing = useFiling(c, categories.data ?? []);
+  // A failure says so in the toast, and the choices stay where they are.
+  const file = (input: CategoryInput) => void (txn && filing.file(txn, input).catch(() => undefined));
+  const busy = undo.isPending || filing.busy;
   const usual = suggestion.data;
   const path = categoryPath(usual?.suggestedCategory, usual?.suggestedSubCategory);
   const current = categoryPath(txn?.category, txn?.subcategory);
@@ -314,7 +316,13 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
       <Panel style={styles.facts}>
         <View style={styles.row}>
           <Text accessibilityLiveRegion="polite" style={type.heading}>Payment added</Text>
-          <TextLink label="Undo" accessibilityLabel="Undo adding this payment" disabled={busy} onPress={() => undo.mutate()} />
+          {/* Once it's filed, "Undo" would read as taking back the category. */}
+          <TextLink
+            label={current ? 'Remove' : 'Undo'}
+            accessibilityLabel={current ? 'Remove this payment' : 'Undo adding this payment'}
+            disabled={busy}
+            onPress={() => undo.mutate()}
+          />
         </View>
         {txn ? (
           <>
@@ -341,20 +349,17 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
               label={`Usually ${path}`}
               accessibilityLabel={`File under ${path}, suggested`}
               disabled={busy}
-              onPress={() => file.mutate({
+              onPress={() => file({
                 categoryUuid: usual.suggestedCategoryUuid,
                 subcategoryUuid: usual.suggestedSubcategoryUuid,
                 classificationIntent: 'SUGGESTION',
               })}
             />
           ) : null}
-          {file.isError ? (
-            <InlineError message="Couldn’t save the category." disabled={busy} onRetry={() => file.mutate(file.variables)} />
-          ) : null}
           {categories.isPending ? <Skeleton height={150} /> : categories.isError ? (
             <InlineError message="Couldn’t load categories." onRetry={() => void categories.refetch()} />
           ) : (
-            <CategoryChooser categories={categories.data} selected={txn} disabled={busy} onSelect={(pair) => file.mutate(pair)} />
+            <CategoryChooser categories={categories.data} selected={txn} disabled={busy} onSelect={file} />
           )}
         </>
       ) : null}
@@ -364,6 +369,7 @@ function Added({ credentials: c, id, onRemoved, done, another }: {
           <TextLink label="Automatically track payments" onPress={() => void startSetup(c.apiUrl).catch(() => undefined)} />
         </View>
       ) : null}
+      {filing.sheets}
     </>
   );
 }
