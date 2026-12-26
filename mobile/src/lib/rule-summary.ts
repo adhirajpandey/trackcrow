@@ -16,3 +16,28 @@ export function ruleSentence(rule: Pick<Rule, 'actionStatus' | 'action'>): strin
   const path = categoryPath(rule.action.categoryName, rule.action.subcategoryName);
   return path ? `File under ${path}` : 'File under a category';
 }
+
+/** The editor, quick actions and web dashboard can all supply a name automatically. */
+export function distinctRuleName(
+  name: string,
+  recipient: string,
+  subtitle: string,
+  action: Pick<Rule['action'], 'type' | 'categoryName' | 'subcategoryName'>,
+  repair: boolean,
+) {
+  const repeated = [recipient, subtitle];
+  if (action.type === 'IGNORE') {
+    repeated.push(`Ignore ${recipient}`);
+  } else if (action.categoryName && !repair) {
+    const path = [action.categoryName, action.subcategoryName].filter((part) => part !== null);
+    repeated.push(
+      ...path,
+      path.join(', '),
+      `File ${recipient} under ${action.categoryName}`,
+      `${recipient} → ${path.join(' · ')}`,
+    );
+  }
+  const normalize = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+  const key = normalize(name);
+  return key && !repeated.some((text) => normalize(text.slice(0, 100)) === key) ? name.trim() : null;
+}

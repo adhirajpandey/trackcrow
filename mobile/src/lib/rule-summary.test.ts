@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ruleSentence } from './rule-summary';
+import { distinctRuleName, ruleSentence } from './rule-summary';
 
 test('describes categorize, ignore, and repair rules as plain sentences', () => {
   assert.equal(
@@ -55,4 +55,16 @@ test('describes categorize, ignore, and repair rules as plain sentences', () => 
     }),
     'Needs repair, saved subcategory is missing',
   );
+});
+
+test('rule names add context without repeating the recipient, action or automatic names', () => {
+  const file = { type: 'CATEGORIZE', categoryName: 'Food', subcategoryName: 'Lunch' } as const;
+  const show = (name: string) => distinctRuleName(name, 'Shop', 'File under Food, Lunch', file, false);
+  for (const name of [' shop ', 'File under Food, Lunch', 'File Shop under Food', 'Shop → Food · Lunch']) {
+    assert.equal(show(name), null);
+  }
+  assert.equal(show(' Office lunches '), 'Office lunches');
+  assert.equal(distinctRuleName('Food', 'Shop', 'Needs repair', file, true), 'Food');
+  const ignore = { type: 'IGNORE', categoryName: null, subcategoryName: null } as const;
+  assert.equal(distinctRuleName('Ignore Shop', 'Shop', 'Ignore new SMS', ignore, false), null);
 });

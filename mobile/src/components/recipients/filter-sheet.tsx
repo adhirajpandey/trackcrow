@@ -147,7 +147,8 @@ export function RecipientFilterSheet({
                 key={sortBy}
                 label={label}
                 selected={draft.sortBy === sortBy}
-                onPress={() => setDraft({ ...draft, sortBy })}
+                // Each field starts in its natural order: names from A, counts and totals from the top.
+                onPress={() => setDraft({ ...draft, sortBy, sortOrder: orders[sortBy][0][0] })}
               />
             ))}
           </View>

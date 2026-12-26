@@ -14,9 +14,8 @@ import { TransactionSession, errorMessage } from '../../components/transactions/
 import { Button, InlineError, Skeleton, Toggle, ripple, type } from '../../components/ui';
 import { ApiError, type Credentials } from '../../lib/api/client';
 import { fetchRules, updateRule, type Rule, type RuleFilters } from '../../lib/api/rules';
-import { distinctRuleName } from '../../lib/format';
 import { queryKeys } from '../../lib/query-keys';
-import { ruleSentence } from '../../lib/rule-summary';
+import { distinctRuleName, ruleSentence } from '../../lib/rule-summary';
 import { colors, fonts, radii, space } from '../../theme';
 
 type Status = RuleFilters['status'];

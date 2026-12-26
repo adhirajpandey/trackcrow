@@ -1,5 +1,3 @@
-import type { Rule } from './api/rules';
-
 // Mirrors the web app's IST and rupee formatting. Implemented without Intl so
 // output does not depend on the device's ICU data.
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -116,29 +114,4 @@ export function getMonthToDate(now = new Date()): MonthToDate {
 export function formatPercent(part: number, total: number) {
   if (total <= 0) return '0%';
   return `${((part / total) * 100).toFixed(1)}%`;
-}
-
-/** The editor, quick actions and web dashboard can all supply a name automatically. */
-export function distinctRuleName(
-  name: string,
-  recipient: string,
-  subtitle: string,
-  action: Pick<Rule['action'], 'type' | 'categoryName' | 'subcategoryName'>,
-  repair: boolean,
-) {
-  const repeated = [recipient, subtitle];
-  if (action.type === 'IGNORE') {
-    repeated.push(`Ignore ${recipient}`);
-  } else if (action.categoryName && !repair) {
-    const path = [action.categoryName, action.subcategoryName].filter((part) => part !== null);
-    repeated.push(
-      ...path,
-      path.join(', '),
-      `File ${recipient} under ${action.categoryName}`,
-      `${recipient} → ${path.join(' · ')}`,
-    );
-  }
-  const normalize = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
-  const key = normalize(name);
-  return key && !repeated.some((text) => normalize(text.slice(0, 100)) === key) ? name.trim() : null;
 }
