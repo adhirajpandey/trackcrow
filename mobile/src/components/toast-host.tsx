@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react-native';
-import { AccessibilityInfo, Pressable, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, minTarget, radii } from '../theme';
@@ -16,6 +16,8 @@ const ToastContext = createContext<((toast: Toast) => void) | null>(null);
 export function ToastHost({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<(Toast & { id: number }) | null>(null);
   const nextId = useRef(0);
+  const announced = useRef(0);
+  const { fontScale, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(0);
@@ -23,8 +25,10 @@ export function ToastHost({ children }: { children: ReactNode }) {
   useEffect(() => {
     progress.value = withTiming(toast ? 1 : 0, { duration: reducedMotion ? 0 : 200 });
     if (!toast) return;
-    // Android announces the live region; explicit announcement covers iOS as well.
-    AccessibilityInfo.announceForAccessibility(`${toast.message}${toast.undo ? '. Undo available.' : ''}`);
+    if (announced.current !== toast.id) {
+      announced.current = toast.id;
+      AccessibilityInfo.announceForAccessibility([toast.message, toast.action?.label, toast.undo && 'Undo available.'].filter(Boolean).join(' '));
+    }
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     void AccessibilityInfo.getRecommendedTimeoutMillis(toast.duration ?? 6000)
@@ -48,14 +52,15 @@ export function ToastHost({ children }: { children: ReactNode }) {
     opacity: progress.value,
     transform: [{ translateY: reducedMotion ? 0 : (1 - progress.value) * 12 }],
   }));
+  const wrap = fontScale >= 1.5 || Boolean(toast?.action);
   return (
     <ToastContext.Provider value={show}>
       {children}
       {toast ? (
-        <Animated.View style={[styles.host, { bottom: Math.max(insets.bottom, 12) + 74 }, animated]}>
-          <Text accessibilityLiveRegion="polite" style={[type.body, styles.message]}>
-            {toast.message}
-          </Text>
+        <Animated.View style={[styles.host, wrap && styles.wrap, { bottom: Math.max(insets.bottom, 12) + 74 }, animated]}>
+          <ScrollView key={toast.id} style={[wrap ? styles.wide : styles.flex, { maxHeight: height * 0.3 }]}>
+            <Text style={[type.body, styles.message]}>{toast.message}</Text>
+          </ScrollView>
           {toast.action ? (
             <ToastAction
               label={toast.action.label}
@@ -119,7 +124,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.toast,
   },
-  message: { flex: 1, fontSize: 15, lineHeight: 20, paddingVertical: 10, color: colors.onToast },
-  action: { minHeight: minTarget, minWidth: minTarget, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  wrap: { flexWrap: 'wrap', justifyContent: 'flex-end' },
+  wide: { width: '100%' },
+  flex: { flex: 1 },
+  message: { fontSize: 15, lineHeight: 20, paddingVertical: 10, color: colors.onToast },
+  action: { maxWidth: '100%', minHeight: minTarget, minWidth: minTarget, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 20, color: colors.primary },
 });
