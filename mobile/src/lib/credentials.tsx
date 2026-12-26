@@ -13,12 +13,18 @@ import {
 import { getGoogleIdToken, googleSignOut } from './google-sign-in';
 import { createLastFigures, type FigureSession } from './last-figures';
 import * as session from './session';
-import { readStoredCredentials, storeCredentials, clearCredentials } from './credential-store';
+import {
+  assertCredentialsWritable,
+  clearCredentials,
+  readStoredCredentials,
+  storeCredentials,
+} from './credential-store';
 import { smsImporter } from './sms-import-native';
 
 type CredentialsState =
   | { status: 'loading' }
-  | { status: 'missing' }
+  /** `unreadable`: a sign-in is saved, but the phone could not open it this time. */
+  | { status: 'missing'; unreadable?: boolean }
   | { status: 'ready'; credentials: Credentials; figures: FigureSession };
 
 type CredentialsContextValue = {
@@ -36,6 +42,8 @@ const CredentialsContext = createContext<CredentialsContextValue | null>(null);
 const figures = createLastFigures(AsyncStorage, Constants.expoConfig?.version ?? 'unknown');
 
 async function storeNewSession(credentials: Credentials) {
+  // Keep the current sign-in and its waiting SMS when the phone cannot save a new one.
+  await assertCredentialsWritable();
   await figures.clear();
   await smsImporter.clear();
   await clearCredentials();
@@ -53,7 +61,7 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
         setState(credentials ? { status: 'ready', credentials, figures: figures.session() } : { status: 'missing' });
       })
       .catch(() => {
-        if (active) setState({ status: 'missing' });
+        if (active) setState({ status: 'missing', unreadable: true });
       });
     return () => {
       active = false;

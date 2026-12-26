@@ -42,7 +42,12 @@ export default function SettingsScreen() {
 
   return (
     <StackScreen title={advanced ? 'Connection' : 'Sign in'} fallback="/(tabs)/more">
-      {sms.authError || params.expired === '1' ? (
+      {state.status === 'missing' && state.unreadable ? (
+        <Text accessibilityRole="alert" style={type.body}>
+          Your phone could not open your saved sign-in. Your payments are safe. Close TrackCrow and open it
+          again, or sign in here.
+        </Text>
+      ) : sms.authError || params.expired === '1' ? (
         <Text accessibilityRole="alert" style={type.body}>
           Sign in again to reconnect your account and resume imports.
         </Text>

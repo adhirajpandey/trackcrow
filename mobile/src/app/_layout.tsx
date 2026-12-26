@@ -83,6 +83,8 @@ function FirstRunRedirect() {
   const share = useSyncExternalStore(subscribeToShare, pendingShare, pendingShare);
   const signedIn = useRef(false);
   const signingInFor = useRef<string | undefined>(undefined);
+  const unreadable = state.status === 'missing' && state.unreadable === true;
+  const explained = useRef(false);
   const inSetup = segments[0] === 'onboarding';
   const inSettings = segments[0] === 'settings';
   const apiUrl = state.status === 'ready' ? state.credentials.apiUrl : DEFAULT_API_URL;
@@ -97,6 +99,12 @@ function FirstRunRedirect() {
       return;
     }
     if (inSetup || (inSettings && (!share || state.status === 'missing' || signingInFor.current === share))) return;
+    if (unreadable && !explained.current && !inSettings) {
+      // Say once why the saved sign-in is gone, instead of starting setup as if it never existed.
+      explained.current = true;
+      router.replace('/settings');
+      return;
+    }
     let active = true;
     async function check() {
       const setup = await onboarding.read(apiUrl);
@@ -122,7 +130,7 @@ function FirstRunRedirect() {
     return () => {
       active = false;
     };
-  }, [state.status, apiUrl, inSetup, inSettings, share]);
+  }, [state.status, unreadable, apiUrl, inSetup, inSettings, share]);
   return null;
 }
 
