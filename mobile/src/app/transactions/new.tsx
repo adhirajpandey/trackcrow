@@ -256,10 +256,12 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
       >
         <AmountInput value={amount} editable={!locked} autoFocus={params.focus !== 'payee'} onChange={setAmount} />
         {sms.ready && !sms.enabled && !dirty && time === start.time && !chosenCategory && !chosenType && chosenAccount === undefined ? (
-          <TextLink label="Paste a bank message" onPress={() => {
-            Keyboard.dismiss();
-            router.replace({ pathname: '/transactions/message', params: { returnTo } });
-          }} />
+          <View style={styles.centered}>
+            <TextLink label="Paste a bank message" onPress={() => {
+              Keyboard.dismiss();
+              router.replace({ pathname: '/transactions/message', params: { returnTo } });
+            }} />
+          </View>
         ) : null}
         <View style={styles.centered}>
           <ChoiceChip
