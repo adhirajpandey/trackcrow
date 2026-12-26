@@ -1,20 +1,26 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
 import type { CategorySpend } from '../../lib/api/dashboard';
 import { formatCurrency } from '../../lib/format';
 import {
   chartAxisTicks,
   chartBucketTitle,
+  chartScale,
+  formatCompactCurrency,
   formatWholePercent,
   paymentCountLabel,
+  placeCapLabels,
+  scaledBarHeight,
 } from '../../lib/insights-copy';
 import type { Granularity, TrendBucket } from '../../lib/insights-ranges';
-import { categoryVisual, colors, radii } from '../../theme';
+import { categoryVisual, colors, fonts, radii } from '../../theme';
 import { CategoryMark } from '../category-mark';
 import { Group, HeaderIconButton, ListRow, MARK_INSET, Panel, ripple, type } from '../ui';
 
-const CHART_HEIGHT = 144;
+const CHART_HEIGHT = 136;
+const BAR_MAX_HEIGHT = 128;
 const MAX_FIT_BARS = 32;
 const SCROLL_SLOT_WIDTH = 22;
 
@@ -28,10 +34,11 @@ export function SpendingChart({
   onSelectBucket: (bucket: TrendBucket) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const maximum = Math.max(0, ...buckets.map((bucket) => bucket.totalSpend));
+  const fontScale = Math.max(1, useWindowDimensions().fontScale);
+  const scale = chartScale(buckets.map((bucket) => bucket.totalSpend));
   const peakIndex =
-    maximum > 0
-      ? buckets.findIndex((bucket) => bucket.totalSpend === maximum)
+    scale.max > 0
+      ? buckets.findIndex((bucket) => bucket.totalSpend === scale.max)
       : Math.max(0, buckets.length - 1);
   const [chosen, setChosen] = useState<number | null>(null);
   const selected = chosen !== null && chosen < buckets.length ? chosen : peakIndex;
@@ -42,16 +49,53 @@ export function SpendingChart({
   const innerWidth = scrollable ? slot * buckets.length : width;
   const barWidth = Math.max(4, Math.min(20, Math.floor(slot * 0.58)));
   const ticks = chartAxisTicks(buckets, granularity);
+  const capLabels = scale.capped
+    ? placeCapLabels(
+        scale.cappedIndices.map((index) => {
+          const label = formatCompactCurrency(buckets[index].totalSpend);
+          return {
+            index,
+            label,
+            center: (index + 0.5) * slot,
+            width: Math.ceil((label.length * 7.8 + 8) * fontScale),
+          };
+        }),
+        innerWidth,
+      )
+    : [];
+  const capLabelHeight = Math.ceil(18 * fontScale);
 
   const plotContent = width > 0 ? (
     <View style={{ width: innerWidth }}>
+      {scale.capped ? (
+        <View
+          style={[styles.capLabels, { height: capLabelHeight }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {capLabels.map((item) => (
+            <Text
+              key={item.index}
+              numberOfLines={1}
+              style={[
+                type.caption,
+                styles.capLabel,
+                item.index === selected && styles.capLabelSelected,
+                { left: item.left, width: item.width },
+              ]}
+            >
+              {item.label}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       <View style={styles.plot}>
         {buckets.map((item, index) => {
           const isSelected = index === selected;
-          const hasSpend = item.totalSpend > 0 && maximum > 0;
-          const height = hasSpend
-            ? Math.max(8, Math.round((item.totalSpend / maximum) * (CHART_HEIGHT - 8)))
-            : 4;
+          const scaled = scale.bars[index];
+          const hasSpend = scaled.value > 0;
+          const height = scaledBarHeight(scaled, BAR_MAX_HEIGHT);
+          const radius = Math.min(4, barWidth / 2, height / 2);
           const fill = isSelected
             ? colors.foreground
             : hasSpend
@@ -67,17 +111,28 @@ export function SpendingChart({
               style={[styles.slot, { width: slot }]}
             >
               <View
-                style={[
-                  styles.bar,
-                  {
-                    width: barWidth,
-                    height,
-                    backgroundColor: fill,
-                    borderTopLeftRadius: Math.min(4, barWidth / 2),
-                    borderTopRightRadius: Math.min(4, barWidth / 2),
-                  },
-                ]}
-              />
+                style={{
+                  width: barWidth,
+                  height,
+                  backgroundColor: fill,
+                  borderTopLeftRadius: radius,
+                  borderTopRightRadius: radius,
+                }}
+              >
+                {scaled.capped ? (
+                  <Svg
+                    width={barWidth + 2}
+                    height={10}
+                    style={styles.barBreak}
+                    pointerEvents="none"
+                  >
+                    <Polygon
+                      points={`0,6 ${barWidth + 2},0 ${barWidth + 2},4 0,10`}
+                      fill={colors.background}
+                    />
+                  </Svg>
+                ) : null}
+              </View>
             </Pressable>
           );
         })}
@@ -218,6 +273,15 @@ export function CategoryBreakdown({
 
 const styles = StyleSheet.create({
   chartWrap: { gap: 12 },
+  capLabels: { position: 'relative', marginBottom: 2 },
+  capLabel: {
+    position: 'absolute',
+    bottom: 0,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    color: colors.mutedForeground,
+  },
+  capLabelSelected: { fontFamily: fonts.semibold, color: colors.foreground },
   plot: {
     height: CHART_HEIGHT,
     flexDirection: 'row',
@@ -226,7 +290,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   slot: { height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
-  bar: { minHeight: 4 },
+  barBreak: { position: 'absolute', top: 12, left: -1 },
   axis: { position: 'relative', height: 22, marginTop: 4 },
   axisLabel: { position: 'absolute', top: 0, fontVariant: ['tabular-nums'] },
   axisFirst: { left: 0 },

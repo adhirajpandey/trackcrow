@@ -174,3 +174,149 @@ export function chartAxisTicks(buckets: TrendBucket[], granularity: Granularity)
   }
   return indices.map((index) => ({ index, label: formatTick(buckets[index]) }));
 }
+
+const MAX_CAPPED_BARS = 3;
+const OUTLIER_GAP_RATIO = 3.5;
+/** Tallest uncapped bar fills 80% of the chart, leaving clear headroom below capped bars. */
+const ORDINARY_HEADROOM = 0.8;
+
+export type ScaledBar = {
+  value: number;
+  /** True linear fraction in [0, 1] relative to `cap` (`1` when capped, `0` when non-positive). */
+  ratio: number;
+  capped: boolean;
+};
+
+export type ChartScale = {
+  max: number;
+  cap: number;
+  capped: boolean;
+  cappedIndices: number[];
+  bars: ScaledBar[];
+};
+
+/**
+ * Scales chart values linearly, capping at most 3 extreme outliers so ordinary days use most
+ * of the chart height while staying strictly proportional.
+ */
+export function chartScale(values: number[]): ChartScale {
+  const clean = values.map((value) => (Number.isFinite(value) && value > 0 ? value : 0));
+  const max = clean.reduce((hi, value) => (value > hi ? value : hi), 0);
+  if (max <= 0) {
+    return {
+      max: 0,
+      cap: 0,
+      capped: false,
+      cappedIndices: [],
+      bars: clean.map((value) => ({ value, ratio: 0, capped: false })),
+    };
+  }
+
+  const positive = clean.filter((value) => value > 0).sort((a, b) => a - b);
+  const count = positive.length;
+  const maxOutliers = count <= 1 ? 0 : count === 2 ? 1 : Math.min(MAX_CAPPED_BARS, Math.floor((count - 1) / 2));
+
+  let outlierCount = 0;
+  // Scan ascending so we pick the first large gap that leaves at most `maxOutliers` bars above it.
+  for (let k = maxOutliers; k >= 1; k--) {
+    const ordinaryMax = positive[count - k - 1];
+    const outlierMin = positive[count - k];
+    if (outlierMin / ordinaryMax >= OUTLIER_GAP_RATIO) {
+      outlierCount = k;
+      break;
+    }
+  }
+
+  if (outlierCount === 0) {
+    return {
+      max,
+      cap: max,
+      capped: false,
+      cappedIndices: [],
+      bars: clean.map((value) => ({ value, ratio: value > 0 ? value / max : 0, capped: false })),
+    };
+  }
+
+  const ordinaryMax = positive[count - outlierCount - 1];
+  const outlierMin = positive[count - outlierCount];
+  const cap = Math.min(ordinaryMax / ORDINARY_HEADROOM, (ordinaryMax + outlierMin) / 2);
+  const cappedIndices: number[] = [];
+  const bars = clean.map((value, index) => {
+    if (value <= 0) return { value: 0, ratio: 0, capped: false };
+    if (value >= outlierMin) {
+      cappedIndices.push(index);
+      return { value, ratio: 1, capped: true };
+    }
+    return { value, ratio: value / cap, capped: false };
+  });
+
+  return { max, cap, capped: true, cappedIndices, bars };
+}
+
+/** Converts a scaled bar to dp height, keeping tiny positive days visible yet smaller than larger days. */
+export function scaledBarHeight(bar: ScaledBar, plotHeight: number): number {
+  if (plotHeight <= 0 || bar.value <= 0) return 2;
+  if (bar.capped) return plotHeight;
+  return Math.max(3, Math.round(bar.ratio * plotHeight));
+}
+
+function compactUnit(value: number, divisor: number, decimalLimit: number, unit: string): string {
+  const scaled = value < decimalLimit ? Math.round((value / divisor) * 10) / 10 : Math.round(value / divisor);
+  const text = Number.isInteger(scaled) ? String(scaled) : scaled.toFixed(1).replace(/\.0$/, '');
+  return `${text}${unit}`;
+}
+
+/** Short rupee form for capped chart labels, e.g. `₹850`, `₹4.5K`, `₹42K`, `₹1.5L`, `₹1.2Cr`. */
+export function formatCompactCurrency(value: number): string {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs < 995) return formatCurrency(Math.round(value));
+  if (abs < 99_500) return `${sign}₹${compactUnit(abs, 1_000, 9_950, 'K')}`;
+  if (abs < 9_950_000) return `${sign}₹${compactUnit(abs, 100_000, 995_000, 'L')}`;
+  return `${sign}₹${compactUnit(abs, 10_000_000, 99_500_000, 'Cr')}`;
+}
+
+export type CapLabelInput = {
+  index: number;
+  label: string;
+  center: number;
+  width: number;
+};
+
+export type PlacedCapLabel = {
+  index: number;
+  label: string;
+  left: number;
+  width: number;
+};
+
+/** Places at most 3 capped-bar labels inside [0, totalWidth] without overlapping each other or the edges. */
+export function placeCapLabels(
+  items: CapLabelInput[],
+  totalWidth: number,
+  gap = 4,
+): PlacedCapLabel[] {
+  if (!items.length || totalWidth <= 0) return [];
+  const sorted = [...items].sort((a, b) => a.center - b.center);
+  const placed = sorted.map((item) => {
+    const width = Math.min(item.width, totalWidth);
+    const left = Math.max(0, Math.min(totalWidth - width, item.center - width / 2));
+    return { index: item.index, label: item.label, left, width };
+  });
+
+  for (let i = 1; i < placed.length; i++) {
+    const minLeft = placed[i - 1].left + placed[i - 1].width + gap;
+    if (placed[i].left < minLeft) placed[i].left = minLeft;
+  }
+
+  const last = placed[placed.length - 1];
+  if (last.left + last.width > totalWidth) {
+    last.left = Math.max(0, totalWidth - last.width);
+    for (let i = placed.length - 2; i >= 0; i--) {
+      const maxLeft = placed[i + 1].left - placed[i].width - gap;
+      if (placed[i].left > maxLeft) placed[i].left = Math.max(0, maxLeft);
+    }
+  }
+
+  return placed;
+}
