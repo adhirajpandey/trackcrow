@@ -12,15 +12,18 @@ const {
 const NAME = 'splashscreen_background';
 const { assignColorValue } = AndroidConfig.Colors;
 
-// Android keeps the launch icon up until the first frame, so hold that frame until React has drawn
-// something. The limit covers a screen that never arrives. The development client has its own launcher.
+// Android keeps the launch icon up until the first frame, so hold that frame until React has put text
+// on the screen: its first views are empty. The limit covers a screen that never arrives. The
+// development client is left alone because it opens its own launcher first.
 const HOLD_SPLASH = `    if (!BuildConfig.DEBUG) {
-      val content = findViewById<android.view.ViewGroup>(android.R.id.content)
+      val content = findViewById<android.view.View>(android.R.id.content)
       val giveUpAt = android.os.SystemClock.uptimeMillis() + 5000
       content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+        private fun hasText(view: android.view.View): Boolean = view is android.widget.TextView ||
+          (view is android.view.ViewGroup && (0 until view.childCount).any { hasText(view.getChildAt(it)) })
+
         override fun onPreDraw(): Boolean {
-          val root = content.getChildAt(0) as? android.view.ViewGroup
-          if ((root == null || root.childCount == 0) && android.os.SystemClock.uptimeMillis() < giveUpAt) return false
+          if (!hasText(content) && android.os.SystemClock.uptimeMillis() < giveUpAt) return false
           content.viewTreeObserver.removeOnPreDrawListener(this)
           return true
         }
