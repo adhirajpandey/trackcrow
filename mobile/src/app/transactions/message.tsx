@@ -153,6 +153,12 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
             <Text accessibilityLiveRegion="polite" style={type.name}>
               {stage.id ? 'You already have this payment' : 'You’ve used this message before.'}
             </Text>
+            {stage.attempt.hints.amount ? (
+              <Text style={type.muted}>
+                {typedCurrency(stage.attempt.hints.amount)}
+                {stage.attempt.hints.payee ? ` to ${stage.attempt.hints.payee}` : ''}
+              </Text>
+            ) : null}
             {stage.id ? <Button label="Open" onPress={() => open(stage.id!)} /> : null}
             {stage.unreadable ? <Button label="Add it by hand" onPress={() => manual(stage.attempt.hints)} /> : null}
             {stage.id ? <Text style={type.muted}>Is this a different payment?</Text> : null}
