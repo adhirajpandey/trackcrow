@@ -18,7 +18,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 
-/** One step at a time, over and over: what to do, a sketch of the row, and a dot that taps it. */
+/**
+ * What to tap in settings. The window can't tell which page is open, so several steps show at once and a dot
+ * taps each in turn.
+ */
 internal class GuideView(context: Context, config: JSONObject) : FrameLayout(context) {
   private class Step(val text: String, val label: String, val menu: Boolean)
 
@@ -31,35 +34,32 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
   private val back = config.getString("back")
   private var index = 0
 
-  private val count = text("Medium_500", 11f, "muted")
-  private val what = text("Bold_700", 16f, "ink").apply {
-    maxLines = 2
-    gravity = Gravity.CENTER_VERTICAL
-    setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
-  }
-  private val label = text("SemiBold_600", 13f, "ink").apply { maxLines = 1 }
-  private val target = FrameLayout(context).apply {
-    background = box(color("card"), color("ring"), 2)
-    setPadding(dp(8), dp(5), dp(8), dp(5))
-  }
-  private val row = FrameLayout(context).apply { background = box(color("card"), color("line"), 1) }
   private val dot = View(context).apply {
     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color("dot")) }
     alpha = 0f
   }
-  private val body = LinearLayout(context).apply {
-    orientation = LinearLayout.VERTICAL
-    setPadding(dp(12), dp(8), dp(12), dp(10))
-    addView(count, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-    addView(what, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-    addView(row, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
-  }
+  private val rows = steps.mapIndexed { place, step -> row(step, if (steps.size > 1) place + 1 else 0) }
 
   init {
+    val title = if (steps.size > 1) config.getString("title") else steps[0].text
+    // "Choose this" points at a drawing, so TalkBack also gets the name in it.
+    contentDescription = when {
+      steps.size > 1 -> "$title. ${steps.joinToString(". ") { it.text }}"
+      title.contains(steps[0].label) -> title
+      else -> "$title: ${steps[0].label}"
+    }
     setBackgroundColor(color("paper"))
-    addView(body, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-    addView(dot, LayoutParams(dp(24), dp(24)))
-    show()
+    addView(LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(12), dp(8), dp(12), dp(10))
+      addView(text("Bold_700", 15f, "ink").apply { text = title; gravity = Gravity.CENTER_VERTICAL; fit(15f) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+      rows.forEach { row ->
+        val size = if (rows.size > 1) LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.2f) else LinearLayout.LayoutParams(MATCH_PARENT, dp(40))
+        addView(row, size.apply { topMargin = dp(4) })
+      }
+    }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    addView(dot, LayoutParams(dp(20), dp(20)))
+    loop.post(::tap)
   }
 
   override fun onDetachedFromWindow() {
@@ -67,46 +67,48 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
     super.onDetachedFromWindow()
   }
 
-  private fun show() {
-    val step = steps[index]
-    count.text = if (steps.size > 1) "${index + 1} of ${steps.size}" else ""
-    what.text = step.text
-    // "Choose this" points at a drawing, so TalkBack also gets the name in it.
-    contentDescription = if (step.text.contains(step.label)) step.text else "${step.text}: ${step.label}"
-    row.removeAllViews()
-    target.removeAllViews()
-    label.text = step.label
-    if (step.menu) {
-      row.addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply { marginStart = dp(10) })
-      target.addView(text("Bold_700", 15f, "ink").apply { text = "⋮" }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-      row.addView(target, LayoutParams(dp(30), dp(32), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(4) })
-    } else {
-      target.addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
-      row.addView(target, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+  /** The row as Android draws it, with a ring around the part to tap. */
+  private fun row(step: Step, number: Int) = LinearLayout(context).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    if (number > 0) addView(text("Bold_700", 12f, "muted").apply { text = "$number" }, LinearLayout.LayoutParams(dp(16), WRAP_CONTENT))
+    val label = text("SemiBold_600", 13f, "ink").apply {
+      text = step.label
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(8), dp(2), dp(8), dp(2))
+      fit(13f)
     }
-    post { tap(step.menu) }
-    if (steps.size > 1) loop.postDelayed({ index = (index + 1) % steps.size; show() }, STEP_MS)
-    else loop.postDelayed({ show() }, STEP_MS)
+    addView(LinearLayout(context).apply {
+      background = if (step.menu) box(color("card"), color("line"), 1) else box(color("card"), color("ring"), 2)
+      addView(label, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+      if (step.menu)
+        addView(text("Bold_700", 14f, "ink").apply {
+          text = "⋮"
+          gravity = Gravity.CENTER
+          background = box(color("card"), color("ring"), 2)
+        }, LinearLayout.LayoutParams(dp(28), MATCH_PARENT))
+    }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
   }
 
   /** Android's own animation settings apply, so with animations off the dot just rests on the target. */
-  private fun tap(menu: Boolean) {
-    val x = (if (menu) row.right - dp(19) else row.left + dp(90)).toFloat() - dot.width / 2
-    val y = (row.top + row.bottom) / 2f - dot.height / 2
-    dot.scaleX = 1f
-    dot.scaleY = 1f
+  private fun tap() {
+    val row = rows[index]
+    val body = row.parent as View
+    val x = (body.left + row.right - dp(24)).toFloat()
+    val y = body.top + (row.top + row.bottom) / 2f - dot.height / 2
     fun animate(property: String, time: Long, delay: Long, vararg values: Float) =
       ObjectAnimator.ofFloat(dot, property, *values).setDuration(time).apply { startDelay = delay }
     AnimatorSet().apply {
       playTogether(
-        animate("translationX", 600, 300, width / 2f, x),
-        animate("translationY", 600, 300, height.toFloat(), y),
-        animate("alpha", 300, 300, 0f, 0.85f),
-        animate("scaleX", 320, 1000, 1f, 0.65f, 1f),
-        animate("scaleY", 320, 1000, 1f, 0.65f, 1f),
+        animate("translationX", 450, 0, if (index == 0) width / 2f else dot.translationX, x),
+        animate("translationY", 450, 0, if (index == 0) height.toFloat() else dot.translationY, y),
+        animate("alpha", 250, 0, if (index == 0) 0f else dot.alpha, 0.85f),
+        animate("scaleX", 320, 550, 1f, 0.65f, 1f),
+        animate("scaleY", 320, 550, 1f, 0.65f, 1f),
       )
       start()
     }
+    index = (index + 1) % rows.size
+    loop.postDelayed(::tap, if (index == 0) REST_MS else STEP_MS)
   }
 
   /** The way back shows up only if the app hasn't returned by itself. */
@@ -140,6 +142,13 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
     includeFontPadding = false
   }
 
+  /** Shrinks with the window, so large text still fits. */
+  private fun TextView.fit(size: Float) {
+    val most = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics).toInt()
+    maxLines = 1
+    setAutoSizeTextTypeUniformWithConfiguration(dp(10), maxOf(most, dp(11)), 1, TypedValue.COMPLEX_UNIT_PX)
+  }
+
   private fun box(fill: Int, line: Int, width: Int) = GradientDrawable().apply {
     setColor(fill)
     setStroke(dp(width), line)
@@ -150,7 +159,8 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
   private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
   private companion object {
-    const val STEP_MS = 2600L
+    const val STEP_MS = 1100L
+    const val REST_MS = 2200L
     const val RETURN_MS = 2500L
   }
 }
