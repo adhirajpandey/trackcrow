@@ -149,7 +149,7 @@ export function ListRow({
     >
       {leading}
       <View style={styles.listText}>
-        <Text style={[type.strong, titleColor ? { color: titleColor } : null]} numberOfLines={1}>
+        <Text style={[type.strong, titleColor ? { color: titleColor } : null]}>
           {title}
         </Text>
         {typeof subtitle === 'string' ? (
@@ -273,7 +273,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
@@ -291,7 +291,6 @@ export function Button({
       {Icon ? <Icon size={compact ? 18 : 20} color={palette.text} strokeWidth={2.25} /> : null}
       <Text
         style={[styles.buttonText, compact && styles.compactText, { color: palette.text }, textStyle]}
-        numberOfLines={2}
       >
         {label}
       </Text>
@@ -305,6 +304,8 @@ export function Toggle(props: Omit<SwitchProps, 'trackColor' | 'thumbColor' | 's
   return (
     <Switch
       {...props}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: props.value, disabled: props.disabled }}
       trackColor={{ true: colors.active, false: colors.field }}
       thumbColor={colors.thumb}
       style={styles.toggle}
@@ -396,7 +397,7 @@ export function TextLink({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -443,6 +444,7 @@ const styles = StyleSheet.create({
   group: { backgroundColor: colors.card },
   hairline: { height: 1, backgroundColor: colors.line },
   listRow: {
+    flexWrap: 'wrap',
     minHeight: 62,
     flexDirection: 'row',
     alignItems: 'center',
@@ -450,8 +452,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  listText: { flex: 1, minWidth: 0 },
-  listValue: { alignItems: 'flex-end' },
+  listText: { flexGrow: 1, flexBasis: '45%' },
+  listValue: { maxWidth: '100%', alignItems: 'flex-end' },
   detailRow: {
     minHeight: 50,
     flexDirection: 'row',
@@ -460,7 +462,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  detailLabel: { color: colors.mutedForeground },
+  detailLabel: { maxWidth: '45%', color: colors.mutedForeground },
   detailValue: {
     flex: 1,
     textAlign: 'right',

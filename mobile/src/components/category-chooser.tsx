@@ -127,6 +127,9 @@ const styles = StyleSheet.create({
   chips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     minHeight: CHOICE,
+    minWidth: CHOICE,
+    maxWidth: '100%',
+    paddingVertical: 4,
     justifyContent: 'center',
     paddingHorizontal: 13,
     borderRadius: radii.md,

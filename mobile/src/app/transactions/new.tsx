@@ -207,6 +207,29 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
   const path = categoryPath(category?.category, category?.subcategory);
   const usualLine = chosenCategory === undefined && usual ? 'What you usually pick here' : undefined;
 
+  // A pinned hint and a wrapped amount can consume the viewport above the keyboard.
+  const { fontScale, height } = useWindowDimensions();
+  const inlineSave = fontScale >= 1.5 || height < 480;
+  const saveBar = (
+    <View style={styles.footer}>
+      {save.isError ? (
+        <Text accessibilityRole="alert" style={[type.error, styles.footerLine]}>
+          {errorMessage(save.error)}
+        </Text>
+      ) : missing ? (
+        <Text accessibilityLiveRegion="polite" style={[type.muted, styles.footerLine]}>
+          {missing}
+        </Text>
+      ) : null}
+      <StickySaveBar
+        label={input ? `Save ${typedCurrency(input.amount)}` : 'Save'}
+        saving={save.isPending}
+        disabled={!input || !payee || locked}
+        onSave={submit}
+      />
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       <StackScreen
@@ -214,25 +237,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         title="Add expense"
         fallback={LEDGER}
         onBack={close}
-        footer={
-          <View style={styles.footer}>
-            {save.isError ? (
-              <Text accessibilityRole="alert" style={[type.error, styles.footerLine]}>
-                {errorMessage(save.error)}
-              </Text>
-            ) : missing ? (
-              <Text accessibilityLiveRegion="polite" style={[type.muted, styles.footerLine]}>
-                {missing}
-              </Text>
-            ) : null}
-            <StickySaveBar
-              label={input ? `Save ${typedCurrency(input.amount)}` : 'Save'}
-              saving={save.isPending}
-              disabled={!input || !payee || locked}
-              onSave={submit}
-            />
-          </View>
-        }
+        footer={inlineSave ? undefined : saveBar}
       >
         <AmountInput value={amount} editable={!locked} onChange={setAmount} />
         <View style={styles.centered}>
@@ -341,6 +346,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
             />
           </View>
         )}
+        {inlineSave ? saveBar : null}
       </StackScreen>
 
       <PaymentFieldSheets
@@ -404,7 +410,7 @@ function AmountInput({
       <Text style={text} importantForAccessibility="no">
         ₹
       </Text>
-      <View>
+      <View style={styles.digits}>
         {/* Android inputs don't resize with their text, so a hidden copy sets the width. */}
         <Text
           style={[text, styles.sizer]}
@@ -424,6 +430,7 @@ function AmountInput({
           cursorColor={colors.primary}
           selectionColor={colors.primary}
           underlineColorAndroid="transparent"
+          accessibilityState={{ disabled: !editable }}
           editable={editable}
           value={value}
           onChangeText={(next) => onChange(cleanAmount(next))}
@@ -440,6 +447,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   amount: { minHeight: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   amountText: { includeFontPadding: false },
+  digits: { flexShrink: 1 },
   sizer: { opacity: 0, paddingRight: CARET_ROOM },
   input: { padding: 0 },
   centered: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },

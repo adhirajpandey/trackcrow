@@ -33,10 +33,9 @@ export function ChoiceChip({
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={role === 'tab' || role === 'button' ? { selected, disabled } : { checked: selected, disabled }}
       disabled={disabled}
-      hitSlop={{ top: 3, bottom: 3 }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.choice,
@@ -47,7 +46,7 @@ export function ChoiceChip({
       ]}
     >
       {Icon ? <Icon size={18} color={ink} /> : null}
-      <Text style={[styles.text, { color: ink }]} numberOfLines={1}>
+      <Text style={[styles.text, { color: ink }]}>
         {label}
       </Text>
       {menu ? <ChevronDown size={16} color={ink} strokeWidth={2.5} /> : null}
@@ -58,7 +57,10 @@ export function ChoiceChip({
 
 const styles = StyleSheet.create({
   choice: {
-    minHeight: minTarget - 6,
+    minHeight: minTarget,
+    minWidth: minTarget,
+    maxWidth: '100%',
+    paddingVertical: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
