@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { ChartNoAxesColumn } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -130,6 +131,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
 
   const total = summary.data?.totalSpend ?? 0;
   const count = summary.data?.transactionCount ?? 0;
+  const emptyPeriod = summary.isSuccess && count === 0;
   const previousTotal = previous.data?.totalSpend ?? 0;
   const avgPerDay = rangeDays(days) > 0 ? Math.round(total / rangeDays(days)) : 0;
   const comparison = buildComparisonCopy({
@@ -192,137 +194,152 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
           })}
         </ScrollView>
 
-        <View style={styles.hero}>
-          {summary.isPending ? (
-            <Skeleton height={106} />
-          ) : summary.isError ? (
-            <InlineError message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} />
-          ) : (
-            <>
-              <Text
-                style={type.amount}
-                adjustsFontSizeToFit
-                numberOfLines={1}
-                accessibilityLabel={`${formatCurrency(total)} spent`}
-              >
-                {formatCurrency(total)}
-              </Text>
-              {previous.isPending ? (
-                <Skeleton height={20} style={styles.comparisonSkeleton} />
-              ) : previous.isError ? (
-                <InlineError message={errorMessage(previous.error)} onRetry={() => void previous.refetch()} />
-              ) : (
-                <Text style={type.muted}>
-                  {comparison.lead ? (
-                    <Text style={[styles.comparisonLead, comparison.tone === 'less' && styles.comparisonLess]}>
-                      {comparison.lead}{' '}
-                    </Text>
-                  ) : null}
-                  {comparison.rest}
-                </Text>
-              )}
-              <Text style={type.muted}>
-                {count > 0
-                  ? `${paymentCountLabel(count)}, ${formatCurrency(avgPerDay)} a day`
-                  : 'No payments in this period'}
-              </Text>
-            </>
-          )}
-        </View>
-
-        <View style={styles.section}>
-          {trend.isPending ? (
-            <Skeleton height={212} />
-          ) : trend.isError ? (
-            <InlineError message={errorMessage(trend.error)} onRetry={() => void trend.refetch()} />
-          ) : hasTrendSpend ? (
-            <SpendingChart
-              key={`${days.startDate}:${days.endDate}:${granularity}`}
-              buckets={buckets}
-              granularity={granularity}
-              onSelectBucket={(bucket) => openTransactions(bucket)}
-            />
-          ) : (
-            <EmptyState
-              title="No spending yet"
-              message="The trend will appear when this period has payments."
-            />
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <View>
-            <SectionHeader title="Categories" />
-            {categoryComparison.status === 'ready' ? (
-              <Text style={type.muted}>Compared with {previousLabel}</Text>
-            ) : categoryComparison.status === 'unfiled' ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${categoryComparison.message} Open payments to file`}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                onPress={() =>
-                  router.push({
-                    pathname: '/review',
-                    params: encodeFilters(categoryComparison.target === 'current' ? days : previousDays),
-                  })
-                }
-                style={({ pressed }) => [styles.quietNotice, pressed && styles.pressed]}
-              >
-                <Text style={type.muted}>
-                  {categoryComparison.message}{' '}
-                  <Text style={styles.quietAction}>{categoryComparison.actionLabel}</Text>
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-          {categories.isPending ? (
-            <Skeleton height={180} />
-          ) : categories.isError ? (
-            <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
-          ) : categories.data?.length ? (
-            <CategoryBreakdown
-              spending={categories.data}
-              previous={categoryComparison.status === 'ready' ? previousCategories.data : undefined}
-              onSelect={(category) =>
-                category === 'Uncategorized'
-                  ? router.push({ pathname: '/review', params: encodeFilters(days) })
-                  : openTransactions(days, category)
-              }
-            />
-          ) : (
-            <EmptyState
-              title="No category spending"
-              message="Payments in this period will appear here."
-            />
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeader
-            title="Largest payments"
-            right={largest.data?.transactions.length ? <TextLink label="See all" onPress={() => openTransactions()} /> : null}
+        {emptyPeriod ? (
+          <EmptyState
+            icon={ChartNoAxesColumn}
+            title="No spending in this period"
+            message="Your trend, categories and largest payments will appear here once you add an expense."
+            action={{
+              label: 'Add an expense',
+              variant: 'primary',
+              onPress: () => router.push('/transactions/new'),
+            }}
           />
-          {largest.isPending ? (
-            <Skeleton height={240} />
-          ) : largest.isError ? (
-            <InlineError message={errorMessage(largest.error)} onRetry={() => void largest.refetch()} />
-          ) : largest.data?.transactions.length ? (
-            <Group inset={MARK_INSET}>
-              {largest.data.transactions.map((txn) => (
-                <TransactionRow
-                  key={txn.uuid}
-                  transaction={txn}
-                  meta="date"
-                  onPress={(item) => router.push({ pathname: '/transactions/[id]', params: { id: item.uuid } })}
-                />
-              ))}
-            </Group>
-          ) : (
-            <EmptyState title="No payments" message="Choose another period to explore your spending." />
-          )}
-        </View>
+        ) : (
+          <>
+            <View style={styles.hero}>
+              {summary.isPending ? (
+                <Skeleton height={106} />
+              ) : summary.isError ? (
+                <InlineError message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} />
+              ) : (
+                <>
+                  <Text
+                    style={type.amount}
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                    accessibilityLabel={`${formatCurrency(total)} spent`}
+                  >
+                    {formatCurrency(total)}
+                  </Text>
+                  {previous.isPending ? (
+                    <Skeleton height={20} style={styles.comparisonSkeleton} />
+                  ) : previous.isError ? (
+                    <InlineError message={errorMessage(previous.error)} onRetry={() => void previous.refetch()} />
+                  ) : (
+                    <Text style={type.muted}>
+                      {comparison.lead ? (
+                        <Text style={[styles.comparisonLead, comparison.tone === 'less' && styles.comparisonLess]}>
+                          {comparison.lead}{' '}
+                        </Text>
+                      ) : null}
+                      {comparison.rest}
+                    </Text>
+                  )}
+                  <Text style={type.muted}>
+                    {count > 0
+                      ? `${paymentCountLabel(count)}, ${formatCurrency(avgPerDay)} a day`
+                      : 'No payments in this period'}
+                  </Text>
+                </>
+              )}
+            </View>
 
-        <InfoNote>Based on {banks.data ?? 'Kotak, HDFC'} and manual payments.</InfoNote>
+            <View style={styles.section}>
+              {trend.isPending ? (
+                <Skeleton height={212} />
+              ) : trend.isError ? (
+                <InlineError message={errorMessage(trend.error)} onRetry={() => void trend.refetch()} />
+              ) : hasTrendSpend ? (
+                <SpendingChart
+                  key={`${days.startDate}:${days.endDate}:${granularity}`}
+                  buckets={buckets}
+                  granularity={granularity}
+                  onSelectBucket={(bucket) => openTransactions(bucket)}
+                />
+              ) : (
+                <EmptyState
+                  title="No spending yet"
+                  message="The trend will appear when this period has payments."
+                />
+              )}
+            </View>
+
+            <View style={styles.section}>
+              <View>
+                <SectionHeader title="Categories" />
+                {categoryComparison.status === 'ready' ? (
+                  <Text style={type.muted}>Compared with {previousLabel}</Text>
+                ) : categoryComparison.status === 'unfiled' ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${categoryComparison.message} Open payments to file`}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/review',
+                        params: encodeFilters(categoryComparison.target === 'current' ? days : previousDays),
+                      })
+                    }
+                    style={({ pressed }) => [styles.quietNotice, pressed && styles.pressed]}
+                  >
+                    <Text style={type.muted}>
+                      {categoryComparison.message}{' '}
+                      <Text style={styles.quietAction}>{categoryComparison.actionLabel}</Text>
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {categories.isPending ? (
+                <Skeleton height={180} />
+              ) : categories.isError ? (
+                <InlineError message={errorMessage(categories.error)} onRetry={() => void categories.refetch()} />
+              ) : categories.data?.length ? (
+                <CategoryBreakdown
+                  spending={categories.data}
+                  previous={categoryComparison.status === 'ready' ? previousCategories.data : undefined}
+                  onSelect={(category) =>
+                    category === 'Uncategorized'
+                      ? router.push({ pathname: '/review', params: encodeFilters(days) })
+                      : openTransactions(days, category)
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title="No category spending"
+                  message="Payments in this period will appear here."
+                />
+              )}
+            </View>
+
+            <View style={styles.section}>
+              <SectionHeader
+                title="Largest payments"
+                right={largest.data?.transactions.length ? <TextLink label="See all" onPress={() => openTransactions()} /> : null}
+              />
+              {largest.isPending ? (
+                <Skeleton height={240} />
+              ) : largest.isError ? (
+                <InlineError message={errorMessage(largest.error)} onRetry={() => void largest.refetch()} />
+              ) : largest.data?.transactions.length ? (
+                <Group inset={MARK_INSET}>
+                  {largest.data.transactions.map((txn) => (
+                    <TransactionRow
+                      key={txn.uuid}
+                      transaction={txn}
+                      meta="date"
+                      onPress={(item) => router.push({ pathname: '/transactions/[id]', params: { id: item.uuid } })}
+                    />
+                  ))}
+                </Group>
+              ) : (
+                <EmptyState title="No payments" message="Choose another period to explore your spending." />
+              )}
+            </View>
+
+            <InfoNote>Based on {banks.data ?? 'Kotak, HDFC'} and manual payments.</InfoNote>
+          </>
+        )}
       </View>
 
       {customOpen ? (
