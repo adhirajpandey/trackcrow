@@ -21,6 +21,25 @@ const SEARCH_FROM = 30;
 
 const catchAll = (name: string) => /^others?$/i.test(name.trim());
 
+/** Makes a category, then picks it once the list holds it, because screens look the category up there. */
+export function useNewCategory(categories: Category[], onSelect: (pair: CategoryPair) => void, waiting = false) {
+  const { state } = useCredentials();
+  const cache = useQueryClient();
+  const made = useRef<string | null>(null);
+  const choose = useEffectEvent((categoryUuid: string) => onSelect({ categoryUuid, subcategoryUuid: null }));
+  useEffect(() => {
+    const uuid = made.current;
+    if (waiting || !uuid || !categories.some((category) => category.uuid === uuid)) return;
+    made.current = null;
+    choose(uuid);
+  }, [waiting, categories]);
+  return async (name: string) => {
+    if (state.status !== 'ready') return;
+    made.current = (await createCategory(state.credentials, name)).uuid;
+    await cache.invalidateQueries({ queryKey: queryKeys.categories(state.credentials.apiUrl) });
+  };
+}
+
 /** Every category with its subcategories beside it, so any pair is one tap. A new one is chosen once it's named. */
 export function CategoryChooser({
   categories,
@@ -28,31 +47,19 @@ export function CategoryChooser({
   onSelect,
   disabled = false,
   inSheet = false,
+  onNew,
 }: {
   categories: Category[];
   selected?: { categoryUuid?: string | null; subcategoryUuid?: string | null };
   onSelect: (pair: CategoryPair) => void;
   disabled?: boolean;
   inSheet?: boolean;
+  /** A sheet asks for the new name itself. Elsewhere it opens in a sheet of its own. */
+  onNew?: (suggestion: string) => void;
 }) {
-  const { state } = useCredentials();
-  const cache = useQueryClient();
   const [search, setSearch] = useState('');
   const [naming, setNaming] = useState(false);
-  const made = useRef<string | null>(null);
-  async function create(name: string) {
-    if (state.status !== 'ready') return;
-    made.current = (await createCategory(state.credentials, name)).uuid;
-    await cache.invalidateQueries({ queryKey: queryKeys.categories(state.credentials.apiUrl) });
-  }
-  // Chosen only once the list holds it: screens look the category up there.
-  const choose = useEffectEvent((categoryUuid: string) => onSelect({ categoryUuid, subcategoryUuid: null }));
-  useEffect(() => {
-    const uuid = made.current;
-    if (naming || !uuid || !categories.some((category) => category.uuid === uuid)) return;
-    made.current = null;
-    choose(uuid);
-  }, [naming, categories]);
+  const create = useNewCategory(categories, onSelect, naming);
   const choices = categories.reduce((count, category) => count + 1 + category.subcategories.length, 0);
   const needle = search.trim().toLocaleLowerCase();
   const rows = useMemo(
@@ -64,6 +71,7 @@ export function CategoryChooser({
       }),
     [categories, needle],
   );
+  const suggestion = rows.length ? '' : search.trim();
   return (
     <View style={styles.list}>
       {choices > SEARCH_FROM ? (
@@ -104,24 +112,24 @@ export function CategoryChooser({
           </View>
         </View>
       ))}
-      {!rows.length && needle ? <Text style={type.muted}>No category matches “{search.trim()}”.</Text> : null}
+      {suggestion ? <Text style={type.muted}>No category matches “{suggestion}”.</Text> : null}
       <View style={styles.row}>
         <View style={styles.mark}><Plus size={20} color={colors.primaryInk} /></View>
         <View style={styles.chips}>
           <Choice
-            label={!rows.length && needle ? `Add “${search.trim()}”` : 'New category'}
-            accessibilityLabel={!rows.length && needle ? `Add the category ${search.trim()}` : 'New category'}
+            label={suggestion ? `Add “${suggestion}”` : 'New category'}
+            accessibilityLabel={suggestion ? `Add the category ${suggestion}` : 'New category'}
             strong
             disabled={disabled}
             selected={false}
-            onPress={() => setNaming(true)}
+            onPress={() => (onNew ? onNew(suggestion) : setNaming(true))}
           />
         </View>
       </View>
       {naming ? (
         <NameSheet
           title="New category"
-          initialName={rows.length ? '' : search.trim()}
+          initialName={suggestion}
           maxLength={100}
           onSave={create}
           onClose={() => setNaming(false)}
