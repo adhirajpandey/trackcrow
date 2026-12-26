@@ -1,7 +1,9 @@
 import {
   BottomSheetBackdrop,
   BottomSheetFooter,
+  BottomSheetHandle,
   BottomSheetModal,
+  type BottomSheetHandleProps,
   BottomSheetScrollView,
   type BottomSheetBackdropProps,
   type BottomSheetFooterProps,
@@ -39,6 +41,20 @@ export function BehindSheets({ children }: { children: ReactNode }) {
     >
       {children}
     </View>
+  );
+}
+
+// Close is in the header. The drag handle has no TalkBack adjustment actions.
+function Handle(props: BottomSheetHandleProps) {
+  return (
+    <BottomSheetHandle
+      {...props}
+      accessible={false}
+      accessibilityRole={null}
+      accessibilityLabel={null}
+      accessibilityHint={null}
+      indicatorStyle={styles.handle}
+    />
   );
 }
 
@@ -90,7 +106,17 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
   }, [open, onBack]);
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.45} pressBehavior="close" />
+      <BottomSheetBackdrop
+        {...props}
+        accessible={false}
+        accessibilityLabel={null}
+        accessibilityRole={null}
+        accessibilityHint={null}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        opacity={0.45}
+        pressBehavior="close"
+      />
     ),
     [],
   );
@@ -127,10 +153,15 @@ export function Sheet({ open, title, onClose, children, footer, onBack, size = '
       backdropComponent={backdrop}
       footerComponent={footer && !fit ? renderFooter : undefined}
       backgroundStyle={styles.paper}
-      handleIndicatorStyle={styles.handle}
-      keyboardBehavior="interactive"
+      accessible={false}
+      accessibilityLabel={null}
+      accessibilityRole={null}
+      handleComponent={Handle}
+      animationConfigs={{ duration: reducedMotion ? 0 : 220 }}
+      enableBlurKeyboardOnGesture
+      keyboardBehavior={fit ? 'extend' : 'fillParent'}
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustPan"
+      android_keyboardInputMode="adjustResize"
     >
       {fit ? (
         <BottomSheetScrollView
