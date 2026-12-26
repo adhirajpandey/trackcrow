@@ -87,3 +87,32 @@ export function collapseOverviewErrors<K extends string>(
 
   return { banner, sections, collapsedSections };
 }
+
+export type SummaryCountState = {
+  count: number | undefined;
+  isPending?: boolean;
+  isFetching?: boolean;
+  isError?: boolean;
+};
+
+/**
+ * Splits the all-time to-file count into this month vs earlier using the two Overview summaries.
+ * Returns null whenever either summary is missing, loading out of step, failed out of step, or
+ * inconsistent (such as thisMonth > total after a mid-refresh arrival), so a wrong split never shows.
+ */
+export function reviewSplit(
+  allTime: SummaryCountState,
+  thisMonth: SummaryCountState,
+): string | null {
+  if (allTime.isPending || thisMonth.isPending) return null;
+  if (Boolean(allTime.isFetching) !== Boolean(thisMonth.isFetching)) return null;
+  if (Boolean(allTime.isError) !== Boolean(thisMonth.isError)) return null;
+  const total = allTime.count;
+  const current = thisMonth.count;
+  if (total === undefined || current === undefined) return null;
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(current)) return null;
+  if (total <= 0 || current < 0 || current > total) return null;
+  if (current === total) return 'All from this month';
+  if (current === 0) return 'All from earlier months';
+  return `${current} this month, ${total - current} earlier`;
+}

@@ -18,14 +18,13 @@ import {
   fetchCategorySpending,
   fetchRecentTransactions,
   fetchSummary,
-  fetchTransactions,
   type Credentials,
 } from '../../lib/api';
 import { fetchPeriodSpending } from '../../lib/api/dashboard';
 import { useCredentials } from '../../lib/credentials';
 import { formatCurrency, getMonthToDate } from '../../lib/format';
 import { onboarding } from '../../lib/onboarding';
-import { collapseOverviewErrors } from '../../lib/overview';
+import { collapseOverviewErrors, reviewSplit } from '../../lib/overview';
 import { monthPace } from '../../lib/pace';
 import { queryKeys } from '../../lib/query-keys';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
@@ -33,7 +32,6 @@ import { dateRange, istDateKey, monthPeriod } from '../../lib/transaction-dates'
 import { colors, fonts, space } from '../../theme';
 
 const RECENT = 5;
-const WAITING = 10;
 const openPayment = ({ uuid }: { uuid: string }) =>
   router.push({ pathname: '/transactions/[id]', params: { id: uuid } });
 
@@ -92,12 +90,20 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
     queryFn: ({ signal }) => fetchRecentTransactions(c, RECENT, signal),
   });
   const toFile = allTime.data?.uncategorizedCount ?? 0;
-  const waitingFilters = { ...recentFilters, category: ['Uncategorized'], size: WAITING };
-  const waiting = useQuery({
-    queryKey: queryKeys.transactions(c.apiUrl, waitingFilters),
-    queryFn: async ({ signal }) => (await fetchTransactions(c, waitingFilters, signal)).transactions,
-    enabled: toFile > 0,
-  });
+  const split = reviewSplit(
+    {
+      count: allTime.data?.uncategorizedCount,
+      isPending: allTime.isPending,
+      isFetching: allTime.isFetching,
+      isError: allTime.isError,
+    },
+    {
+      count: summary.data?.uncategorizedCount,
+      isPending: summary.isPending,
+      isFetching: summary.isFetching,
+      isError: summary.isError,
+    },
+  );
   const options = useTransactionOptions(c);
   const filing = useFiling(c, options.categories.data ?? []);
 
@@ -227,7 +233,7 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
 
       {toFile > 0 ? (
         <View style={styles.section}>
-          <ReviewCard count={toFile} waiting={waiting.data ?? []} />
+          <ReviewCard count={toFile} detail={split} />
         </View>
       ) : null}
 
