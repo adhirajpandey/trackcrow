@@ -47,7 +47,9 @@ export function useReviewCount() {
     enabled: Boolean(credentials),
     queryFn: ({ signal }) => fetchSummary(credentials!, undefined, signal),
   });
-  return summary.data?.uncategorizedCount ?? 0;
+  // Without internet the badge keeps the count Overview shows.
+  const saved = state.status === 'ready' ? state.figures.snapshot?.allTime.uncategorizedCount : undefined;
+  return summary.data?.uncategorizedCount ?? saved ?? 0;
 }
 export function useTransactionOptions(c: Credentials) {
   const categories = useQuery({

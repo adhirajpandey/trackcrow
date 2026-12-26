@@ -2,11 +2,10 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { CategorySpend, DashboardSummary, PeriodSpend, Transaction } from './api';
 import { clockTime } from './clock';
 import { reviewCounts, type ReviewCounts } from './overview';
+import { createSavedView, type SavedStorage } from './saved-view';
 import { dayLabel, isDateKey, istDateKey, istDateTime } from './transaction-dates';
-import { createWriteQueue } from './write-queue';
 
 const KEY = 'trackcrow.lastFigures';
-const WRITE_INTERVAL = 5_000;
 export const RECENT = 5;
 
 type Payment = Pick<Transaction, 'uuid' | 'recipientDisplayName' | 'amount' | 'timestamp' | 'type' | 'category' | 'subcategory'>;
@@ -25,11 +24,6 @@ type Queries = {
   >;
 };
 type Snapshot = Figures & { version: string; month: string; savedAt: number };
-type Storage = {
-  getItem(key: string): Promise<string | null>;
-  setItem(key: string, value: string): Promise<void>;
-  removeItem(key: string): Promise<void>;
-};
 
 export function updatedLabel(savedAt: number, now: Date) {
   const [day, time] = istDateTime(new Date(savedAt).toISOString()).split(' ');
@@ -129,59 +123,23 @@ function decode(raw: string, version: string): Snapshot | null {
   }
 }
 
-export function createLastFigures(storage: Storage, version: string) {
-  const queue = createWriteQueue();
-  let generation = 0;
-  let snapshot: Snapshot | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let lastWrite = 0;
-
-  function session() {
-    const owner = generation;
-    function persist() {
-      timer = undefined;
-      if (owner !== generation || !snapshot) return;
-      lastWrite = Date.now();
-      const data = JSON.stringify(snapshot);
-      return queue.write(KEY, () => storage.setItem(KEY, data)).catch(() => undefined);
-    }
-    return {
-      generation: owner,
-      get snapshot() {
-        return owner === generation ? snapshot : null;
-      },
-      save(queries: Queries, day: string) {
-        if (owner !== generation) return;
-        const next = completeSnapshot(queries, day, version, snapshot?.savedAt ?? 0);
-        if (!next) return;
-        snapshot = next;
-        if (timer) return;
-        const wait = lastWrite + WRITE_INTERVAL - Date.now();
-        if (wait <= 0) return persist();
-        timer = setTimeout(persist, wait);
-      },
-    };
-  }
-
+export function createLastFigures(storage: SavedStorage, version: string) {
+  const view = createSavedView(storage, KEY, (raw) => decode(raw, version));
   return {
-    session,
-    async load() {
-      const owner = generation;
-      await queue.write(KEY, async () => {
-        const raw = await storage.getItem(KEY);
-        if (owner !== generation || raw === null) return;
-        snapshot = decode(raw, version);
-        if (!snapshot) await storage.removeItem(KEY);
-      }).catch(() => undefined);
-    },
-    clear() {
-      // Invalidate mounted screens immediately. Delete after even a native write already in progress.
-      generation++;
-      snapshot = null;
-      clearTimeout(timer);
-      timer = undefined;
-      lastWrite = 0;
-      return queue.write(KEY, () => storage.removeItem(KEY));
+    load: view.load,
+    clear: view.clear,
+    session() {
+      const kept = view.session();
+      return {
+        generation: kept.generation,
+        get snapshot() {
+          return kept.snapshot;
+        },
+        save(queries: Queries, day: string) {
+          const next = completeSnapshot(queries, day, version, kept.snapshot?.savedAt ?? 0);
+          return next ? kept.save(next) : undefined;
+        },
+      };
     },
   };
 }

@@ -23,9 +23,11 @@ import {
 import { HeaderIconButton, InlineError, ListRow, MARK_INSET, Skeleton, type } from '../ui';
 import type { Credentials } from '../../lib/api/client';
 import { fetchSummary } from '../../lib/api/dashboard';
-import { fetchTransactions, type TransactionFilters } from '../../lib/api/transactions';
+import { fetchTransactions, type Transaction, type TransactionFilters } from '../../lib/api/transactions';
 import { formatCount, formatCurrency } from '../../lib/format';
 import { formatShortRange } from '../../lib/insights-copy';
+import { useCredentials } from '../../lib/credentials';
+import { updatedLabel } from '../../lib/last-figures';
 import { queryKeys } from '../../lib/query-keys';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { dateRange, dayHeading, monthPeriod } from '../../lib/transaction-dates';
@@ -60,6 +62,10 @@ export function PaymentList({ page = false }: { page?: boolean }) {
     </TransactionSession>
   );
 }
+
+/** The plain list, newest first: the only one kept for next time. */
+const isPlain = ({ sortBy, sortOrder, ...narrowing }: TransactionFilters) =>
+  sortBy !== 'amount' && sortOrder !== 'asc' && Object.keys(narrowing).length === 0;
 
 function categoryLabel({ category = [], subcategory = [], classificationSource = [] }: TransactionFilters) {
   const named = category.filter((name) => name !== 'Uncategorized');
@@ -97,13 +103,22 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
   });
   const byDay = filters.sortBy !== 'amount';
+  const session = useCredentials().state;
+  const kept = session.status === 'ready' && isPlain(filters) ? session.payments : null;
+  // Last time's list stands in until this one arrives, so the tab still opens without internet.
+  const saved = query.data ? null : (kept?.snapshot ?? null);
+  useEffect(() => {
+    const first = query.data?.pages[0];
+    if (first) void kept?.save(first.transactions, first.total, query.dataUpdatedAt);
+  }, [kept, query.data, query.dataUpdatedAt]);
   const items = useMemo(() => {
-    const rows = ledgerItems(query.data?.pages.flatMap((page) => page.transactions) ?? [], {
+    // Saved rows hold only what a row shows. They can be opened, but not filed.
+    const rows = ledgerItems(query.data?.pages.flatMap((page) => page.transactions) ?? (saved?.payments as Transaction[] | undefined) ?? [], {
       byDay,
-      hasMore: query.hasNextPage,
+      hasMore: saved ? saved.total > saved.payments.length : query.hasNextPage,
     });
     return rows.length ? [TOTAL, ...rows] : [];
-  }, [query.data, query.hasNextPage, byDay]);
+  }, [query.data, saved, query.hasNextPage, byDay]);
   const stickyHeaderIndices = useMemo(
     () => items.flatMap((item, index) => (item.kind === 'day' ? [index] : [])),
     [items],
@@ -124,11 +139,16 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
     queryFn: ({ signal }) => fetchSummary(c, range ?? undefined, signal),
     enabled: !narrowed,
   });
-  const count = query.data?.pages[0]?.total;
+  const count = query.data?.pages[0]?.total ?? saved?.total;
   const loadedSum = items.reduce((sum, item) => (item.kind === 'transaction' ? sum + item.transaction.amount : sum), 0);
   const sum = narrowed ? (query.data && !query.hasNextPage ? loadedSum : undefined) : summary.data?.totalSpend;
 
-  const rowState = useMemo(() => [filing.busy, sum, count, onlyToFile], [filing.busy, sum, count, onlyToFile]);
+  // Without the newest payments, say so above the list. A page that fails further down says so there.
+  const refreshFailed = query.isError && !query.isFetchNextPageError;
+  const rowState = useMemo(
+    () => [filing.busy, sum, count, onlyToFile, saved, refreshFailed],
+    [filing.busy, sum, count, onlyToFile, saved, refreshFailed],
+  );
 
   const periods = [0, -1, -2].map((offset) => monthPeriod(offset, now));
   const activePeriod = periods.find(
@@ -251,6 +271,9 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
         renderItem={({ item }) =>
           item.kind === 'total' ? (
             <View style={styles.header}>
+              {refreshFailed ? (
+                <InlineError message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
+              ) : null}
               <View accessible style={styles.total}>
                 <Text style={type.name}>
                   {sum === undefined ? `${formatCount(count ?? 0)} ${count === 1 ? 'payment' : 'payments'}` : formatCurrency(sum)}
@@ -260,6 +283,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
                     {formatCount(count ?? 0)} {count === 1 ? 'payment' : 'payments'}
                   </Text>
                 )}
+                {saved ? <Text style={type.muted}>{updatedLabel(saved.savedAt, now)}</Text> : null}
               </View>
               {onlyToFile ? (
                 <View style={styles.review}>
@@ -292,7 +316,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
                 meta={byDay ? 'category' : 'time'}
                 onPress={openPayment}
                 onFile={filing.choose}
-                disabled={filing.busy || !options.categories.data}
+                disabled={filing.busy || Boolean(saved) || !options.categories.data}
               />
             </View>
           )
@@ -328,7 +352,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
           )
         }
         ListFooterComponent={
-          query.isError ? (
+          query.isError && !(refreshFailed && items.length) ? (
             <View style={styles.footer}>
               <InlineError
                 message={errorMessage(query.error)}

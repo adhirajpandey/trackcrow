@@ -12,6 +12,7 @@ import {
 } from './api';
 import { getGoogleIdToken, googleSignOut } from './google-sign-in';
 import { createLastFigures, type FigureSession } from './last-figures';
+import { createLastPayments, type PaymentSession } from './last-payments';
 import * as session from './session';
 import {
   assertCredentialsWritable,
@@ -25,7 +26,7 @@ type CredentialsState =
   | { status: 'loading' }
   /** `unreadable`: a sign-in is saved, but the phone could not open it this time. */
   | { status: 'missing'; unreadable?: boolean }
-  | { status: 'ready'; credentials: Credentials; figures: FigureSession };
+  | { status: 'ready'; credentials: Credentials; figures: FigureSession; payments: PaymentSession };
 
 type CredentialsContextValue = {
   state: CredentialsState;
@@ -39,12 +40,17 @@ type CredentialsContextValue = {
 
 const CredentialsContext = createContext<CredentialsContextValue | null>(null);
 
-const figures = createLastFigures(AsyncStorage, Constants.expoConfig?.version ?? 'unknown');
+const version = Constants.expoConfig?.version ?? 'unknown';
+const figures = createLastFigures(AsyncStorage, version);
+const payments = createLastPayments(AsyncStorage, version);
+const clearSaved = () => Promise.all([figures.clear(), payments.clear()]);
+const ready = (credentials: Credentials): CredentialsState =>
+  ({ status: 'ready', credentials, figures: figures.session(), payments: payments.session() });
 
 async function storeNewSession(credentials: Credentials) {
   // Keep the current sign-in and its waiting SMS when the phone cannot save a new one.
   await assertCredentialsWritable();
-  await figures.clear();
+  await clearSaved();
   await smsImporter.clear();
   await clearCredentials();
   await storeCredentials(credentials);
@@ -55,10 +61,10 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([readStoredCredentials(), figures.load()])
+    Promise.all([readStoredCredentials(), figures.load(), payments.load()])
       .then(([credentials]) => {
         if (!active) return;
-        setState(credentials ? { status: 'ready', credentials, figures: figures.session() } : { status: 'missing' });
+        setState(credentials ? ready(credentials) : { status: 'missing' });
       })
       .catch(() => {
         if (active) setState({ status: 'missing', unreadable: true });
@@ -75,8 +81,7 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
       exchangeGoogleIdToken,
       storeCredentials: storeNewSession,
     });
-    if (result.status === 'signed-in')
-      setState({ status: 'ready', credentials: result.credentials, figures: figures.session() });
+    if (result.status === 'signed-in') setState(ready(result.credentials));
     return result;
   }, []);
 
@@ -84,13 +89,13 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
     const credentials: Credentials = { apiUrl: normalizeApiUrl(apiUrl), token: token.trim(), method: 'token' };
     await fetchRecentTransactions(credentials, 1);
     await storeNewSession(credentials);
-    setState({ status: 'ready', credentials, figures: figures.session() });
+    setState(ready(credentials));
   }, []);
 
   const current = state.status === 'ready' ? state.credentials : null;
   const disconnect = useCallback(async () => {
-    // Rejected sessions take this same path. Invalidate figures before waiting for the server.
-    const cleared = figures.clear().catch(() => undefined);
+    // Rejected sessions take this same path. Invalidate saved screens before waiting for the server.
+    const cleared = clearSaved().catch(() => undefined);
     try {
       return await session.signOut(current, { revokeSession, googleSignOut, clearCredentials, clearSmsQueue: smsImporter.clear });
     } finally {
