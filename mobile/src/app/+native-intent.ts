@@ -47,6 +47,8 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
       text = '';
     }
   }
+  // Android can deliver one share twice while the app starts. The second copy is empty and must not replace it.
+  if (!text && pending?.text) return initial ? '/' : null;
   pending = { id: String(++sequence), text };
   listeners.forEach((listener) => listener());
   return initial ? '/' : null;

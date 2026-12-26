@@ -2,7 +2,7 @@ import { Appearance } from 'react-native';
 
 import { categoryVisual as themedVisual } from './lib/category-visuals';
 
-/** Read once at launch, so `colors` can stay a plain object. A change on the phone shows next time. */
+/** Read once at launch, so `colors` can stay a plain object. `FollowTheme` restarts the app when the phone switches. */
 export const dark = Appearance.getColorScheme() === 'dark';
 
 // Brand colors match src/app/globals.css and DESIGN.md in the web app. The quieter Android

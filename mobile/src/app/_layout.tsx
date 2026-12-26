@@ -9,6 +9,7 @@ import { PermissionsAndroid, Platform, ScrollView, Text } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
+import { FollowTheme } from '../components/follow-theme';
 import { clearShare, pendingShare, subscribeToShare } from './+native-intent';
 import { LiveLedger } from '../components/live-ledger';
 import { ToastHost } from '../components/toast-host';
@@ -50,6 +51,7 @@ export default function Layout() {
                   <BehindSheets>
                     <SessionBoundary>
                       <FirstRunRedirect />
+                      <FollowTheme />
                       <Stack
                         screenLayout={({ children }) => <ScreenBoundary>{children}</ScreenBoundary>}
                         screenOptions={{

@@ -115,7 +115,7 @@ export function ExpensePlaceRow() {
     <View>
       <ListRow
         title="Save where I paid"
-        subtitle={state === 'blocked' ? BLOCKED : 'With each expense you add by hand. TrackCrow checks only while you’re adding one.'}
+        subtitle={state === 'blocked' ? BLOCKED : 'Checked only when you add an expense by hand.'}
         leading={<MapPin size={22} color={colors.foreground} />}
         trailing={
           <Toggle

@@ -109,7 +109,7 @@ The Android app shares the web app's ivory canvas, mint, ink, and Bricolage Grot
 
 **Color has jobs.** Yellow means something needs you: a payment without a category, or a rule that needs repair. Mint means press, or selected. Red means danger or an error, never "you spent more". Mint is too pale for a thin shape on the canvas, so chart bars and switches use the darker `active`. Category colors come from `categoryVisual` and avoid all three. State never depends on color alone.
 
-**Two themes.** `theme.ts` picks light or dark once, at launch, from the phone's setting. In the dark theme the ink outline becomes cream, while yellow and mint stay bright and keep dark text (`onBright`). Category bars differ in lightness as well as hue, so neighbors stay apart for color-blind readers. Never write a hex color in a component.
+**Two themes.** `theme.ts` picks light or dark once, at launch, from the phone's setting. When the phone switches, `FollowTheme` starts the app again in the new theme, but only from a tab with nothing open. In the dark theme the ink outline becomes cream, while yellow and mint stay bright and keep dark text (`onBright`). Category bars differ in lightness as well as hue, so neighbors stay apart for color-blind readers. Never write a hex color in a component.
 
 **One header.** A tab has a large title. A pushed screen has a back arrow and a short title. No brand bar, breadcrumb, or second heading repeats it.
 

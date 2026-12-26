@@ -17,7 +17,7 @@ export function GuideSteps({ steps }: { steps: { text: string; sketch?: ReactNod
           style={styles.step}
         >
           <View style={styles.count} importantForAccessibility="no-hide-descendants">
-            <Text style={styles.countText}>{index + 1}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.countText}>{index + 1}</Text>
           </View>
           <View style={styles.what}>
             <Text style={type.body} accessibilityLabel={`Step ${index + 1}. ${text}`}>{text}</Text>

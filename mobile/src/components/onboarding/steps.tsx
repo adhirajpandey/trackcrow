@@ -226,7 +226,7 @@ export function PermissionHelp({
         {kind === 'restricted' ? (
           <TextLink label="I don’t see that choice" onPress={() => setChosen('settings')} />
         ) : (
-          <TextLink label="Android said “Restricted setting”" onPress={() => setChosen('restricted')} />
+          <TextLink label="Android said it’s restricted or denied" onPress={() => setChosen('restricted')} />
         )}
       </View>
     </>
@@ -285,7 +285,7 @@ export function PaymentLocationStep({
           onPress={() => {
             setAsked(true);
             void leave(
-              [{ text: 'Choose this, then go back', label: always }],
+              [{ text: 'Choose this', label: always }],
               PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
               'Location is on',
               () => work(async () => {
