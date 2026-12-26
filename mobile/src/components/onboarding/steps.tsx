@@ -1,8 +1,10 @@
+import { ChevronRight, ClipboardPaste, MessageSquareText, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SmsPermission } from '../../lib/sms-permission';
 import { Crow } from '../crow';
 import { PAYMENT_LOCATION_SUMMARY, usePaymentLocationSetup } from '../payment-location';
-import { Button, InfoNote, TextLink, type } from '../ui';
+import { colors, radii } from '../../theme';
+import { Button, Group, InfoNote, ListRow, MARK_INSET, TextLink, type } from '../ui';
 
 type Action = { busy: boolean; onContinue: () => void };
 
@@ -32,7 +34,8 @@ export function Welcome({
   );
 }
 
-export function BankSms({
+/** Both ways work fully, so neither is drawn as the lesser one. */
+export function PaymentSource({
   banks,
   busy,
   onContinue,
@@ -45,20 +48,62 @@ export function BankSms({
 }) {
   return (
     <>
-      <Text style={type.title}>Track expenses from bank SMS</Text>
-      <Text style={type.body}>
-        TrackCrow reads only new messages from supported banks, starting now. It never reads old SMS.
+      <Text style={type.title}>How should payments get in?</Text>
+      <Group inset={MARK_INSET}>
+        <SourceRow
+          icon={MessageSquareText}
+          title="Automatically from bank SMS"
+          detail={banks ? `New messages from ${banks}. Android will ask for SMS access.` : 'Checking banks…'}
+          disabled={busy || !banks}
+          onPress={onContinue}
+        />
+        <SourceRow
+          icon={ClipboardPaste}
+          title="I’ll paste bank messages"
+          detail="Copy a message and paste it in TrackCrow. There’s nothing to allow."
+          disabled={busy}
+          onPress={onManual}
+        />
+      </Group>
+      <Text style={type.muted}>
+        You can add an expense by hand either way, and change this later in More.
       </Text>
-      <Text style={type.strong}>Supported banks</Text>
-      <Text style={type.body}>{banks ?? 'Checking banks…'}</Text>
       <InfoNote>
-        Android asks for broad SMS access. TrackCrow skips one-time passwords on this phone, saves only the
+        Automatic import never reads old messages. It skips one-time passwords on this phone, saves only the
         payment details and discards the message text.
       </InfoNote>
-      <Button label="Turn on bank SMS" disabled={busy || !banks} onPress={onContinue} />
-      <Button label="I'll add expenses myself" variant="secondary" disabled={busy} onPress={onManual} />
-      <Button label="My bank isn't here" variant="quiet" disabled={busy} onPress={onRequest} />
+      <Button label="My bank isn’t here" variant="quiet" disabled={busy} onPress={onRequest} />
     </>
+  );
+}
+
+function SourceRow({
+  icon: Icon,
+  title,
+  detail,
+  disabled,
+  onPress,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <ListRow
+      leading={
+        <View style={styles.source}>
+          <Icon size={20} color={colors.foreground} />
+        </View>
+      }
+      title={title}
+      subtitle={<Text style={type.muted}>{detail}</Text>}
+      accessibilityLabel={`${title}. ${detail}`}
+      trailing={<ChevronRight size={20} color={colors.mutedForeground} />}
+      disabled={disabled}
+      onPress={onPress}
+    />
   );
 }
 
@@ -107,7 +152,7 @@ export function PermissionHelp({
         disabled={busy}
         onPress={onContinue}
       />
-      <Button label="I'll add expenses myself" variant="secondary" disabled={busy} onPress={onManual} />
+      <Button label="Paste bank messages instead" variant="secondary" disabled={busy} onPress={onManual} />
     </>
   );
 }
@@ -152,28 +197,40 @@ export function Done({
   busy,
   onContinue,
   onAdd,
+  onPaste,
   automatic,
-}: Action & { automatic: boolean; onAdd: () => void }) {
+}: Action & { automatic: boolean; onAdd: () => void; onPaste: () => void }) {
+  if (automatic)
+    return (
+      <>
+        <Text style={type.title}>You’re ready</Text>
+        <Text style={type.body}>
+          New payments from supported bank SMS will appear on Overview automatically.
+        </Text>
+        <Button label="Open Overview" disabled={busy} onPress={onContinue} />
+      </>
+    );
   return (
     <>
-      <Text style={type.title}>You’re ready</Text>
+      <Text style={type.title}>Add your first payment</Text>
       <Text style={type.body}>
-        {automatic
-          ? 'New payments from supported bank SMS will appear on Overview automatically.'
-          : 'Add your first expense to see it counted on Overview.'}
+        Copy a payment message from your bank and paste it here, or type the amount yourself.
       </Text>
-      {automatic ? (
-        <Button label="Open Overview" disabled={busy} onPress={onContinue} />
-      ) : (
-        <>
-          <Button label="Add your first expense" disabled={busy} onPress={onAdd} />
-          <Button label="Look around first" variant="quiet" disabled={busy} onPress={onContinue} />
-        </>
-      )}
+      <Button label="Paste a bank message" disabled={busy} onPress={onPaste} />
+      <Button label="Add an expense by hand" variant="secondary" disabled={busy} onPress={onAdd} />
+      <Button label="Look around first" variant="quiet" disabled={busy} onPress={onContinue} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  source: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.well,
+  },
   privacy: { alignItems: 'flex-start', gap: 4, paddingTop: 4 },
 });

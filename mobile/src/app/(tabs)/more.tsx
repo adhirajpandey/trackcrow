@@ -4,6 +4,7 @@ import { router, type Href } from 'expo-router';
 import {
   Activity,
   ChevronRight,
+  ClipboardPaste,
   Landmark,
   LogOut,
   MessageSquareText,
@@ -167,6 +168,7 @@ export default function MoreScreen() {
             <Skeleton height={62} />
           )}
           <PaymentLocationRow />
+          <Row title="Paste a bank message" icon={ClipboardPaste} onPress={() => router.push('/transactions/message')} />
         </Section>
         <Section title="App">
           <Row title="Run setup again" icon={RotateCcw} onPress={restart} />

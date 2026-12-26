@@ -7,9 +7,9 @@ import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { AccountNames, BankRequest } from '../../components/onboarding/forms';
 import {
-  BankSms,
   Done,
   PaymentLocationStep,
+  PaymentSource,
   PermissionHelp,
   Welcome,
 } from '../../components/onboarding/steps';
@@ -198,14 +198,15 @@ export default function OnboardingScreen() {
     setHistory(updated);
     setError(null);
   }
-  async function finish(destination: 'overview' | 'add' = 'overview') {
+  async function finish(destination: 'overview' | 'add' | 'paste' = 'overview') {
     await onboarding.save(apiUrl, { complete: true, mode: smsSupported ? mode : 'manual' });
     cache.clear();
-    if (destination === 'add') {
-      router.replace({ pathname: '/transactions/new', params: { returnTo: 'overview' } });
-    } else {
-      router.replace('/');
-    }
+    if (destination === 'overview') router.replace('/');
+    else
+      router.replace({
+        pathname: destination === 'paste' ? '/transactions/message' : '/transactions/new',
+        params: { returnTo: 'overview' },
+      });
   }
   function openPrivacy() {
     void Linking.openURL(privacyPolicyUrl(apiUrl)).catch(() =>
@@ -252,7 +253,7 @@ export default function OnboardingScreen() {
         />
       ) : null}
       {ready && step === 'sms' ? (
-        <BankSms
+        <PaymentSource
           busy={busy}
           banks={banks.data}
           onContinue={() => {
@@ -307,6 +308,7 @@ export default function OnboardingScreen() {
           busy={busy}
           automatic={smsSupported && mode === 'sms'}
           onAdd={() => void work(() => finish('add'))}
+          onPaste={() => void work(() => finish('paste'))}
           onContinue={() => void work(() => finish('overview'))}
         />
       ) : null}

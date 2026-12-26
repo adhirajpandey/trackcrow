@@ -9,7 +9,7 @@ import { CategoryChooser } from '../../components/category-chooser';
 import { FormInput } from '../../components/form-controls';
 import { StackScreen } from '../../components/screen';
 import { applyCategoryResult } from '../../components/transactions/actions';
-import { TransactionSession, useInvalidateLedger } from '../../components/transactions/shared';
+import { leaveAdding, TransactionSession, useInvalidateLedger } from '../../components/transactions/shared';
 import { Button, InlineError, Panel, Skeleton, TextLink, type } from '../../components/ui';
 import { importBankMessage } from '../../lib/api/bank-message';
 import { fetchCategories } from '../../lib/api/categories';
@@ -41,9 +41,9 @@ type Stage =
 
 const notices = {
   ignored: 'A rule skipped this payment.',
-  money_in: 'This is money in. Only payments you make count as expenses.',
+  money_in: 'This looks like money coming in. TrackCrow only counts what you spend.',
   code: 'This looks like a security code. It stayed on your phone.',
-  not_a_payment: "This isn't a bank message",
+  not_a_payment: 'We couldn’t find a payment in this message.',
   removed: 'Payment removed.',
 };
 
@@ -56,21 +56,16 @@ function open(id: string) {
   router.push({ pathname: '/transactions/[id]', params: { id } });
 }
 
-function done() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/(tabs)/transactions');
-}
-
 export default function MessageScreen() {
-  const { share } = useLocalSearchParams<{ share?: string }>();
+  const { share, returnTo } = useLocalSearchParams<{ share?: string; returnTo?: string }>();
   return (
     <TransactionSession>
-      {(credentials) => <Message key={share} share={share} credentials={credentials} />}
+      {(credentials) => <Message key={share} share={share} returnTo={returnTo} credentials={credentials} />}
     </TransactionSession>
   );
 }
 
-function Message({ credentials: c, share }: { credentials: Credentials; share?: string }) {
+function Message({ credentials: c, share, returnTo }: { credentials: Credentials; share?: string; returnTo?: string }) {
   const [stage, setStage] = useState<Stage>(() => {
     const text = share ? peekShare(share) : undefined;
     return text === undefined ? { kind: 'empty' } : read(text);
@@ -120,8 +115,9 @@ function Message({ credentials: c, share }: { credentials: Credentials; share?: 
     return () => controller.abort();
   }, [c, stage]);
 
-  function manual(hints: BankMessage) {
-    router.replace({ pathname: '/transactions/new', params: bankDraft(hints) });
+  const done = () => leaveAdding(returnTo);
+  function manual(hints?: BankMessage) {
+    router.replace({ pathname: '/transactions/new', params: { ...(hints && bankDraft(hints)), returnTo } });
   }
 
   const another = () => setStage({ kind: 'empty' });
@@ -148,7 +144,7 @@ function Message({ credentials: c, share }: { credentials: Credentials; share?: 
           </>
         );
       case 'added':
-        return <Added credentials={c} id={stage.id} onRemoved={() => setStage({ kind: 'removed' })} another={another} />;
+        return <Added credentials={c} id={stage.id} onRemoved={() => setStage({ kind: 'removed' })} done={done} another={another} />;
       case 'duplicate':
         return (
           <>
@@ -171,18 +167,26 @@ function Message({ credentials: c, share }: { credentials: Credentials; share?: 
       case 'unreadable':
         return (
           <>
-            <Text accessibilityLiveRegion="polite" style={type.body}>{"We can't read this bank's messages yet."}</Text>
+            <Text accessibilityLiveRegion="polite" style={type.heading}>We couldn’t read all of this message</Text>
+            <Text style={type.muted}>Add the payment by hand. We’ve filled in what we found.</Text>
             <Button label="Add it by hand" onPress={() => manual(stage.hints)} />
           </>
         );
       default:
-        return <Text accessibilityLiveRegion="polite" style={type.heading}>{notices[stage.kind]}</Text>;
+        return (
+          <>
+            <Text accessibilityLiveRegion="polite" style={type.heading}>{notices[stage.kind]}</Text>
+            {stage.kind === 'not_a_payment' || stage.kind === 'money_in' ? (
+              <Button label="Add an expense by hand" variant="secondary" onPress={() => manual()} />
+            ) : null}
+          </>
+        );
     }
   }
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-      <StackScreen title="Bank message">
+      <StackScreen title="Bank message" onBack={done}>
         {content()}
         {stage.kind !== 'empty' && stage.kind !== 'reading' && stage.kind !== 'added' ? (
           <Button label="Paste another" variant={stage.kind in notices ? 'primary' : 'secondary'} onPress={another} />
@@ -236,10 +240,11 @@ function Entry({ onSubmit }: { onSubmit: (text: string) => void }) {
   );
 }
 
-function Added({ credentials: c, id, onRemoved, another }: {
+function Added({ credentials: c, id, onRemoved, done, another }: {
   credentials: Credentials;
   id: string;
   onRemoved: () => void;
+  done: () => void;
   another: () => void;
 }) {
   const client = useQueryClient();

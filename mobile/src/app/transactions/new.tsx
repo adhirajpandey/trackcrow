@@ -26,6 +26,7 @@ import { RecipientPicker, useRecentPayments } from '../../components/transaction
 import {
   TransactionSession,
   errorMessage,
+  leaveAdding,
   useInvalidateLedger,
   useTransactionOptions,
 } from '../../components/transactions/shared';
@@ -67,16 +68,6 @@ const LEDGER = '/(tabs)/transactions';
 
 export default function NewExpenseScreen() {
   return <TransactionSession>{(credentials) => <NewExpense credentials={credentials} />}</TransactionSession>;
-}
-
-function leave(returnTo?: string) {
-  if (returnTo === 'overview') {
-    if (router.canGoBack()) router.dismissTo('/');
-    else router.replace('/');
-    return;
-  }
-  if (router.canGoBack()) router.back();
-  else router.replace(LEDGER);
 }
 
 function NewExpense({ credentials: c }: { credentials: Credentials }) {
@@ -152,7 +143,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         },
       });
       void invalidate();
-      leave(returnTo);
+      leaveAdding(returnTo);
     },
   });
   // Stays true after saving, so a second tap while the screen closes can't add the expense twice.
@@ -164,7 +155,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
     if (dirty) {
       Keyboard.dismiss();
       setDiscarding(true);
-    } else leave(returnTo);
+    } else leaveAdding(returnTo);
   }, [dirty, locked, returnTo]);
   useFocusEffect(
     useCallback(() => {
@@ -258,7 +249,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         {!dirty && time === start.time && !chosenCategory && !chosenType && chosenAccount === undefined ? (
           <TextLink label="Paste a bank message" onPress={() => {
             Keyboard.dismiss();
-            router.replace('/transactions/message');
+            router.replace({ pathname: '/transactions/message', params: { returnTo } });
           }} />
         ) : null}
         <View style={styles.centered}>
@@ -406,7 +397,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
         onClose={() => setDiscarding(false)}
         onConfirm={() => {
           setDiscarding(false);
-          leave(returnTo);
+          leaveAdding(returnTo);
         }}
       />
     </KeyboardAvoidingView>

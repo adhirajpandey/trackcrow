@@ -13,6 +13,14 @@ import { queryKeys } from '../../lib/query-keys';
 export function errorMessage(error: unknown, options?: { serverUrlHint?: boolean }) {
   return formatApiError(error, options);
 }
+/** Leaves an adding screen. After setup there is nothing behind it, so the first payment ends on Overview. */
+export function leaveAdding(returnTo?: string) {
+  const home = returnTo === 'overview' ? '/' : '/(tabs)/transactions';
+  if (!router.canGoBack()) router.replace(home);
+  else if (returnTo === 'overview') router.dismissTo(home);
+  else router.back();
+}
+
 export function TransactionSession({ children }: { children: (credentials: Credentials) => ReactNode }) {
   const { state } = useCredentials();
   if (state.status === 'ready') return children(state.credentials);

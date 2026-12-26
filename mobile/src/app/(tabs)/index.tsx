@@ -1,5 +1,4 @@
 import { focusManager, useQuery } from '@tanstack/react-query';
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ReceiptText, Search } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -11,6 +10,7 @@ import { ReviewCard } from '../../components/overview/review-card';
 import { TopCategories } from '../../components/overview/top-categories';
 import { TabScreen } from '../../components/screen';
 import { useToast } from '../../components/toast-host';
+import { addActions } from '../../components/transactions/add-actions';
 import { TransactionRow } from '../../components/transaction-row';
 import { useFiling } from '../../components/transactions/actions';
 import { useTransactionOptions } from '../../components/transactions/shared';
@@ -26,7 +26,6 @@ import { fetchPeriodSpending } from '../../lib/api/dashboard';
 import { useCredentials } from '../../lib/credentials';
 import { formatCurrency, getMonthToDate } from '../../lib/format';
 import { overviewFigures, RECENT, type FigureSession } from '../../lib/last-figures';
-import { onboarding, supportsBankSms } from '../../lib/onboarding';
 import { collapseOverviewErrors, reviewSplit, type ReviewCounts } from '../../lib/overview';
 import { monthPace } from '../../lib/pace';
 import { queryKeys } from '../../lib/query-keys';
@@ -212,7 +211,6 @@ function Overview({ credentials: c, figures }: { credentials: Credentials; figur
           ) : null}
           {fresh ? (
             <FreshMonth
-              apiUrl={c.apiUrl}
               brandNew={data.brandNew}
               hasReview={Boolean(counts && counts.total > 0)}
             />
@@ -336,47 +334,18 @@ function Comparison({ current, previous }: { current: number; previous: number |
   );
 }
 
-const smsSupported = supportsBankSms(Constants.expoConfig?.extra);
-
-function FreshMonth({ apiUrl, brandNew, hasReview }: { apiUrl: string; brandNew: boolean; hasReview: boolean }) {
+function FreshMonth({ brandNew, hasReview }: { brandNew: boolean; hasReview: boolean }) {
   const sms = useSmsIngestion();
-  const toast = useToast();
-  const importing = smsSupported && sms.enabled && !sms.authError;
-  const message = importing
-    ? brandNew
-      ? 'New bank payments will show up here. You can also add one yourself.'
-      : 'No payments this month yet. New bank payments will show up here.'
-    : smsSupported
-      ? brandNew
-        ? 'Add your first expense to see where your money goes, or turn on bank SMS.'
-        : 'No payments this month yet. Add an expense or turn on bank SMS.'
-      : brandNew
-        ? 'Add your first expense to see where your money goes.'
-        : 'No payments this month yet. Add one to start tracking.';
+  const importing = sms.enabled && !sms.authError;
+  const next = importing
+    ? 'New bank payments will show up here.'
+    : 'Paste a message from your bank or add an expense yourself.';
   return (
     <EmptyState
       icon={ReceiptText}
       title={brandNew ? 'Your ledger is ready' : 'A fresh month'}
-      message={message}
-      action={{
-        label: brandNew ? 'Add your first expense' : 'Add an expense',
-        variant: hasReview ? 'secondary' : 'primary',
-        onPress: () => router.push('/transactions/new'),
-      }}
-      secondaryAction={
-        importing || !smsSupported
-          ? undefined
-          : {
-              label: 'Set up bank SMS',
-              variant: 'quiet',
-              onPress: () =>
-                // The same reset as Run setup again in More.
-                void onboarding
-                  .clear(apiUrl)
-                  .then(() => router.push('/onboarding'))
-                  .catch(() => toast({ message: 'Setup did not open. Try again.' })),
-            }
-      }
+      message={brandNew ? next : `No payments this month yet. ${next}`}
+      {...addActions(importing, hasReview ? 'secondary' : 'primary')}
     />
   );
 }

@@ -11,6 +11,7 @@ import { SearchField } from '../search-field';
 import { SelectSheet } from '../select-sheet';
 import { TransactionRow } from '../transaction-row';
 import { useFiling } from './actions';
+import { addActions } from './add-actions';
 import { FilterSheet } from './filter-sheet';
 import { PeriodRangeSheet } from './period-range-sheet';
 import {
@@ -426,20 +427,17 @@ function NoPayments({
         action={{ label: 'Clear filters', onPress: onClear }}
       />
     );
+  const importing = sms.enabled && !sms.authError;
   return (
     <EmptyState
       icon={ReceiptText}
       title="No payments yet"
       message={
-        sms.enabled && !sms.authError
+        importing
           ? 'Payments you add or import from bank SMS will appear here.'
-          : 'Payments you add will appear here.'
+          : 'Payments you paste or add will appear here.'
       }
-      action={{
-        label: 'Add an expense',
-        variant: 'primary',
-        onPress: () => router.push('/transactions/new'),
-      }}
+      {...addActions(importing)}
     />
   );
 }
