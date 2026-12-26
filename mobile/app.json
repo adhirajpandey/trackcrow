@@ -33,6 +33,8 @@
     ],
     "plugins": [
       "expo-router",
+      "./plugins/with-single-share",
+      ["expo-sharing", { "android": { "enabled": true, "singleShareMimeTypes": ["text/plain"] } }],
       "expo-secure-store",
       "expo-font",
       "./plugins/with-release-signing",
