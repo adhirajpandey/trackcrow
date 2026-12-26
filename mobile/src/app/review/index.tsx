@@ -51,6 +51,12 @@ function Review({
   const [ignoring, setIgnoring] = useState<Transaction | null>(null);
   const [cardHeight, setCardHeight] = useState(0);
   const [cardAway, setCardAway] = useState(false);
+  // Every card starts at the top.
+  const [shown, setShown] = useState(current?.uuid);
+  if (shown !== current?.uuid) {
+    setShown(current?.uuid);
+    setCardAway(false);
+  }
   const scroll = useRef<ScrollView>(null);
   const opened = useRef<string | null>(null);
 
