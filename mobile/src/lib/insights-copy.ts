@@ -278,6 +278,8 @@ export function formatCompactCurrency(value: number): string {
 }
 
 export type CapLabelInput = {
+  /** Which label wins when two would meet. */
+  weight: number;
   index: number;
   label: string;
   center: number;
@@ -291,35 +293,17 @@ export type PlacedCapLabel = {
   width: number;
 };
 
-/** Places at most 3 capped-bar labels inside [0, totalWidth] without overlapping each other or the edges. */
-export function placeCapLabels(
-  items: CapLabelInput[],
-  totalWidth: number,
-  gap = 4,
-): PlacedCapLabel[] {
-  if (!items.length || totalWidth <= 0) return [];
-  const sorted = [...items].sort((a, b) => a.center - b.center);
-  const placed = sorted.map((item) => {
-    const width = Math.min(item.width, totalWidth);
-    const left = Math.max(0, Math.min(totalWidth - width, item.center - width / 2));
-    return { index: item.index, label: item.label, left, width };
-  });
-
-  for (let i = 1; i < placed.length; i++) {
-    const minLeft = placed[i - 1].left + placed[i - 1].width + gap;
-    if (placed[i].left < minLeft) placed[i].left = minLeft;
+/** Keeps each label over its own bar. Where two would meet only the weightier one shows, so none names a wrong day. */
+export function placeCapLabels(items: CapLabelInput[], totalWidth: number, gap = 4): PlacedCapLabel[] {
+  const placed: PlacedCapLabel[] = [];
+  if (totalWidth <= 0) return placed;
+  for (const { index, label, center, width: wanted } of [...items].sort((a, b) => b.weight - a.weight)) {
+    const width = Math.min(wanted, totalWidth);
+    const left = Math.max(0, Math.min(totalWidth - width, center - width / 2));
+    if (placed.every((other) => left >= other.left + other.width + gap || left + width + gap <= other.left))
+      placed.push({ index, label, left, width });
   }
-
-  const last = placed[placed.length - 1];
-  if (last.left + last.width > totalWidth) {
-    last.left = Math.max(0, totalWidth - last.width);
-    for (let i = placed.length - 2; i >= 0; i--) {
-      const maxLeft = placed[i + 1].left - placed[i].width - gap;
-      if (placed[i].left > maxLeft) placed[i].left = Math.max(0, maxLeft);
-    }
-  }
-
-  return placed;
+  return placed.sort((a, b) => a.left - b.left);
 }
 
 export type CategoryComparisonState =

@@ -219,42 +219,22 @@ test('formats compact rupee labels and places capped labels without overlap or e
   assert.equal(formatCompactCurrency(1200000), '₹12L');
   assert.equal(formatCompactCurrency(12000000), '₹1.2Cr');
 
-  // Adjacent capped bars on the left edge at 320dp chart width (360dp phone) and 1.5x font width.
-  const leftCluster = placeCapLabels(
-    [
-      { index: 0, label: '₹42K', center: 5, width: 60 },
-      { index: 1, label: '₹28K', center: 15, width: 60 },
-      { index: 2, label: '₹15K', center: 25, width: 60 },
-    ],
-    320,
-    4,
-  );
-  assert.equal(leftCluster.length, 3);
-  for (let i = 0; i < leftCluster.length; i++) {
-    assert.ok(leftCluster[i].left >= 0);
-    assert.ok(leftCluster[i].left + leftCluster[i].width <= 320);
-    if (i > 0) {
-      assert.ok(leftCluster[i].left >= leftCluster[i - 1].left + leftCluster[i - 1].width + 4);
-    }
-  }
-
-  // Adjacent capped bars on the right edge never clip past totalWidth.
-  const rightCluster = placeCapLabels(
-    [
-      { index: 28, label: '₹15K', center: 295, width: 60 },
-      { index: 29, label: '₹28K', center: 305, width: 60 },
-      { index: 30, label: '₹42K', center: 315, width: 60 },
-    ],
-    320,
-    4,
-  );
-  for (let i = 0; i < rightCluster.length; i++) {
-    assert.ok(rightCluster[i].left >= 0);
-    assert.ok(rightCluster[i].left + rightCluster[i].width <= 320);
-    if (i > 0) {
-      assert.ok(rightCluster[i].left >= rightCluster[i - 1].left + rightCluster[i - 1].width + 4);
-    }
-  }
+  // Next to each other, only the largest is named, over its own bar and inside the chart.
+  const neighbours = [
+    { index: 0, label: '₹42K', weight: 42000, center: 5, width: 60 },
+    { index: 1, label: '₹28K', weight: 28000, center: 15, width: 60 },
+    { index: 20, label: '₹15K', weight: 15000, center: 205, width: 60 },
+    { index: 30, label: '₹30K', weight: 30000, center: 315, width: 60 },
+  ];
+  assert.deepEqual(placeCapLabels(neighbours, 320), [
+    { index: 0, label: '₹42K', left: 0, width: 60 },
+    { index: 20, label: '₹15K', left: 175, width: 60 },
+    { index: 30, label: '₹30K', left: 260, width: 60 },
+  ]);
+  // The chosen day outweighs a larger neighbour.
+  const chosen = neighbours.map((item) => (item.index === 1 ? { ...item, weight: Infinity } : item));
+  assert.deepEqual(placeCapLabels(chosen, 320).map(({ index }) => index), [1, 20, 30]);
+  assert.deepEqual(placeCapLabels(neighbours, 0), []);
 });
 
 test('categoryComparisonState blocks comparisons when over 10% of payments or money is unfiled in either period', () => {

@@ -56,6 +56,7 @@ export function SpendingChart({
           return {
             index,
             label,
+            weight: index === selected ? Infinity : buckets[index].totalSpend,
             center: (index + 0.5) * slot,
             width: Math.ceil((label.length * 7.8 + 8) * fontScale),
           };
