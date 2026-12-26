@@ -25,7 +25,8 @@ export type FloatingStep = { text: string; label: string; menu?: boolean };
 export async function showFloatingGuide(steps: FloatingStep[], permission: string, done: string) {
   try {
     await native?.showGuide?.(JSON.stringify({
-      title: 'Tap these in order',
+      // Lifting the restriction doesn't grant SMS yet, so nothing brings the person back by itself.
+      title: steps.some((step) => step.menu) ? 'Tap these, then go back' : 'Tap these in order',
       steps,
       permission,
       done,
