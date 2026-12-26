@@ -8,15 +8,15 @@ import {
 import { Kalam_400Regular } from '@expo-google-fonts/kalam';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Stack, router, useSegments } from 'expo-router';
+import { Stack, router, useNavigationContainerRef, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { PermissionsAndroid, Platform, View } from 'react-native';
+import { Component, useEffect, useState, type ReactNode } from 'react';
+import { PermissionsAndroid, Platform, ScrollView, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
+import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { LiveLedger } from '../components/live-ledger';
 import { ToastHost } from '../components/toast-host';
@@ -26,7 +26,9 @@ import { ApiError } from '../lib/api/client';
 import { onboarding, shouldSkipOnboarding, DEFAULT_API_URL } from '../lib/onboarding';
 import { CredentialsProvider, useCredentials } from '../lib/credentials';
 import { SmsIngestionProvider } from '../lib/sms-ingestion';
-import { colors, dark } from '../theme';
+import { Button, type } from '../components/ui';
+import { debugLog } from '../lib/debug-log';
+import { colors, dark, space } from '../theme';
 
 export default function Layout() {
   const reducedMotion = useReducedMotion();
@@ -66,6 +68,7 @@ export default function Layout() {
                       <SessionBoundary>
                         <FirstRunRedirect />
                         <Stack
+                          screenLayout={({ children }) => <ScreenBoundary>{children}</ScreenBoundary>}
                           screenOptions={{
                             animation: reducedMotion ? 'none' : 'slide_from_right',
                             headerShown: false,
@@ -122,4 +125,43 @@ function FirstRunRedirect() {
     };
   }, [state.status, apiUrl, inSetup, inSettings]);
   return null;
+}
+
+// Keep the navigator alive when a page fails, so retry can preserve the route
+// and Overview can discard it even if rendering that page always fails.
+class ScreenBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
+  state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    return this.state.error ? (
+      <ErrorBoundary error={this.state.error} retry={async () => this.setState({ error: undefined })} />
+    ) : this.props.children;
+  }
+}
+
+// Also exported for failures above the Stack, outside the session and toast providers.
+export function ErrorBoundary({ retry, error }: ErrorBoundaryProps) {
+  const navigation = useNavigationContainerRef();
+  useEffect(() => {
+    debugLog.write('screen.error', undefined, 'error');
+  }, [error]);
+
+  async function overview() {
+    // A failed root layout must remount before it can accept navigation actions.
+    if (!navigation.isReady()) await retry();
+    if (navigation.isReady()) navigation.resetRoot({ index: 0, routes: [{ name: '(tabs)' }] });
+  }
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.screen, gap: 16 }}>
+        <Text accessibilityRole="header" style={type.title}>This screen couldn’t open</Text>
+        <Text style={type.body}>Try loading it again or return to Overview.</Text>
+        <Button label="Try again" onPress={() => void retry()} />
+        <Button label="Go to Overview" variant="secondary" onPress={() => void overview()} />
+      </ScrollView>
+    </SafeAreaView>
+  );
 }

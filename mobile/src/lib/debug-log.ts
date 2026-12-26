@@ -13,6 +13,7 @@ const events = new Set([
   'sms.config.fetch.304',
   'sms.config.fetch.invalid',
   'api.error',
+  'screen.error',
   'permission.changed',
   'location.changed',
   'location.capture',
