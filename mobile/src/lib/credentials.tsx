@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
@@ -9,6 +11,7 @@ import {
   type Credentials,
 } from './api';
 import { getGoogleIdToken, googleSignOut } from './google-sign-in';
+import { createLastFigures, type FigureSession } from './last-figures';
 import * as session from './session';
 import { readStoredCredentials, storeCredentials, clearCredentials } from './credential-store';
 import { smsImporter } from './sms-import-native';
@@ -16,7 +19,7 @@ import { smsImporter } from './sms-import-native';
 type CredentialsState =
   | { status: 'loading' }
   | { status: 'missing' }
-  | { status: 'ready'; credentials: Credentials };
+  | { status: 'ready'; credentials: Credentials; figures: FigureSession };
 
 type CredentialsContextValue = {
   state: CredentialsState;
@@ -30,7 +33,10 @@ type CredentialsContextValue = {
 
 const CredentialsContext = createContext<CredentialsContextValue | null>(null);
 
+const figures = createLastFigures(AsyncStorage, Constants.expoConfig?.version ?? 'unknown');
+
 async function storeNewSession(credentials: Credentials) {
+  await figures.clear();
   await smsImporter.clear();
   await clearCredentials();
   await storeCredentials(credentials);
@@ -41,10 +47,10 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    readStoredCredentials()
-      .then((credentials) => {
+    Promise.all([readStoredCredentials(), figures.load()])
+      .then(([credentials]) => {
         if (!active) return;
-        setState(credentials ? { status: 'ready', credentials } : { status: 'missing' });
+        setState(credentials ? { status: 'ready', credentials, figures: figures.session() } : { status: 'missing' });
       })
       .catch(() => {
         if (active) setState({ status: 'missing' });
@@ -61,7 +67,8 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
       exchangeGoogleIdToken,
       storeCredentials: storeNewSession,
     });
-    if (result.status === 'signed-in') setState({ status: 'ready', credentials: result.credentials });
+    if (result.status === 'signed-in')
+      setState({ status: 'ready', credentials: result.credentials, figures: figures.session() });
     return result;
   }, []);
 
@@ -69,14 +76,17 @@ export function CredentialsProvider({ children }: { children: ReactNode }) {
     const credentials: Credentials = { apiUrl: normalizeApiUrl(apiUrl), token: token.trim(), method: 'token' };
     await fetchRecentTransactions(credentials, 1);
     await storeNewSession(credentials);
-    setState({ status: 'ready', credentials });
+    setState({ status: 'ready', credentials, figures: figures.session() });
   }, []);
 
   const current = state.status === 'ready' ? state.credentials : null;
   const disconnect = useCallback(async () => {
+    // Rejected sessions take this same path. Invalidate figures before waiting for the server.
+    const cleared = figures.clear().catch(() => undefined);
     try {
       return await session.signOut(current, { revokeSession, googleSignOut, clearCredentials, clearSmsQueue: smsImporter.clear });
     } finally {
+      await cleared;
       setState({ status: 'missing' });
     }
   }, [current]);

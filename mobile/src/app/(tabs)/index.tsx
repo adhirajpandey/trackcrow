@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { focusManager, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ReceiptText, Search } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../../components/empty-state';
 import { ImportNotice } from '../../components/overview/import-notice';
@@ -18,26 +18,28 @@ import {
   fetchCategorySpending,
   fetchRecentTransactions,
   fetchSummary,
+  OFFLINE_MESSAGE,
   type Credentials,
 } from '../../lib/api';
 import { fetchPeriodSpending } from '../../lib/api/dashboard';
 import { useCredentials } from '../../lib/credentials';
 import { formatCurrency, getMonthToDate } from '../../lib/format';
+import { overviewFigures, RECENT, type FigureSession } from '../../lib/last-figures';
 import { onboarding } from '../../lib/onboarding';
-import { collapseOverviewErrors, reviewCounts, reviewSplit, type ReviewCounts } from '../../lib/overview';
+import { collapseOverviewErrors, reviewSplit, type ReviewCounts } from '../../lib/overview';
 import { monthPace } from '../../lib/pace';
 import { queryKeys } from '../../lib/query-keys';
 import { useSmsIngestion } from '../../lib/sms-ingestion';
 import { dateRange, istDateKey, monthPeriod } from '../../lib/transaction-dates';
 import { colors, fonts, space } from '../../theme';
 
-const RECENT = 5;
 const openPayment = ({ uuid }: { uuid: string }) =>
   router.push({ pathname: '/transactions/[id]', params: { id: uuid } });
 
 export default function OverviewScreen() {
   const { state } = useCredentials();
-  if (state.status === 'ready') return <Overview credentials={state.credentials} />;
+  if (state.status === 'ready')
+    return <Overview key={state.figures.generation} credentials={state.credentials} figures={state.figures} />;
   return (
     <TabScreen title="Overview">
       {state.status === 'missing' ? (
@@ -50,9 +52,22 @@ export default function OverviewScreen() {
   );
 }
 
-function Overview({ credentials: c }: { credentials: Credentials }) {
-  // Recomputed on each refresh so the month rolls over while the app stays open.
+function Overview({ credentials: c, figures }: { credentials: Credentials; figures: FigureSession }) {
+  const toast = useToast();
   const [now, setNow] = useState(() => new Date());
+  const today = istDateKey(now);
+  useEffect(() => {
+    const updateDay = () => {
+      const current = new Date();
+      if (istDateKey(current) !== today) setNow(current);
+    };
+    const timer = setTimeout(updateDay, dateRange(today, today)!.endDate.getTime() + 1 - Date.now());
+    const unsubscribe = focusManager.subscribe((active) => { if (active) updateDay(); });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [today]);
   const month = useMemo(() => getMonthToDate(now), [now]);
   const period = useMemo(() => monthPeriod(0, now), [now]);
   const before = useMemo(() => monthPeriod(-1, now), [now]);
@@ -89,39 +104,30 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
     queryKey: queryKeys.transactions(c.apiUrl, recentFilters),
     queryFn: ({ signal }) => fetchRecentTransactions(c, RECENT, signal),
   });
+  const queries = { summary, previous, allTime, daily, dailyBefore, categories, recent };
   const [shownCounts, setShownCounts] = useState<ReviewCounts | null>(null);
-  const counts = reviewCounts(
-    shownCounts,
-    { ...allTime, count: allTime.data?.uncategorizedCount },
-    { ...summary, count: summary.data?.uncategorizedCount },
-  );
+  const data = overviewFigures(queries, figures.snapshot, now, shownCounts);
+  const { counts } = data;
+  useEffect(() => {
+    void figures.save(queries, today);
+  });
   if (counts !== shownCounts) setShownCounts(counts);
   const options = useTransactionOptions(c);
   const filing = useFiling(c, options.categories.data ?? []);
 
   const pace = useMemo(
     () =>
-      daily.data
+      data.daily
         ? monthPace(
-            { ...period, today: istDateKey(now), spending: daily.data },
-            { ...before, spending: dailyBefore.data ?? [] },
+            { ...period, today, spending: data.daily },
+            { ...before, spending: data.dailyBefore ?? [] },
           )
         : null,
-    [daily.data, dailyBefore.data, period, before, now],
+    [data.daily, data.dailyBefore, period, before, today],
   );
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const allQueries = [
-    summary,
-    previous,
-    allTime,
-    daily,
-    dailyBefore,
-    categories,
-    recent,
-    options.categories,
-    options.accounts,
-  ];
+  const allQueries = [...Object.values(queries), options.categories, options.accounts];
   async function refresh() {
     setRefreshing(true);
     setNow(new Date());
@@ -150,9 +156,10 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
     ),
   );
   const previousMonth = new Date(`${before.startDate}T00:00:00Z`).getUTCMonth();
-  const fresh = summary.data?.transactionCount === 0;
-  const brandNew = allTime.data?.transactionCount === 0;
-  const sorted = categories.data?.some((row) => row.category !== 'Uncategorized');
+  const fresh = data.summary?.transactionCount === 0;
+  const offline = data.updated && errors.banner === OFFLINE_MESSAGE;
+  const updated = errors.banner ? null : data.updated;
+  const sorted = data.categories?.some((row) => row.category !== 'Uncategorized');
   return (
     <TabScreen
       title={month.monthName}
@@ -173,16 +180,27 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
       }
     >
       <ImportNotice apiUrl={c.apiUrl} />
-      {errors.banner ? (
+      {offline ? (
+        <View style={styles.offline}>
+          <Text style={[type.muted, styles.status]}>{`Can't connect. ${data.updated}`}</Text>
+          <TextLink
+            label={retrying ? 'Trying again…' : 'Try again'}
+            disabled={retrying}
+            onPress={() => void retryFailed()}
+          />
+        </View>
+      ) : errors.banner ? (
         <InlineError
-          message={errors.banner}
+          message={data.updated ? `${errors.banner} ${data.updated}` : errors.banner}
           actionLabel={retrying ? 'Trying again…' : 'Try again'}
           disabled={retrying}
           onRetry={() => void retryFailed()}
           style={styles.banner}
         />
+      ) : updated && (!data.summary || fresh) ? (
+        <Text style={type.caption}>{updated}</Text>
       ) : null}
-      {summary.data ? (
+      {data.summary ? (
         <View>
           {errors.sections.summary ? (
             <InlineError
@@ -192,18 +210,21 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
             />
           ) : null}
           {fresh ? (
-            <FreshMonth apiUrl={c.apiUrl} brandNew={brandNew} />
+            <FreshMonth apiUrl={c.apiUrl} brandNew={data.brandNew} />
           ) : (
             <View>
               <Text
                 style={type.hero}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                accessibilityLabel={`${formatCurrency(summary.data.totalSpend)} spent in ${month.monthName}`}
+                accessibilityLabel={`${formatCurrency(data.summary.totalSpend)} spent in ${month.monthName}`}
               >
-                {formatCurrency(summary.data.totalSpend)}
+                {formatCurrency(data.summary.totalSpend)}
               </Text>
-              <Comparison current={summary.data.totalSpend} previous={previous.data?.totalSpend} />
+              <Comparison current={data.summary.totalSpend} previous={data.previous?.totalSpend} />
+              <View style={pace && styles.chartGap}>
+                {updated ? <Text style={type.caption}>{updated}</Text> : null}
+              </View>
               {pace ? (
                 <PaceChart
                   pace={pace}
@@ -229,57 +250,61 @@ function Overview({ credentials: c }: { credentials: Credentials }) {
         </View>
       ) : null}
 
-      {errors.sections.categories || (categories.data && sorted) ? (
+      {errors.sections.categories || (data.categories && sorted) ? (
         <View style={styles.section}>
           {errors.sections.categories ? (
             <InlineError
               message={errors.sections.categories}
               onRetry={() => void categories.refetch()}
-              style={categories.data && sorted ? styles.sectionError : undefined}
+              style={data.categories && sorted ? styles.sectionError : undefined}
             />
           ) : null}
-          {categories.data && sorted ? (
+          {data.categories && sorted ? (
             <>
               <SectionHeader
                 title="Where it went"
                 right={<TextLink label="Insights" onPress={() => router.navigate('/(tabs)/insights')} />}
               />
-              <TopCategories spending={categories.data} period={period} />
+              <TopCategories spending={data.categories} period={period} />
             </>
           ) : null}
         </View>
       ) : null}
 
-      {recent.data?.length || errors.sections.recent ? (
+      {data.recent?.length || errors.sections.recent ? (
         <View style={styles.section}>
           {errors.sections.recent ? (
             <InlineError
               message={errors.sections.recent}
               onRetry={() => void recent.refetch()}
-              style={recent.data?.length ? styles.sectionError : undefined}
+              style={data.recent?.length ? styles.sectionError : undefined}
             />
           ) : null}
-          {recent.data?.length ? (
+          {data.recent?.length ? (
             <>
               <SectionHeader
                 title="Latest payments"
                 right={<TextLink label="See all" onPress={() => router.navigate('/(tabs)/transactions')} />}
               />
               <Group inset={MARK_INSET}>
-                {recent.data.map((txn) => (
+                {data.recent.map((txn) => (
                   <TransactionRow
                     key={txn.uuid}
                     transaction={txn}
                     onPress={openPayment}
-                    onFile={filing.choose}
-                    disabled={filing.busy || !options.categories.data}
+                    onFile={() => {
+                      const live = recent.data?.find((row) => row.uuid === txn.uuid);
+                      if (live && options.categories.data) filing.choose(live);
+                      else toast({ message: 'Could not file this payment. Check your connection and try again.' });
+                    }}
+                    disabled={filing.busy || Boolean(recent.data && options.categories.isPending)}
                   />
                 ))}
               </Group>
             </>
           ) : null}
         </View>
-      ) : recent.isPending ? (
+      ) : recent.isPending && !data.recent ? (
         <Skeleton height={RECENT * 62} style={styles.section} />
       ) : null}
       {filing.sheets}
@@ -339,6 +364,10 @@ function FreshMonth({ apiUrl, brandNew }: { apiUrl: string; brandNew: boolean })
 const styles = StyleSheet.create({
   signIn: { gap: 16, paddingTop: 8 },
   banner: { marginBottom: 16 },
+  // Use the space above the chart so the total and plot stay in place as live figures arrive.
+  chartGap: { minHeight: type.caption.lineHeight },
+  offline: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48 },
+  status: { flex: 1 },
   section: { marginTop: space.section },
   sectionError: { marginBottom: 12 },
   comparison: { ...type.body, color: colors.mutedForeground },

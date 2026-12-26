@@ -37,7 +37,6 @@ export function PaceChart({
       accessibilityLabel={`Spending so far in ${month}: ${formatCurrency(pace.current.at(-1) ?? 0)}.${previous.length ? ` ${previousMonth} ended at ${formatCurrency(pace.previous.at(-1) ?? 0)}.` : ''}`}
       accessibilityHint="Opens Insights"
       onPress={onPress}
-      style={styles.chart}
     >
       <View style={styles.plot} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         {width && today ? (
@@ -77,7 +76,6 @@ export function PaceChart({
 }
 
 const styles = StyleSheet.create({
-  chart: { marginTop: 14 },
   plot: { height: HEIGHT },
   axis: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 2 },
 });
