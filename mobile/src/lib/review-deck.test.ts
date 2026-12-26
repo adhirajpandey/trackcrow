@@ -224,3 +224,12 @@ test('file all can span the promoted cards and ordinary rows while excluding an 
   assert.deepEqual(alike, ['100', '90', '95']);
   assert.deepEqual(pendingRows(takeStep(empty, order, filed(...alike)), order), [rows[3]]);
 });
+
+test('round progress includes skips without reducing the total still to file', () => {
+  const rows = many(30);
+  let deck = syncDeck(empty, rows, rows.length);
+  deck = takeStep(deck, rows, skipped('r0', 'r1'));
+  deck = takeStep(deck, rows, filed('r2', 'r3', 'r4'));
+  assert.deepEqual(batchProgress(deck), { done: 5, size: 20, complete: false });
+  assert.equal(rows.length - filedCount(deck), 27);
+});

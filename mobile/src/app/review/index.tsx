@@ -94,6 +94,7 @@ function Review({
       </StackScreen>
     );
 
+  const roundLabel = `${progress.done} of ${progress.size} this round`;
   const bar = (
     <DeckBar
       name={deck.lastName}
@@ -141,12 +142,11 @@ function Review({
       footer={bar}
       actions={<HeaderIconButton icon={EllipsisVertical} label="More actions" onPress={() => setMenuOpen(true)} />}
     >
-      <View
-        style={styles.track}
-        accessibilityRole="progressbar"
-        accessibilityLabel={`${progress.done} of ${progress.size} done in this round`}
-      >
-        <View style={[styles.fill, { width: `${(progress.done / Math.max(1, progress.size)) * 100}%` }]} />
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={roundLabel} style={styles.progress}>
+        <Text style={type.caption}>{roundLabel}</Text>
+        <View style={styles.track}>
+          <View style={[styles.fill, { width: `${(progress.done / Math.max(1, progress.size)) * 100}%` }]} />
+        </View>
       </View>
       <ScrollView ref={scroll} contentContainerStyle={styles.content}>
         <DeckCard
@@ -260,9 +260,9 @@ function Review({
 
 const styles = StyleSheet.create({
   cardSkeleton: { borderRadius: 20 },
+  progress: { marginHorizontal: space.screen, gap: 4 },
   track: {
     height: 6,
-    marginHorizontal: space.screen,
     borderRadius: radii.pill,
     overflow: 'hidden',
     backgroundColor: colors.well,
