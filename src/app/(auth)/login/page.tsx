@@ -15,6 +15,7 @@ export default function LoginPage() {
       <GoogleSignInButton className="mt-7 w-full" variant="default">
         Continue with Google
       </GoogleSignInButton>
+      <Link className="mt-4 block text-center underline" href="/privacy">Privacy policy</Link>
       <Button asChild variant="ghost" className="mt-3 w-full">
         <Link href="/">Back to home</Link>
       </Button>

@@ -653,3 +653,13 @@ Requires a valid app session or personal access token in `Authorization: Bearer 
 The entire UTF-8 request body is capped at 256 KiB (262,144 bytes), including requests without `Content-Length`. The server assigns ownership from the token and persists the report without logging its contents. Clients must redact event attributes before sending; the server stores the submitted JSON, including any user-entered note. Nothing should be sent until the user chooses to send a report.
 
 Returns `201` with `{ "uuid": "<report UUID>" }`. Both report kinds and all of a user's tokens share an atomic limit of 10 validated submissions per 24-hour window, starting with the first submission. A failed database insert can consume a slot. The eleventh submission returns `429` with `Retry-After` in seconds. Other errors are `400` for invalid JSON/schema, `401` for missing/invalid/revoked bearer tokens, `413` for an oversized body, and `503` for unavailable authentication or storage. Reports currently have no read endpoint or automatic retention policy.
+
+### Delete the signed-in account
+
+`POST /api/account/delete` accepts JSON with `confirmation` equal to `DELETE` and
+`account` matching the authenticated UUID. The UUID guards against account changes.
+A browser uses its session. A bearer token also requires a Google `idToken` verified
+against the configured web client and the same email. Success returns 204 after
+deleting the ledger, grants, tokens and reports. Invalid confirmation returns 400,
+missing authentication 401, identity mismatch 403 and wrong content type 415. If
+the account can't be checked, it returns 500 or 503 and deletes nothing.

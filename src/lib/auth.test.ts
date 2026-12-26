@@ -40,6 +40,7 @@ describe("authOptions callbacks.jwt", () => {
     await expect(
       jwt?.({
         token: {
+          uuid: "user-uuid",
           email: "user@example.com",
           image: null,
         },
@@ -58,7 +59,7 @@ describe("authOptions callbacks.jwt", () => {
     });
 
     expect(mockFindUnique).toHaveBeenCalledWith({
-      where: { email: "user@example.com" },
+      where: { uuid: "user-uuid" },
       select: {
         id: true,
         uuid: true,
@@ -68,6 +69,16 @@ describe("authOptions callbacks.jwt", () => {
         subscription: true,
       },
     });
+  });
+
+  it("invalidates deleted and unbound cookies without looking up a replacement by email", async () => {
+    mockFindUnique.mockResolvedValue(null);
+    const jwt = authOptions.callbacks!.jwt!;
+    const email = "user@example.com";
+    expect(await jwt({ token: { email, uuid: "old" } } as never)).toEqual({});
+    expect(await jwt({ token: { email } } as never)).toEqual({});
+    expect(mockFindUnique).toHaveBeenCalledTimes(1);
+    expect(mockFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { uuid: "old" } }));
   });
 
   it("prefers the current provider image during sign-in when Google returns one", async () => {
