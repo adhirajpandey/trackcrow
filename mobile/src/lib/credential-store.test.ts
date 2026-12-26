@@ -66,7 +66,7 @@ test('a read that keeps failing stops, says so plainly, and keeps the token', as
   const saved = new Map(values);
   calls.length = 0;
   state.failures = Infinity;
-  await assert.rejects(store.read(), { message: 'Your phone could not read the saved sign-in.' });
+  await assert.rejects(store.read(), { message: 'Your phone couldn’t open your saved sign-in.' });
   assert.deepEqual(waits, [100, 400]);
   assert.ok(calls.every((call) => call.startsWith('get ')));
   assert.deepEqual(values, saved);
@@ -78,7 +78,7 @@ test('a read that keeps failing stops, says so plainly, and keeps the token', as
 test('a key store that does not start is a failed read, not a crash', async () => {
   const { store, state } = setup();
   state.starts = false;
-  await assert.rejects(store.read(), { message: 'Your phone could not read the saved sign-in.' });
+  await assert.rejects(store.read(), { message: 'Your phone couldn’t open your saved sign-in.' });
 });
 
 test('an unusable key store is found before the working sign-in is touched', async () => {
@@ -86,14 +86,14 @@ test('an unusable key store is found before the working sign-in is touched', asy
   await store.store(google);
   const saved = new Map(values);
   state.failures = Infinity;
-  await assert.rejects(store.assertWritable(), { message: 'Your phone could not save the sign-in. Try again.' });
+  await assert.rejects(store.assertWritable(), { message: 'Your phone couldn’t save the sign-in. Try again.' });
   assert.deepEqual(values, saved);
 });
 
 test('a failed save never leaves a token behind', async () => {
   const { store, values, state } = setup();
   state.failures = Infinity;
-  await assert.rejects(store.store(google), { message: 'Your phone could not save the sign-in. Try again.' });
+  await assert.rejects(store.store(google), { message: 'Your phone couldn’t save the sign-in. Try again.' });
   assert.equal(values.has('trackcrow.token'), false);
 });
 

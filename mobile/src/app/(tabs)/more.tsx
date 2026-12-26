@@ -103,9 +103,9 @@ export default function MoreScreen() {
     setBusy(true);
     try {
       if ((await disconnect()) === 'failed')
-        toast({ message: 'Signed out here, but the server token could not be revoked.' });
+        toast({ message: 'Signed out on this phone, but not on the server. You can revoke the token in Settings on the web.' });
     } catch {
-      toast({ message: 'Signed out, but this phone could not clear its saved credentials.' });
+      toast({ message: 'Signed out, but this phone couldn’t clear the saved sign-in. Clear TrackCrow’s storage in Android settings.' });
     } finally {
       cache.clear();
       setBusy(false);
@@ -116,7 +116,7 @@ export default function MoreScreen() {
     try {
       await startSetup(apiUrl);
     } catch {
-      toast({ message: 'Could not restart setup. Try again.' });
+      toast({ message: 'Couldn’t open setup. Try again.' });
     }
   }
   return (
@@ -152,7 +152,7 @@ export default function MoreScreen() {
             />
           ))}
         </Section>
-        <Section title="Import">
+        <Section title="Adding payments">
           {setup.ready && sms.ready ? (
             <Row
               title="Bank SMS"
@@ -186,7 +186,7 @@ export default function MoreScreen() {
             onPress={() => router.push({ pathname: '/settings', params: { advanced: '1' } })}
           />
           <Row title="Privacy policy" icon={ShieldCheck}
-            onPress={() => void Linking.openURL(`${apiUrl}/privacy`).catch(() => toast({ message: 'Could not open the privacy policy.' }))} />
+            onPress={() => void Linking.openURL(`${apiUrl}/privacy`).catch(() => toast({ message: 'Couldn’t open the privacy policy.' }))} />
           <DetailRow
             label="Version"
             value={`${Constants.expoConfig?.version ?? 'Unknown'} (${Constants.platform?.android?.versionCode ?? Constants.expoConfig?.android?.versionCode ?? '?'})`}
@@ -206,7 +206,7 @@ export default function MoreScreen() {
       <ConfirmDialog
         open={confirm}
         title="Sign out?"
-        message="Unsent bank SMS on this phone will be cleared. Your saved payments will stay in your account."
+        message="Bank SMS still waiting to be saved will be cleared from this phone. Your saved payments stay in your account."
         confirmLabel="Sign out"
         destructive
         busy={busy}

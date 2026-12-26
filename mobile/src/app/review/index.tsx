@@ -76,7 +76,7 @@ function Review({
   useEffect(
     () => () => {
       const { deck: last, toast: show } = latest.current;
-      if (last.lastFiled) show({ message: `${last.lastName} ${last.lastOutcome}`, undo: last.undo });
+      if (last.lastFiled) show({ message: `${last.lastName}: ${last.lastOutcome}`, undo: last.undo });
     },
     [],
   );
@@ -148,7 +148,7 @@ function Review({
       footer={bar}
       actions={<HeaderIconButton icon={EllipsisVertical} label="More actions" onPress={() => setMenuOpen(true)} />}
     >
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={roundLabel} style={styles.progress}>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`Review progress, ${roundLabel}`} style={styles.progress}>
         <Text style={type.caption}>{roundLabel}</Text>
         <View style={styles.track}>
           <View style={[styles.fill, { width: `${(progress.done / Math.max(1, progress.size)) * 100}%` }]} />
@@ -181,7 +181,7 @@ function Review({
                     compact
                     variant="secondary"
                     label={deck.setAside.length ? `File ${deck.alike} here` : `File all ${deck.alike} here`}
-                    accessibilityLabel={`File ${deck.alike} from ${current.recipientDisplayName} under ${suggested.path}`}
+                    accessibilityLabel={`File ${deck.alike} payments to ${current.recipientDisplayName} under ${suggested.path}`}
                     onPress={() => deck.file(suggested, { all: true })}
                     style={styles.flex}
                   />
@@ -237,7 +237,7 @@ function Review({
         title={current.recipientDisplayName}
         options={[
           { value: 'details', label: 'Open details', description: 'See and change every field', icon: FileText },
-          { value: 'ignore', label: 'Ignore future bank messages', description: 'Stop adding payments to them', icon: EyeOff },
+          { value: 'ignore', label: 'Ignore future bank messages', description: 'Payments you already have won’t change', icon: EyeOff },
         ]}
         onClose={() => setMenuOpen(false)}
         onSelect={(action) => {

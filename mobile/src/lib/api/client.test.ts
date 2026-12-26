@@ -227,7 +227,7 @@ test('401, 429, 5xx, unreadable replies, and non-JSON errors use plain messages'
   globalThis.fetch = async () => new Response('not json', { status: 200 });
   await assert.rejects(getJson(credentials, '/api/me'), (error: unknown) => {
     assert.ok(error instanceof ApiError);
-    assert.equal(error.message, 'TrackCrow sent an unexpected reply. Try again.');
+    assert.equal(error.message, 'TrackCrow sent a reply this app couldn’t read. Try again.');
     return true;
   });
 
@@ -248,7 +248,7 @@ test('release connections require HTTPS outside loopback', () => {
     assert.equal(normalizeApiUrl(`http://${host}:3000/`), `http://${host}:3000`);
   }
   for (const host of ['192.168.1.1', '10.0.2.2', 'localhost.example', '127.0.0.1.example', 'server.example']) {
-    assert.throws(() => normalizeApiUrl(`http://${host}`), /HTTPS server address/);
+    assert.throws(() => normalizeApiUrl(`http://${host}`), /Use an https:/);
     assert.equal(normalizeApiUrl(`https://${host}`), `https://${host}`);
   }
 });

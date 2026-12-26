@@ -12,7 +12,7 @@ export type DiagnosticReport = {
 export async function sendDiagnosticReport(credentials: Credentials, report: DiagnosticReport) {
   const body = JSON.stringify(report);
   if (new TextEncoder().encode(body).byteLength > 262144)
-    throw new Error('This report exceeds 256 KiB. Shorten the note and preview again.');
+    throw new Error('This report is too large to send. Shorten your note and preview it again.');
   const response = await send(`${normalizeApiUrl(credentials.apiUrl)}/api/mobile/diagnostics`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${credentials.token}`, 'Content-Type': 'application/json' },
@@ -20,14 +20,14 @@ export async function sendDiagnosticReport(credentials: Credentials, report: Dia
   });
   if (response.status === 201) return;
   if (response.status === 413)
-    throw new Error('This report exceeds 256 KiB. Shorten the note and preview again.');
+    throw new Error('This report is too large to send. Shorten your note and preview it again.');
   if (response.status === 429) {
     const seconds = Number(response.headers.get('Retry-After'));
     const retry =
       Number.isFinite(seconds) && seconds > 0
-        ? formatTransactionTime(new Date(Date.now() + seconds * 1000).toISOString())
-        : 'the next 24-hour window';
-    throw new Error(`Report limit reached (10 per 24 hours). Try again after ${retry}.`);
+        ? `after ${formatTransactionTime(new Date(Date.now() + seconds * 1000).toISOString())}`
+        : 'tomorrow';
+    throw new Error(`You’ve sent 10 reports in 24 hours. Try again ${retry}.`);
   }
   throw await responseError(response);
 }

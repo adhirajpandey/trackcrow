@@ -33,7 +33,7 @@ export function usePaymentLocationSetup(onSettled?: () => void) {
     } catch {
       // Keep the dialog open so the failure is visible; dismissing it still settles.
       setError(
-        'Could not open Android settings. Allow location “All the time” in App info under Permissions.',
+        'Couldn’t open Android settings. In App info, open Permissions, then Location, and choose “Allow all the time”.',
       );
       return;
     } finally {
@@ -83,7 +83,7 @@ export function PaymentLocationRow() {
   const warn = location.state === 'needs_background' || location.state === 'blocked';
   const openSettings = () =>
     void openAppInfo().catch(() =>
-      setError('Could not open Android settings. Open App info under Permissions.'),
+      setError('Couldn’t open Android settings. In App info, open Permissions, then Location.'),
     );
 
   async function toggle(value: boolean) {
@@ -93,7 +93,7 @@ export function PaymentLocationRow() {
       if (value) await turnOn();
       else await location.disable();
     } catch {
-      setError('Could not change payment location. Try again.');
+      setError('Couldn’t change payment location. Try again.');
     } finally {
       setSaving(false);
     }
@@ -112,7 +112,7 @@ export function PaymentLocationRow() {
         }
         trailing={
           <Toggle
-            accessibilityLabel="Attach location to imported payments"
+            accessibilityLabel="Save location with bank SMS payments"
             accessibilityHint={PAYMENT_LOCATION_SUMMARY}
             value={location.enabled}
             disabled={!location.ready || saving || busy}

@@ -30,10 +30,10 @@ export function DeleteAccount({ credentials }: { credentials: Credentials }) {
         await disconnect();
         toast({ message: 'TrackCrow account deleted.' });
       } catch {
-        toast({ message: 'Account deleted. Clear app storage to remove local data.' });
+        toast({ message: 'Account deleted. Clear TrackCrow’s storage in Android settings to remove what’s left on this phone.' });
       }
     } catch {
-      toast({ message: 'Could not confirm deletion. Check your connection and choose the same Google account.' });
+      toast({ message: 'Couldn’t confirm deletion. Check your connection and choose the same Google account.' });
     } finally {
       setOpen(false);
       setBusy(false);
@@ -46,7 +46,7 @@ export function DeleteAccount({ credentials }: { credentials: Credentials }) {
         leading={<Trash2 size={20} color={colors.mutedForeground} />}
         disabled={busy} onPress={() => setOpen(true)} />
       <ConfirmDialog open={open} title="Delete your TrackCrow account?"
-        message="This erases your payments, categories, rules and everything else in your account, on every device. It can’t be undone. Google asks you to confirm it’s you."
+        message="This erases your payments, categories, rules and everything else in your account, on every device. It can’t be undone. Google will ask you to confirm it’s you."
         confirmLabel="Delete account" cancelLabel="Keep my account" destructive busy={busy}
         onConfirm={() => void remove()} onClose={() => setOpen(false)} />
     </>

@@ -28,14 +28,14 @@ export async function getGoogleIdToken(webClientId: string): Promise<GoogleIdTok
     if (isErrorWithCode(error)) {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) return { status: 'cancelled' };
       if (error.code === statusCodes.DEVELOPER_ERROR) {
-        throw new Error('Google sign-in is not set up for this app build.');
+        throw new Error('Google sign-in isn’t set up in this build.');
       }
       if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-        throw new Error('Google Play services is missing or out of date.');
+        throw new Error('Google Play services is missing or out of date. Update it and try again.');
       }
     }
   }
-  throw new Error('Google sign-in failed. Try again.');
+  throw new Error('Couldn’t sign in with Google. Try again.');
 }
 
 /** Clears Credential Manager state so the next sign-in shows the account picker. */

@@ -195,7 +195,7 @@ export function DetailRow({
     <Pressable
       accessible
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={accessibilityLabel ?? `${label}, ${value || (onPress ? 'not set' : 'none')}`}
+      accessibilityLabel={accessibilityLabel ?? `${label}, ${value || (onPress ? (placeholder === 'Add' ? 'not set' : placeholder) : 'none')}`}
       accessibilityState={onPress ? { disabled } : undefined}
       android_ripple={onPress ? ripple : undefined}
       disabled={disabled || !onPress}

@@ -46,7 +46,7 @@ export function createCredentialStore(storage: () => SecureStorage, wait: (ms: n
     }
   }
   const save = (key: string, value: string) =>
-    attempt((store) => store.setItemAsync(key, value), 'Your phone could not save the sign-in. Try again.');
+    attempt((store) => store.setItemAsync(key, value), 'Your phone couldn’t save the sign-in. Try again.');
 
   return {
     read: () =>
@@ -59,7 +59,7 @@ export function createCredentialStore(storage: () => SecureStorage, wait: (ms: n
         if ((await store.getItemAsync(TOKEN_KEY)) !== token) return null;
         if (method === 'google' && email) return { apiUrl, token, method: 'google', email };
         return { apiUrl, token, method: 'token' };
-      }, 'Your phone could not read the saved sign-in.'),
+      }, 'Your phone couldn’t open your saved sign-in.'),
 
     /** Throws when nothing can be saved now. Call it before removing a sign-in that still works. */
     async assertWritable() {
@@ -70,7 +70,7 @@ export function createCredentialStore(storage: () => SecureStorage, wait: (ms: n
       await save(API_URL_KEY, credentials.apiUrl);
       await save(METHOD_KEY, credentials.method);
       if (credentials.method === 'google') await save(EMAIL_KEY, credentials.email);
-      else await attempt((store) => store.deleteItemAsync(EMAIL_KEY), 'Your phone could not save the sign-in. Try again.');
+      else await attempt((store) => store.deleteItemAsync(EMAIL_KEY), 'Your phone couldn’t save the sign-in. Try again.');
       // Commit the token last so background work sees only a complete new session.
       await save(TOKEN_KEY, credentials.token);
     },
@@ -79,7 +79,7 @@ export function createCredentialStore(storage: () => SecureStorage, wait: (ms: n
       // Without its token the rest is not a sign-in, so only the token has to go.
       await attempt(
         (store) => store.deleteItemAsync(TOKEN_KEY),
-        'Your phone could not remove the sign-in. Open TrackCrow again and sign out once more.',
+        'Your phone couldn’t remove the sign-in. Open TrackCrow again and sign out once more.',
       );
       await Promise.allSettled([EMAIL_KEY, METHOD_KEY, API_URL_KEY].map(async (key) => storage().deleteItemAsync(key)));
     },

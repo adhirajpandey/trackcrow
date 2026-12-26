@@ -320,7 +320,7 @@ function NewExpense({ credentials: c }: { credentials: Credentials }) {
                 title={path ?? 'Add a category'}
                 titleColor={path ? undefined : colors.primaryInk}
                 subtitle={path ? usualLine : undefined}
-                accessibilityLabel={path ? [path, usualLine, 'change'].filter(Boolean).join(', ') : 'Add a category'}
+                accessibilityLabel={path ? [`Category, ${path}`, usualLine, 'Change'].filter(Boolean).join('. ') : 'Add a category'}
                 trailing={path ? <Text style={type.link}>Change</Text> : undefined}
                 disabled={locked || !categories.data}
                 onPress={() => openPicker('category')}

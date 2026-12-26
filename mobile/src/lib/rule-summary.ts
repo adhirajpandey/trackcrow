@@ -12,7 +12,7 @@ export function ruleSentence(rule: Pick<Rule, 'actionStatus' | 'action'>): strin
     }
     return 'Needs repair, choose a category or ignore';
   }
-  if (rule.action.type === 'IGNORE') return 'Ignore new payments';
+  if (rule.action.type === 'IGNORE') return 'Ignore new bank messages';
   const path = categoryPath(rule.action.categoryName, rule.action.subcategoryName);
   return path ? `File under ${path}` : 'File under a category';
 }

@@ -71,7 +71,8 @@ internal class GuideView(context: Context, config: JSONObject) : FrameLayout(con
     val step = steps[index]
     count.text = if (steps.size > 1) "${index + 1} of ${steps.size}" else ""
     what.text = step.text
-    contentDescription = step.text
+    // "Choose this" points at a drawing, so TalkBack also gets the name in it.
+    contentDescription = if (step.text.contains(step.label)) step.text else "${step.text}: ${step.label}"
     row.removeAllViews()
     target.removeAllViews()
     label.text = step.label

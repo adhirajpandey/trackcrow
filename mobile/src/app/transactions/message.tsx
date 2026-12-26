@@ -151,7 +151,7 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
         return (
           <>
             <Text accessibilityLiveRegion="polite" style={type.name}>
-              {stage.id ? 'You already have this payment' : 'You’ve used this message before.'}
+              {stage.id ? 'You already have this payment' : 'You’ve used this message before'}
             </Text>
             {stage.attempt.hints.amount ? (
               <Text style={type.muted}>
@@ -159,11 +159,11 @@ function Message({ credentials: c, share, returnTo }: { credentials: Credentials
                 {stage.attempt.hints.payee ? ` to ${stage.attempt.hints.payee}` : ''}
               </Text>
             ) : null}
-            {stage.id ? <Button label="Open" onPress={() => open(stage.id!)} /> : null}
+            {stage.id ? <Button label="Open payment" onPress={() => open(stage.id!)} /> : null}
             {stage.unreadable ? <Button label="Add it by hand" onPress={() => manual(stage.attempt.hints)} /> : null}
             {stage.id ? <Text style={type.muted}>Is this a different payment?</Text> : null}
             <Button
-              label="Add it again"
+              label="Add as a new payment"
               variant={stage.id || stage.unreadable ? 'secondary' : 'primary'}
               onPress={() => setStage({
                 kind: 'reading',
@@ -238,7 +238,7 @@ function Entry({ onSubmit }: { onSubmit: (text: string) => void }) {
         editable={!pasting}
         onChangeText={(value) => { setText(value); setError(false); }}
       />
-      <Text style={type.muted}>We send the message to read the payment and don’t keep the text.</Text>
+      <Text style={type.muted}>Your message goes to your TrackCrow account to be read. The text isn’t kept.</Text>
       {error ? <Text accessibilityRole="alert" style={type.error}>Copy a message first, then try again.</Text> : null}
       {text.trim() ? (
         <Button label="Add payment" onPress={() => { Keyboard.dismiss(); onSubmit(text); }} />

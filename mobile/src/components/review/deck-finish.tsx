@@ -43,7 +43,7 @@ export function DeckFinish({
       <Text style={[type.body, styles.center, styles.message]}>{message}</Text>
       <View style={styles.actions}>
         {batch ? <Button label="Keep going" onPress={onContinue} /> : null}
-        {!batch && skipped ? <Button label="Go through skipped" variant="secondary" onPress={onRevisit} /> : null}
+        {!batch && skipped ? <Button label="Review skipped" variant="secondary" onPress={onRevisit} /> : null}
         <Button
           label={batch ? 'Done for now' : empty && onOverview ? 'Open Overview' : 'Done'}
           variant={batch ? 'quiet' : 'primary'}

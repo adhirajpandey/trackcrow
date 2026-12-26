@@ -97,7 +97,7 @@ export default function DiagnosticsScreen() {
       toast({ message: 'Diagnostic report sent.' });
       setPreview(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not send report. Try again.');
+      setError(caught instanceof Error ? caught.message : 'Couldn’t send the report. Try again.');
     } finally {
       setBusy(false);
     }
@@ -115,8 +115,8 @@ export default function DiagnosticsScreen() {
     ['SMS config', String(config.version)],
     ['Last config fetch', config.lastFetch ? formatTransactionTime(new Date(config.lastFetch).toISOString()) : 'Not recorded'],
     ['Payment location', locationLabels[location.state]],
-    ['Waiting to upload', String(sms.pending)],
-    ['Last import', sms.lastImportAt ? formatTransactionTime(new Date(sms.lastImportAt).toISOString()) : 'No imports yet'],
+    ['Waiting to be saved', String(sms.pending)],
+    ['Last tracked', sms.lastImportAt ? formatTransactionTime(new Date(sms.lastImportAt).toISOString()) : 'Nothing yet'],
     ['Account', credentials ? 'Signed in' : 'Signed out'],
   ];
   return (
@@ -128,15 +128,15 @@ export default function DiagnosticsScreen() {
         ))}
       </Group>
       <Button
-        label="Open app settings"
+        label="Open App info"
         variant="secondary"
         onPress={() =>
-          void openAppInfo().catch(() => toast({ message: 'Could not open Android settings.' }))
+          void openAppInfo().catch(() => toast({ message: 'Couldn’t open Android settings.' }))
         }
       />
       <InfoNote>
-        Only Send report uploads this preview. Logs contain fixed diagnostic values. Your note is included as
-        shown. Leave out personal and financial details.
+        Nothing is sent until you tap Send report. The logs hold app events only, never SMS text or sign-in
+        details. Your note is sent as written, so leave out personal and bank details.
       </InfoNote>
       <FormField label="Note" optional>
         <FormInput

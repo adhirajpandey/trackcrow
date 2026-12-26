@@ -341,7 +341,7 @@ function Insights({ credentials: c }: { credentials: Credentials }) {
               )}
             </View>
 
-            <InfoNote>Based on {banks.data ?? 'Kotak, HDFC'} and manual payments.</InfoNote>
+            <InfoNote>Covers bank SMS from {banks.data ?? 'Kotak, HDFC'} and payments you add yourself.</InfoNote>
           </>
         )}
       </View>

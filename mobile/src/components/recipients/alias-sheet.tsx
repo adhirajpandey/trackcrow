@@ -47,7 +47,7 @@ export function AliasSheet({
           result.status === 'already_linked'
             ? 'Alias already linked.'
             : result.status === 'moved'
-              ? `Alias moved with ${paymentCountLabel(result.movedTransactionCount).toLowerCase()}${result.deletedSourceRecipient ? ', source recipient merged' : ''}.`
+              ? `Alias moved with ${paymentCountLabel(result.movedTransactionCount).toLowerCase()}${result.deletedSourceRecipient ? ', and the other recipient was merged' : ''}.`
               : 'Alias added.',
       });
       onClose();
@@ -133,7 +133,7 @@ export function AliasSheet({
         {ruleConflict ? (
           <View style={styles.conflict}>
             <Text style={type.body}>
-              Both recipients have active rules. Resolve the rule conflict before merging, then try again.
+              Both recipients have an active rule. Pause or delete one, then try again.
             </Text>
             <Button
               label="Open existing rule"
@@ -148,10 +148,10 @@ export function AliasSheet({
       </Sheet>
       <ConfirmDialog
         open={Boolean(impact)}
-        title="Move alias or merge recipients?"
+        title="Move this alias?"
         message={
           impact
-            ? `${impact.alias.value} belongs to ${impact.sourceRecipient.displayName}. Move it to ${impact.targetRecipient.displayName} with ${paymentCountLabel(impact.transactionCount).toLowerCase()} (${formatCurrency(impact.totalAmount)})? If no aliases or payments remain, the source recipient will be merged.`
+            ? `${impact.alias.value} belongs to ${impact.sourceRecipient.displayName}. Move it to ${impact.targetRecipient.displayName} with ${paymentCountLabel(impact.transactionCount).toLowerCase()} (${formatCurrency(impact.totalAmount)})? If ${impact.sourceRecipient.displayName} has nothing left, the two are merged.`
             : ''
         }
         confirmLabel="Move alias"

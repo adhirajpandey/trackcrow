@@ -89,7 +89,7 @@ test('long amounts and large system text shrink the number', () => {
 });
 
 test('the missing value is named', () => {
-  assert.equal(missingLine('', false), 'Enter an amount and a payee.');
+  assert.equal(missingLine('', false), 'Enter an amount and who you paid.');
   assert.equal(missingLine('', true), 'Enter an amount to save.');
   assert.equal(missingLine('0', true), 'Enter an amount above zero.');
   assert.equal(missingLine('240', false), 'Choose who you paid.');

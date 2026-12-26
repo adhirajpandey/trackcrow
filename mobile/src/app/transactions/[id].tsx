@@ -240,7 +240,7 @@ function Payment({
   }
   function openMaps() {
     void openMap(txn.locationRaw, (url) => Linking.openURL(url)).then((opened) => {
-      if (!opened) toast({ message: 'Could not open Maps.' });
+      if (!opened) toast({ message: 'Couldn’t open Maps.' });
     });
   }
   function openRecipient() {
@@ -293,7 +293,7 @@ function Payment({
     {
       value: 'ignore',
       label: 'Ignore future bank messages',
-      description: `Payments to ${name} you already have stay`,
+      description: 'Payments you already have won’t change',
       icon: EyeOff,
     },
     { value: 'delete', label: 'Delete payment', icon: Trash2, destructive: true },
@@ -316,7 +316,7 @@ function Payment({
       <View style={styles.hero}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${typedCurrency(txn.amount)}, change amount`}
+          accessibilityLabel={`${typedCurrency(txn.amount)}, change amount or date`}
           disabled={busy}
           onPress={() => setSheet('amount')}
           style={({ pressed }) => [styles.amount, pressed && styles.pressed]}
@@ -328,7 +328,7 @@ function Payment({
         </Pressable>
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={`Paid to ${name}, open`}
+          accessibilityLabel={`Paid to ${name}. Open recipient`}
           onPress={openRecipient}
           style={({ pressed }) => [styles.name, pressed && styles.pressed]}
         >
@@ -336,7 +336,7 @@ function Payment({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${formatTransactionTime(txn.timestamp)}, change date`}
+          accessibilityLabel={`${formatTransactionTime(txn.timestamp)}, change date or amount`}
           disabled={busy}
           onPress={() => setSheet('amount')}
           style={({ pressed }) => [styles.date, pressed && styles.pressed]}
@@ -439,8 +439,8 @@ function Payment({
         title="Delete this payment?"
         message={
           remove.isError
-            ? `${errorMessage(remove.error)} The payment was not deleted.`
-            : `${typedCurrency(txn.amount)} to ${name} will be deleted for good.`
+            ? `${errorMessage(remove.error)} The payment wasn’t deleted.`
+            : `${typedCurrency(txn.amount)} to ${name} will be deleted. This can’t be undone.`
         }
         destructive
         busy={remove.isPending}

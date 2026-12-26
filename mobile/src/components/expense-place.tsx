@@ -44,7 +44,7 @@ export function useExpensePlace(time: string, fresh: boolean) {
     try {
       await action();
     } catch {
-      setProblem({ message: 'Could not find where you are. Try again, or type the place.' });
+      setProblem({ message: 'Couldn’t find where you are. Try again, or type the place.' });
     } finally {
       setBusy(false);
     }
@@ -54,7 +54,7 @@ export function useExpensePlace(time: string, fresh: boolean) {
     if (result.status === 'found') setFound(result.place);
     else if (result.status === 'blocked') setProblem({ message: BLOCKED, settings: true });
     else if (result.status === 'not_found')
-      setProblem({ message: 'Could not find where you are. Try again, or type the place.' });
+      setProblem({ message: 'Couldn’t find where you are. Try again, or type the place.' });
   });
   const keep = () => run(async () => {
     if ((await expensePlace.turnOn()) !== 'granted') return;
@@ -104,7 +104,7 @@ export function ExpensePlaceRow() {
       if (!on) await expensePlace.turnOff();
       else if ((await expensePlace.turnOn()) === 'blocked') setProblem(BLOCKED);
     } catch {
-      setProblem('Could not change this. Try again.');
+      setProblem('Couldn’t change this. Try again.');
     } finally {
       await refresh();
       setBusy(false);

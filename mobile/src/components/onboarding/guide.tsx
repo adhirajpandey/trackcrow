@@ -5,12 +5,15 @@ import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-rea
 import { colors, radii } from '../../theme';
 import { Radio, type } from '../ui';
 
-/** What to tap in Android's settings, one step after the other, each with a sketch of the row to look for. */
-export function GuideSteps({ steps }: { steps: { text: string; sketch?: ReactNode }[] }) {
+/**
+ * What to tap in Android's settings, one step after the other, each with a sketch of the row to look for.
+ * TalkBack can't see the sketch, so `spoken` names a row the text only points at.
+ */
+export function GuideSteps({ steps }: { steps: { text: string; spoken?: string; sketch?: ReactNode }[] }) {
   const still = useReducedMotion();
   return (
     <View style={styles.steps}>
-      {steps.map(({ text, sketch }, index) => (
+      {steps.map(({ text, spoken = text, sketch }, index) => (
         <Animated.View
           key={text}
           entering={still ? undefined : FadeInDown.delay(index * 600).duration(240)}
@@ -20,7 +23,7 @@ export function GuideSteps({ steps }: { steps: { text: string; sketch?: ReactNod
             <Text maxFontSizeMultiplier={1.3} style={styles.countText}>{index + 1}</Text>
           </View>
           <View style={styles.what}>
-            <Text style={type.body} accessibilityLabel={`Step ${index + 1}. ${text}`}>{text}</Text>
+            <Text style={type.body} accessibilityLabel={`Step ${index + 1}. ${spoken}`}>{text}</Text>
             {sketch ? <View importantForAccessibility="no-hide-descendants" style={styles.sketch}>{sketch}</View> : null}
           </View>
         </Animated.View>

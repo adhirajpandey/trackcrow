@@ -168,7 +168,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     );
     if (!failed.length || signal.aborted) return [];
     toast({
-      message: `${failed.length === 1 ? `${failed[0].recipientDisplayName} wasn’t saved` : `${failed.length} payments weren’t saved`}, so ${failed.length === 1 ? 'it’s' : 'they’re'} back in the pile. ${errorMessage(reason)}`,
+      message: `${failed.length === 1 ? `${failed[0].recipientDisplayName} wasn’t filed` : `${failed.length} payments weren’t filed`}, so ${failed.length === 1 ? 'it’s' : 'they’re'} still to file. ${errorMessage(reason)}`,
     });
     return failed.map((card) => card.uuid);
   }
@@ -246,7 +246,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
     last.attempt?.abort();
     void rule?.then(async (uuid) => {
       if (!uuid) return;
-      await deleteRule(c, uuid).catch((error) => toast({ message: `The rule is still there. ${errorMessage(error)}` }));
+      await deleteRule(c, uuid).catch((error) => toast({ message: `The rule is still on. ${errorMessage(error)}` }));
       refreshRules(recipientUuid);
     });
     const undone = writes
@@ -255,7 +255,7 @@ export function useReviewDeck(c: Credentials, startDate?: string, endDate?: stri
         result.then(
           (value) => applyCategoryResult(client, c.apiUrl, value),
           (error: unknown) =>
-            toast({ message: `Could not undo ${cards[index].recipientDisplayName}. ${errorMessage(error)}` }),
+            toast({ message: `Couldn’t undo ${cards[index].recipientDisplayName}. ${errorMessage(error)}` }),
         ),
       );
     void Promise.all(undone).then(() => {

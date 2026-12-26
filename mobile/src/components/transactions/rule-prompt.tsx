@@ -107,7 +107,7 @@ export function RulePrompt({
     },
     onSuccess: (filed) => {
       toast({
-        message: filed ? `Rule saved, and ${filed} filed.` : `Rule saved for ${txn.recipientDisplayName}.`,
+        message: filed ? `Rule saved, and ${filed} ${filed === 1 ? 'payment' : 'payments'} filed.` : `Rule saved for ${txn.recipientDisplayName}.`,
       });
       setOpen(false);
     },
@@ -131,7 +131,7 @@ export function RulePrompt({
         }}
       >
         <Text style={type.body}>
-          New bank messages for {txn.recipientDisplayName} will be filed under {destination} by themselves.
+          New bank messages for {txn.recipientDisplayName} will be filed under {destination} automatically.
           {existing ? ' This replaces the rule you have for them.' : ''}
         </Text>
         {context.isError ? (
@@ -151,14 +151,14 @@ export function RulePrompt({
           >
             <Checkbox checked={alsoFile} />
             <Text style={[type.body, styles.flex]}>
-              Also file the {count} {count === 1 ? 'payment' : 'payments'} from {txn.recipientDisplayName} still
+              Also file the {count} {count === 1 ? 'payment' : 'payments'} to {txn.recipientDisplayName} still
               without a category
             </Text>
           </Pressable>
         ) : null}
         {save.isError ? (
           <Text accessibilityRole="alert" style={type.error}>
-            {ruleSaved ? 'The rule is saved, but some payments are left. ' : ''}
+            {ruleSaved ? 'The rule is saved, but some payments weren’t filed. ' : ''}
             {errorMessage(save.error)}
           </Text>
         ) : null}

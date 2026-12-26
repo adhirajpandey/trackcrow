@@ -56,7 +56,7 @@ export function ApplyRecipientCategory({
         }
         toast({ message: `Filed ${filed} ${filed === 1 ? 'payment' : 'payments'} under ${category.name}.` });
       } catch (error) {
-        toast({ message: `${filed} filed. Some remain, try again to continue.` });
+        toast({ message: `${filed} filed, some are left. Try again to finish.` });
         throw error;
       }
     },
@@ -71,7 +71,7 @@ export function ApplyRecipientCategory({
     <Panel tone="review" raised style={styles.panel}>
       <View style={styles.copy}>
         <Text style={type.strong}>
-          {count} to file. Usually {category.name}.
+          {count} {count === 1 ? 'payment' : 'payments'} to file. Usually {category.name}.
         </Text>
       </View>
       {/* Flat mint button keeps the review panel as the single inked element on screen. */}

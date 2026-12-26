@@ -36,21 +36,21 @@ export function DeckCard({
   const pin = txn.locationRaw && isPin(txn.locationRaw);
   const place = pin ? null : txn.locationRaw;
   async function showPin() {
-    if (!(await openMap(txn.locationRaw, (url) => Linking.openURL(url)))) toast({ message: 'Could not open Maps.' });
+    if (!(await openMap(txn.locationRaw, (url) => Linking.openURL(url)))) toast({ message: 'Couldn’t open Maps.' });
   }
   const method = paymentTypes[txn.type]?.label ?? txn.type;
   const paidWith = txn.accountName && txn.accountName !== method ? `${method} from ${txn.accountName}` : method;
   const lines = [
     txn.remarks ? `“${txn.remarks}”` : null,
-    context ?? 'Their past payments did not load',
-    position ? `${position} of ${groupSize} from them` : null,
+    context ?? 'Couldn’t load their past payments',
+    position ? `${position} of ${groupSize} payments to them` : null,
   ].filter(Boolean);
   return (
     <Animated.View key={txn.uuid} entering={reducedMotion ? undefined : FadeInRight.duration(180)}>
       <Panel style={styles.card}>
         <View accessible accessibilityLiveRegion="polite" style={styles.facts}>
           {largestFirst ? <Text style={type.caption}>Largest first</Text> : null}
-          {failed ? <Text style={type.error}>Couldn’t save this payment</Text> : null}
+          {failed ? <Text style={type.error}>Couldn’t file this payment</Text> : null}
           <Text style={type.amount} numberOfLines={1} adjustsFontSizeToFit>
             {typedCurrency(txn.amount)}
           </Text>

@@ -163,7 +163,7 @@ export function IgnoreRecipient({
     onSettled: () => invalidate(),
   });
   const message = [
-    `New bank messages for ${txn.recipientDisplayName} won’t be added. Payments you already have stay where they are.`,
+    `New bank messages for ${txn.recipientDisplayName} won’t be added. Payments you already have won’t change.`,
     existing ? 'This replaces the rule you have for them.' : '',
     context.isError ? `${errorMessage(context.error)} Try again to check for an existing rule.` : '',
   ]

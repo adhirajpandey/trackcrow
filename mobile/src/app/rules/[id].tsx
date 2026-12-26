@@ -181,7 +181,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
     mutationFn: () => deleteRule(c, rule!.uuid),
     onSuccess: async () => {
       await invalidate();
-      toast({ message: 'Rule deleted. Payments you already have stay where they are.' });
+      toast({ message: 'Rule deleted. Payments you already have won’t change.' });
       leaveEditor();
     },
     onError: (error) => toast({ message: errorMessage(error) }),
@@ -258,7 +258,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
             titleColor={draft.recipient ? undefined : colors.primaryInk}
             subtitle={draft.recipient ? undefined : 'Required'}
             trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
-            accessibilityLabel={`When a payment is to ${draft.recipient?.displayName ?? 'not chosen'}. Choose recipient`}
+            accessibilityLabel={draft.recipient ? `When a payment is to ${draft.recipient.displayName}. Change recipient` : 'When a payment is to. Choose a recipient, required'}
             disabled={busy}
             onPress={() => setPicker('recipient')}
           />
@@ -290,9 +290,9 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
                   categoryLabel ?? (categories.isPending ? 'Loading categories…' : 'Choose a category')
                 }
                 titleColor={categoryLabel ? undefined : colors.primaryInk}
-                subtitle={categoryLabel ? undefined : 'Pick a category and subcategory'}
+                subtitle={categoryLabel ? undefined : 'Required'}
                 trailing={<ChevronRight size={18} color={colors.mutedForeground} />}
-                accessibilityLabel={`File it under ${categoryLabel ?? 'not chosen'}. Choose category`}
+                accessibilityLabel={categoryLabel ? `File it under ${categoryLabel}. Change category` : 'File it under. Choose a category, required'}
                 disabled={busy || categories.isPending}
                 onPress={() => setPicker('category')}
               />
@@ -313,7 +313,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           </>
         ) : (
           <InfoNote>
-            New bank messages for this recipient won’t be added. Payments you already have stay where they are.
+            New bank messages for this recipient won’t be added.
           </InfoNote>
         )}
       </View>
@@ -324,7 +324,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           subtitle="Applies to future bank messages"
           trailing={
             <Toggle
-              accessibilityLabel="Rule is on"
+              accessibilityLabel="Use this rule"
               value={draft.isEnabled}
               disabled={busy}
               onValueChange={(isEnabled) => change({ isEnabled })}
@@ -340,12 +340,12 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
         />
       </Group>
 
-      <InfoNote>Rules apply to future imports. Payments you already have stay where they are.</InfoNote>
+      <InfoNote>Payments you already have won’t change.</InfoNote>
 
       {save.isError ? (
         <Text accessibilityRole="alert" style={type.error}>
           {disabledExisting
-            ? 'The previous rule was paused, but this rule was not saved. Try saving again or turn the previous rule back on. '
+            ? 'The previous rule was paused, but this one wasn’t saved. Try saving again, or turn the previous rule back on. '
             : ''}
           {errorMessage(save.error)}
         </Text>
@@ -372,7 +372,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
         open={nameOpen}
         title="Rule name"
         value={draft.name}
-        placeholder={draft.recipient ? draft.recipient.displayName : 'Auto-filled from recipient'}
+        placeholder={draft.recipient ? draft.recipient.displayName : 'Uses the recipient’s name'}
         maxLength={100}
         doneLabel="Done"
         validate={(value) => (value.trim().length > 100 ? 'Keep the name under 100 characters.' : undefined)}
@@ -387,7 +387,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
           {
             value: 'delete',
             label: 'Delete rule',
-            description: 'Payments you already have stay where they are',
+            description: 'Payments you already have won’t change',
             icon: Trash2,
             destructive: true,
           },
@@ -403,7 +403,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
         title="Replace existing rule?"
         message={
           conflict
-            ? `Pause "${conflict.name}" and save this rule for this recipient? Payments you already have stay where they are.`
+            ? `Pause “${conflict.name}” and use this rule instead? Payments you already have won’t change.`
             : ''
         }
         confirmLabel="Replace rule"
@@ -420,7 +420,7 @@ function RuleForm({ credentials: c, rule, initial }: { credentials: Credentials;
       <ConfirmDialog
         open={deleting}
         title="Delete rule?"
-        message="Payments you already have stay where they are."
+        message="Payments you already have won’t change."
         confirmLabel="Delete rule"
         destructive
         busy={remove.isPending}

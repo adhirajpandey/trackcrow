@@ -36,7 +36,7 @@ export function BankRequest({ credentials, busy, work, onContinue }: FormProps) 
     <>
       <Text style={type.title}>Request your bank</Text>
       <Text style={type.body}>
-        Send us the bank’s name to request support. You’ll add expenses yourself without giving SMS access.
+        Send us your bank’s name to ask for support. Until then, you can add expenses yourself, without SMS access.
       </Text>
       <FormField label="Bank name">
         <FormInput
@@ -72,7 +72,7 @@ export function AccountNames({
   return (
     <>
       <Text style={type.title}>Name your accounts</Text>
-      <Text style={type.body}>Choose names you recognize. You can change them later in More.</Text>
+      <Text style={type.body}>Choose names you’ll recognise. You can change them later in More.</Text>
       {accounts.map(({ uuid }, index) => (
         <FormField key={uuid} label={`Account ${index + 1}`}>
           <FormInput

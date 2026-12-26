@@ -72,7 +72,7 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
       await invalidate();
       toast({
         message:
-          removal.kind === 'reset' ? 'Default categories restored.' : 'Deleted. Affected rules need repair.',
+          removal.kind === 'reset' ? 'Default categories restored.' : 'Deleted. Any rule that used it needs a new category.',
       });
     } catch (caught) {
       setRemoval(null);
@@ -83,10 +83,10 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
   }
   const warning =
     removal?.kind === 'reset'
-      ? 'This deletes all your categories and subcategories and restores the defaults. Affected transactions lose their category and subcategory. Affected rules move to "needs repair".'
+      ? 'This replaces your categories and subcategories with the defaults. Your payments stay, but need filing again. Rules need a new category too.'
       : removal?.kind === 'category'
-        ? 'This also deletes its subcategories. Affected transactions lose their category and subcategory. Affected rules move to "needs repair".'
-        : 'Affected transactions lose this subcategory and keep their category. Affected rules move to "needs repair".';
+        ? 'This also deletes its subcategories. Its payments stay, but need filing again. Rules that use it need a new category.'
+        : 'Its payments stay in the main category. Rules that use it need repair.';
   return (
     <StackScreen
       title="Categories"
@@ -174,7 +174,7 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
             description:
               menu?.kind === 'category'
                 ? 'Also deletes its subcategories'
-                : 'Transactions keep their category',
+                : 'Its payments stay in the main category',
             icon: Trash2,
           },
         ]}
@@ -197,11 +197,11 @@ function Categories({ credentials: c }: { credentials: Credentials }) {
       ) : null}
       <ConfirmDialog
         open={Boolean(removal)}
-        title={removal?.kind === 'reset' ? 'Reset defaults?' : `Delete ${removal?.name ?? ''}?`}
+        title={removal?.kind === 'reset' ? 'Restore default categories?' : `Delete ${removal?.name ?? ''}?`}
         message={warning}
         destructive
         busy={busy}
-        confirmLabel={removal?.kind === 'reset' ? 'Reset defaults' : 'Delete'}
+        confirmLabel={removal?.kind === 'reset' ? 'Restore defaults' : 'Delete'}
         onConfirm={() => void remove()}
         onClose={() => setRemoval(null)}
       />

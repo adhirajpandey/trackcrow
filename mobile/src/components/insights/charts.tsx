@@ -261,7 +261,7 @@ export function CategoryBreakdown({
               subtitle={[count, change(row, previous)].filter(Boolean).join(', ')}
               value={formatCurrency(row.totalSpend)}
               valueNote={pct}
-              accessibilityLabel={`${label}, ${formatCurrency(row.totalSpend)}, ${pct}, ${[count, change(row, previous)].filter(Boolean).join(', ')}. ${isUncategorized ? 'Open payments to file' : 'Open filtered payments'}`}
+              accessibilityLabel={`${label}, ${formatCurrency(row.totalSpend)}, ${pct}, ${[count, change(row, previous)].filter(Boolean).join(', ')}. ${isUncategorized ? 'Open payments to file' : `Open ${label} payments`}`}
               onPress={() => onSelect(row.category)}
             />
           );

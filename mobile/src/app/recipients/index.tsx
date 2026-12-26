@@ -138,7 +138,7 @@ function Recipients({ credentials: c }: { credentials: Credentials }) {
             ) : null}
             {query.hasNextPage ? (
               <Button
-                label={query.isFetchingNextPage ? 'Loading…' : 'Load more recipients'}
+                label={query.isFetchingNextPage ? 'Loading…' : 'Show more'}
                 variant="secondary"
                 disabled={query.isFetching}
                 onPress={() => void query.fetchNextPage()}

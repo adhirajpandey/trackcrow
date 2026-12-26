@@ -179,7 +179,7 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
                     ? 'Try another search or show all rules.'
                     : hasFilters
                       ? 'Try another name or clear your search.'
-                      : 'Rules file or ignore future payments from a recipient automatically.'
+                      : 'Rules file or ignore future payments to a recipient automatically.'
                 }
                 action={
                   hasFilters
@@ -207,7 +207,7 @@ function Rules({ credentials: c }: { credentials: Credentials }) {
             ) : null}
             {query.hasNextPage ? (
               <Button
-                label={query.isFetchingNextPage ? 'Loading…' : 'Load more rules'}
+                label={query.isFetchingNextPage ? 'Loading…' : 'Show more'}
                 variant="secondary"
                 disabled={query.isFetching}
                 onPress={() => void query.fetchNextPage()}
@@ -277,7 +277,7 @@ function RuleRow({
         ) : (
           <View style={styles.switchWrap}>
             <Toggle
-              accessibilityLabel={`Turn ${enabled ? 'off' : 'on'} rule for ${rule.recipient.displayName}`}
+              accessibilityLabel={`Rule for ${rule.recipient.displayName}`}
               value={enabled}
               disabled={pending}
               onValueChange={onToggle}

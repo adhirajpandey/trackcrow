@@ -34,7 +34,7 @@ export function NameSheet({
     } catch (caught) {
       setError(
         caught instanceof ApiError && caught.status === 409
-          ? 'This name already exists. Choose another name.'
+          ? 'You already have this name. Choose another.'
           : errorMessage(caught),
       );
     }

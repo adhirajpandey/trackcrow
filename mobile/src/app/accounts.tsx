@@ -45,7 +45,7 @@ function Accounts({ credentials: c }: { credentials: Credentials }) {
       toast({
         message:
           caught instanceof ApiError && caught.status === 409
-            ? 'This account name already exists. Choose another name.'
+            ? 'You already have an account with this name. Choose another.'
             : errorMessage(caught),
       });
     } finally {
@@ -74,7 +74,7 @@ function Accounts({ credentials: c }: { credentials: Credentials }) {
         <EmptyState
           icon={Landmark}
           title="No accounts yet"
-          message="Use Add account to name the bank account or card you pay with."
+          message="Add the bank accounts and cards you pay with."
         />
       ) : (
         <Group inset={50}>
@@ -111,7 +111,7 @@ function Accounts({ credentials: c }: { credentials: Credentials }) {
                   account.name.toLowerCase() === name.toLowerCase(),
               )
             )
-              return 'This name already exists. Choose another name.';
+              return 'You already have an account with this name. Choose another.';
           }}
           onDone={(value) => void save(value.trim())}
           onClose={() => setEditor(null)}

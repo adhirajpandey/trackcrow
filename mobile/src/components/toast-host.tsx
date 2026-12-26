@@ -79,14 +79,14 @@ export function ToastHost({ children }: { children: ReactNode }) {
                 setToast(null);
                 Promise.resolve()
                   .then(() => current.undo?.())
-                  .catch(() => show({ message: 'Could not undo. Try again.' }));
+                  .catch(() => show({ message: 'Couldn’t undo. Try again.' }));
               }}
             />
           ) : null}
           {!toast.undo && !toast.action ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Dismiss notification"
+              accessibilityLabel="Dismiss message"
               style={styles.action}
               onPress={() => setToast(null)}
             >

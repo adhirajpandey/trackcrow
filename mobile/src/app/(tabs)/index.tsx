@@ -298,7 +298,7 @@ function Overview({ credentials: c, figures }: { credentials: Credentials; figur
                     onFile={() => {
                       const live = recent.data?.find((row) => row.uuid === txn.uuid);
                       if (live && options.categories.data) filing.choose(live);
-                      else toast({ message: 'Could not file this payment. Check your connection and try again.' });
+                      else toast({ message: 'Couldn’t file this payment. Check your connection and try again.' });
                     }}
                     disabled={filing.busy || Boolean(recent.data && options.categories.isPending)}
                   />
@@ -338,8 +338,8 @@ function FreshMonth({ brandNew, hasReview }: { brandNew: boolean; hasReview: boo
   const sms = useSmsIngestion();
   const importing = sms.enabled && !sms.authError;
   const next = importing
-    ? 'New bank payments will show up here.'
-    : 'Paste a message from your bank or add an expense yourself.';
+    ? 'Payments from your bank SMS will show up here.'
+    : 'Paste a bank message or add an expense yourself.';
   return (
     <EmptyState
       icon={ReceiptText}

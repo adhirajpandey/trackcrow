@@ -212,7 +212,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
               tone="review"
               clears={onlyToFile}
               label={toFileLabel}
-              accessibilityLabel={`${toFileLabel}${onlyToFile ? ', showing only these' : ''}`}
+              accessibilityLabel={`${toFileLabel}${onlyToFile ? ', showing only these. Tap to show all' : ''}`}
               selected={onlyToFile}
               onPress={() =>
                 apply({ ...filters, category: onlyToFile ? undefined : ['Uncategorized'], subcategory: undefined })
@@ -253,7 +253,7 @@ function Payments({ credentials: c, page }: { credentials: Credentials; page: bo
             <View style={styles.header}>
               <View accessible style={styles.total}>
                 <Text style={type.name}>
-                  {sum === undefined ? `${formatCount(count ?? 0)} payments` : formatCurrency(sum)}
+                  {sum === undefined ? `${formatCount(count ?? 0)} ${count === 1 ? 'payment' : 'payments'}` : formatCurrency(sum)}
                 </Text>
                 {sum === undefined ? null : (
                   <Text style={type.muted}>
@@ -436,7 +436,7 @@ function NoPayments({
       title="No payments yet"
       message={
         importing
-          ? 'Payments you add or import from bank SMS will appear here.'
+          ? 'Payments from your bank SMS, and ones you add, will appear here.'
           : 'Payments you paste or add will appear here.'
       }
       {...addActions(importing)}

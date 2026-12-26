@@ -24,24 +24,24 @@ export function normalizeApiUrl(value: string): string {
   try {
     url = new URL(value.trim());
   } catch {
-    throw new Error('Enter a full server URL, such as https://trackcrow.example.');
+    throw new Error('Enter a full server address, such as https://trackcrow.example.');
   }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-    throw new Error('Enter an HTTP or HTTPS server URL without credentials, query, or fragment.');
+    throw new Error('Enter a web address without a username, password, ? or #.');
   }
   const loopback = url.hostname === 'localhost' || url.hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(url.hostname);
   if (url.protocol === 'http:' && !loopback && !(typeof __DEV__ !== 'undefined' && __DEV__)) {
-    throw new Error('Use an HTTPS server address. HTTP is allowed only on this device.');
+    throw new Error('Use an https:// address. http:// only works for a server on this phone.');
   }
   return url.toString().replace(/\/+$/, '');
 }
 
 export const OFFLINE_MESSAGE = "Can’t reach TrackCrow. Check your internet connection.";
 export const OFFLINE_CONNECTION_MESSAGE =
-  "Can’t reach TrackCrow. Check your internet connection and server URL.";
+  "Can’t reach TrackCrow. Check your internet connection and the server address.";
 export const TIMEOUT_MESSAGE = 'TrackCrow took too long to reply. Try again.';
 export const TIMEOUT_CONNECTION_MESSAGE =
-  'TrackCrow took too long to reply. Check your connection and server URL.';
+  'TrackCrow took too long to reply. Check your connection and the server address.';
 export const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Try again.';
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -109,7 +109,7 @@ export async function readJson<T>(response: Response): Promise<T> {
   try {
     return (await response.json()) as T;
   } catch {
-    throw new ApiError('TrackCrow sent an unexpected reply. Try again.', response.status);
+    throw new ApiError('TrackCrow sent a reply this app couldn’t read. Try again.', response.status);
   }
 }
 

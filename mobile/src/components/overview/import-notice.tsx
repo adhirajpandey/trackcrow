@@ -20,7 +20,7 @@ export function ImportNotice({ apiUrl }: { apiUrl: string }) {
   return (
     <View style={{ marginBottom: 16 }}>
       <InlineError
-        message={`Bank SMS imports have stopped. ${status.message}`}
+        message={`Automatic tracking has stopped. ${status.message}`}
         actionLabel={signIn ? 'Sign in' : 'Open setup'}
         onRetry={fix}
       />

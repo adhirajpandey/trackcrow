@@ -13,7 +13,7 @@ export function PaymentExample() {
   return (
     <Pressable
       accessibilityRole="image"
-      accessibilityLabel="Example. A bank message about 180 rupees sent to Chai Point becomes a payment to Chai Point, filed under Food."
+      accessibilityLabel="Example. A bank message about 180 rupees sent to Chai Point becomes a payment to Chai Point, filed under Food, Snacks."
       onPress={still ? undefined : () => setRun((value) => value + 1)}
     >
       <View key={run} importantForAccessibility="no-hide-descendants" style={styles.example}>

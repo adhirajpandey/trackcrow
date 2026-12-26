@@ -167,7 +167,7 @@ function RecipientView({
         : !rule.data.isEnabled
           ? `Paused, ${ruleSentence(rule.data).toLocaleLowerCase()}`
           : ruleSentence(rule.data)
-      : 'View rule'
+      : 'See rule'
     : null;
 
   return (
@@ -246,7 +246,7 @@ function RecipientView({
                     Clipboard.setString(alias.value);
                     toast({ message: 'Alias copied.' });
                   } catch {
-                    toast({ message: 'Could not copy alias.' });
+                    toast({ message: 'Couldn’t copy alias.' });
                   }
                 }}
               />
@@ -292,17 +292,17 @@ function RecipientView({
             icon: List,
           },
           recipient.existingRuleUuid
-            ? { value: 'rule', label: 'View rule', description: 'Open the rule for this recipient', icon: Eye }
+            ? { value: 'rule', label: 'See rule', description: 'Open the rule for this recipient', icon: Eye }
             : {
                 value: 'rule',
                 label: 'Make a rule',
-                description: 'File or ignore future payments from this recipient',
+                description: 'File or ignore future payments to this recipient',
                 icon: ListChecks,
               },
           {
             value: 'ignore',
             label: 'Ignore future bank messages',
-            description: `Stop importing payments to ${recipient.displayName}`,
+            description: 'Payments you already have won’t change',
             icon: EyeOff,
           },
         ]}

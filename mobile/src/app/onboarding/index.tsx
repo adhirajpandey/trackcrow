@@ -138,7 +138,7 @@ export default function OnboardingScreen() {
         .cancel(apiUrl)
         .then(() => router.back())
         .catch(() => {
-          setError('Could not leave setup. Try again.');
+          setError('Couldn’t leave setup. Try again.');
           setBusy(false);
         });
       return true;
@@ -169,7 +169,7 @@ export default function OnboardingScreen() {
     try {
       await action();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not complete this step. Try again.');
+      setError(caught instanceof Error ? caught.message : 'Couldn’t finish this step. Try again.');
     } finally {
       setBusy(false);
     }
@@ -212,7 +212,7 @@ export default function OnboardingScreen() {
   }
   function openPrivacy() {
     void Linking.openURL(privacyPolicyUrl(apiUrl)).catch(() =>
-      toast({ message: 'Could not open the privacy policy.' }),
+      toast({ message: 'Couldn’t open the privacy policy.' }),
     );
   }
 

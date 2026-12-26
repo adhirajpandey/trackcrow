@@ -89,7 +89,7 @@ export function Welcome({ shared, busy, onContinue, onPrivacy }: Action & { shar
       <Button label="Sign in with Google" disabled={busy} onPress={onContinue} />
       <View style={styles.privacy}>
         <Text style={type.muted}>
-          Your Google email and the expenses you track are saved to your account.
+          Your Google email and the payments you track are saved to your account.
         </Text>
         <TextLink label="Privacy policy" onPress={onPrivacy} />
       </View>
@@ -124,7 +124,7 @@ export function AutomaticPayments({
         ]}
       />
       <Button label="Automatically track payments" disabled={busy || !banks} onPress={onContinue} />
-      <Button label="I’ll add payments myself" variant="quiet" disabled={busy} onPress={onManual} />
+      <Button label="I’ll add them myself" variant="quiet" disabled={busy} onPress={onManual} />
       <View style={styles.centered}>
         <TextLink label="My bank isn’t here" disabled={busy} onPress={onRequest} />
       </View>
@@ -149,7 +149,7 @@ const guides: Record<SmsGuide, {
     text: 'It does this for apps that didn’t come from Google Play. You can allow it for TrackCrow if you trust where you got it.',
     steps: [
       { text: 'In App info, tap the menu at the top right.', sketch: <AppInfoSketch /> },
-      { text: 'Choose this.', sketch: <RowSketch label="Allow restricted settings" /> },
+      { text: 'Choose this.', spoken: 'Choose Allow restricted settings.', sketch: <RowSketch label="Allow restricted settings" /> },
       { text: 'Come back here. Android will then ask about SMS.' },
     ],
     floating: [
@@ -275,6 +275,7 @@ export function PaymentLocationStep({
           steps={[
             {
               text: 'On the next screen, choose this.',
+              spoken: `On the next screen, choose ${always}.`,
               sketch: <ChoiceSketch options={[always, 'Allow only while using the app', 'Don’t allow']} pick={always} />,
             },
             { text: 'Then go back to TrackCrow.' },
@@ -322,6 +323,7 @@ export function PaymentLocationStep({
             { text: 'Tap Location.', sketch: <RowSketch label="Location" /> },
             {
               text: 'Choose this, then come back here.',
+              spoken: `Choose ${always}, then come back here.`,
               sketch: <ChoiceSketch options={[always, 'Allow only while using the app', 'Don’t allow']} pick={always} />,
             },
           ]}

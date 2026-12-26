@@ -19,13 +19,13 @@ export function parseRecipientBounds(draft: RecipientBounds): {
     const value = Number(text);
     if (!/^\d+(\.\d+)?$/.test(text) || !Number.isFinite(value) || value < 0 ||
         (key.includes('Count') && !Number.isSafeInteger(value))) {
-      return { filters: {}, error: 'Enter non-negative amounts and whole payment counts.' };
+      return { filters: {}, error: 'Enter amounts of 0 or more, and whole numbers of payments.' };
     }
     filters[key] = value;
   }
   if ((filters.minTransactionCount ?? 0) > (filters.maxTransactionCount ?? Infinity) ||
       (filters.minTotalAmount ?? 0) > (filters.maxTotalAmount ?? Infinity)) {
-    return { filters: {}, error: 'Each maximum must be at least its minimum.' };
+    return { filters: {}, error: 'The most can’t be less than the least.' };
   }
   return { filters };
 }

@@ -7,17 +7,17 @@ export function importStatus(
   expectsSms: boolean,
 ) {
   if (!sms.ready) return { label: 'Checking…', message: 'Checking bank SMS access.', action: 'wait' };
-  if (!signedIn) return { label: 'Off', message: 'Sign in to import bank SMS.', action: 'signin' };
+  if (!signedIn) return { label: 'Off', message: 'Sign in to track payments from bank SMS.', action: 'signin' };
   if (sms.authError)
-    return { label: 'Needs attention', message: 'Sign in again to resume imports.', action: 'signin' };
+    return { label: 'Needs attention', message: 'Sign in again to restart tracking.', action: 'signin' };
   if (!sms.enabled)
     return expectsSms
-      ? { label: 'Needs attention', message: 'Allow SMS access to resume imports.', action: 'setup' }
+      ? { label: 'Needs attention', message: 'Allow SMS access to restart tracking.', action: 'setup' }
       : { label: 'Off', message: 'You’re adding expenses yourself.', action: 'setup' };
   const message = sms.pending
-    ? `${sms.pending} waiting to upload.`
+    ? `${sms.pending} bank ${sms.pending === 1 ? 'message' : 'messages'} waiting to be saved.`
     : sms.lastImportAt
-      ? `Last import: ${formatTransactionTime(new Date(sms.lastImportAt).toISOString())}.`
+      ? `Last tracked: ${formatTransactionTime(new Date(sms.lastImportAt).toISOString())}.`
       : 'Waiting for your first bank SMS.';
   return { label: 'On', message, action: 'details' };
 }
